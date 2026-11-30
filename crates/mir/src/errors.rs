@@ -14,7 +14,7 @@ use crate::ast::types::MirDataType;
 
 #[derive(Error, Debug, Clone, PartialEq)]
 pub enum MiddleErr {
-    #[error("{0}")]
+    #[error("{1}")]
     At(Span, Box<MiddleErr>),
     #[error("Expected {0} operation.")]
     ExpectedOperation(String),
@@ -121,6 +121,7 @@ pub enum MiddleErr {
     #[error("Error at")]
     AtWithFile {
         path: PathBuf,
+        contents: String,
         span: Span,
         error: Box<MiddleErr>,
     },

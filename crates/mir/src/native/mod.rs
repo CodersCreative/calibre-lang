@@ -113,6 +113,7 @@ impl MiddleEnvironment {
 
                     self.context.errors.push(MiddleErr::AtWithFile {
                         path: global_path.clone(),
+                        contents: globals.to_string(),
                         span: if extracted_span.is_none() {
                             span
                         } else {
@@ -228,6 +229,7 @@ impl MiddleEnvironment {
                         let (extracted_span, err) = err.unwrap();
                         self.context.errors.push(MiddleErr::AtWithFile {
                             path: scope_path.clone(),
+                            contents: stdlib.to_string(),
                             span: if extracted_span.is_none() {
                                 span
                             } else {

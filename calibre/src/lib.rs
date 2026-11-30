@@ -146,10 +146,12 @@ impl CalibreArtifacts {
             engine.compile_source(source.clone(), include_tests)
         } {
             Ok(artifacts) => Ok(artifacts),
-            Err(CalibreError::Parse { errors, .. }) => {
+            Err(CalibreError::Parse {
+                errors, contents, ..
+            }) => {
                 calibre_frontend::diagnostics::emit_calibre_errors(
                     path.as_ref(),
-                    &source.into(),
+                    &contents,
                     &errors,
                 );
                 Err("parse failed".into())
@@ -157,17 +159,14 @@ impl CalibreArtifacts {
             Err(CalibreError::Middle {
                 error,
                 ast_artifacts,
+                contents,
                 ..
             }) => {
                 if show_ast && let Some(ast) = ast_artifacts {
                     println!("{}", ast);
                 }
 
-                calibre_frontend::diagnostics::emit_mir_error(
-                    path.as_ref(),
-                    &source.into(),
-                    &error,
-                );
+                calibre_frontend::diagnostics::emit_mir_error(path.as_ref(), &contents, &error);
                 Err("compile failed".into())
             }
             Err(CalibreError::MissingEntryPoint(name)) => {

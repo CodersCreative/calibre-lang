@@ -159,7 +159,7 @@ impl Metadata {
 
 	// TODO Make a DateTime struct
 	@pure
-	const modified := fn (self : &Metadata) -> str!int => {
+	const modified := fn (self : &Metadata) -> str!uint => {
 		match metadata_modified(self.inner) {
 			.Ok : let time => return ok(time),
 			.Err : let e => return err(e)
@@ -167,7 +167,7 @@ impl Metadata {
 	};
 
 	@pure
-	const created := fn (self : &Metadata) -> str!int => {
+	const created := fn (self : &Metadata) -> str!uint => {
 		match metadata_created(self.inner) {
 			.Ok : let time => return ok(time),
 			.Err : let e => return err(e)
@@ -175,7 +175,7 @@ impl Metadata {
 	};
 
 	@pure
-	const accessed := fn (self : &Metadata) -> str!int => {
+	const accessed := fn (self : &Metadata) -> str!uint => {
 		match metadata_accessed(self.inner) {
 			.Ok : let time => return ok(time),
 			.Err : let e => return err(e)

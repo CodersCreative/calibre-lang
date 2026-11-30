@@ -153,11 +153,15 @@ impl<'a> RunSuite<'a> {
 
             let artifacts = match engine.compile_source(contents.clone(), true) {
                 Ok(artifacts) => artifacts,
-                Err(CalibreError::Parse { errors, .. }) => {
+                Err(CalibreError::Parse {
+                    errors, contents, ..
+                }) => {
                     calibre_frontend::diagnostics::emit_calibre_errors(&path, &contents, &errors);
                     continue;
                 }
-                Err(CalibreError::Middle { error, .. }) => {
+                Err(CalibreError::Middle {
+                    error, contents, ..
+                }) => {
                     calibre_frontend::diagnostics::emit_mir_error(&path, &contents, &error);
                     continue;
                 }

@@ -1,0 +1,8 @@
+const add := fn (mut a : int, b : int) -> int => {
+    a += b;
+    return a;
+}
+
+const main := fn => {
+    print(add(10, 10));
+}

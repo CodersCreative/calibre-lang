@@ -91,10 +91,16 @@ pub fn emit_mir_error(path: &Path, contents: &str, err: &MiddleErr) {
         }
         MiddleErr::AtWithFile {
             path: err_path,
+            contents: err_contents,
             span,
             error,
         } => {
-            let file_contents = std::fs::read_to_string(err_path).unwrap_or_else(|_| String::new());
+            let file_contents = if err_contents.is_empty() {
+                std::fs::read_to_string(err_path).unwrap_or_default()
+            } else {
+                err_contents.clone()
+            };
+            
             if span.is_none() {
                 emit_calibre_error(err_path, &file_contents, &**error, None);
             } else {

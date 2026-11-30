@@ -1,4 +1,3 @@
-// TODO Fix - FAILING - Stack Overflow
 import (stdin, stdout) from std::console;
 import File from std::fs;
 import Args from std::env;
@@ -6,7 +5,7 @@ import Args from std::env;
 type BrainFuck := struct { pointer : uint, memory : list:<byte>, capacity : uint };
 
 impl BrainFuck {
-	const new := fn -> BrainFuck => return BrainFuck { pointer : 0u, memory : [], capacity : 65535u };
+	const new := fn -> BrainFuck => return BrainFuck { pointer : 0u, memory : list:<byte>[], capacity : 65535u };
 
 	const ensure_cell := fn (self : &mut Self) => {
 		for self.pointer >= len(self.memory) => self.memory <<= 0b;
@@ -16,7 +15,7 @@ impl BrainFuck {
 		let mut c := 0;
 		let mut i := 0;
 		
-		for let .Some : let let ch <- s[i] => {
+		for let .Some : let ch <- s[i] => {
 			match ch {
 				'>' => {
 					if self.pointer >= (self.capacity - 1) => {
@@ -42,7 +41,7 @@ impl BrainFuck {
 				},
 				'.' => {
 					self.ensure_cell();
-					stdout(self.memory[self.pointer]!);
+					stdout(self.memory[self.pointer]! as! char);
 				},
 				',' => {
 					self.ensure_cell();
@@ -73,7 +72,7 @@ impl BrainFuck {
 						c := 0;
 						i -= 1;
 						
-						for (c > 0) || (s[i]! != '[') => {
+						for c > 0 || s[i]! != '[' => {
 							if s[i]! = ']' => {
 								c += 1;
 							} else if s[i]! = '[' => {

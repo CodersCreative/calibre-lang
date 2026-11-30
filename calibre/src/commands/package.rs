@@ -167,16 +167,16 @@ impl PackageSource {
                 }
                 Ok(output_path)
             }
-            Err(CalibreError::Parse { errors, .. }) => {
-                calibre_frontend::diagnostics::emit_calibre_errors(
-                    &self.path,
-                    &self.contents,
-                    &errors,
-                );
+            Err(CalibreError::Parse {
+                errors, contents, ..
+            }) => {
+                calibre_frontend::diagnostics::emit_calibre_errors(&self.path, &contents, &errors);
                 Err("parse failed".into())
             }
-            Err(CalibreError::Middle { error, .. }) => {
-                calibre_frontend::diagnostics::emit_mir_error(&self.path, &self.contents, &error);
+            Err(CalibreError::Middle {
+                error, contents, ..
+            }) => {
+                calibre_frontend::diagnostics::emit_mir_error(&self.path, &contents, &error);
                 Err("compile failed".into())
             }
             Err(other) => Err(other.to_string().into()),
