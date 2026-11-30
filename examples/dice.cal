@@ -1,3 +1,4 @@
+// TODO Fix too slow for Jit to finish
 import (Channel, WaitGroup) from std::async;
 import range from std::random;
 const TOTAL_ROLLS := 1_000_000

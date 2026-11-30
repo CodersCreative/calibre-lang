@@ -1,3 +1,4 @@
+// TODO Fix - FAILING - Jit
 const main := fn => {
 	let first50 := first_cyclops(50);
 	print("First 50 cyclops numbers:");

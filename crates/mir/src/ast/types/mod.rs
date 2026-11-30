@@ -18,7 +18,7 @@ use calibre_parser::{
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::{fmt::Display, sync::Arc};
-use ustr::Ustr;
+use ustr::{Ustr, UstrSet};
 
 pub mod unify;
 
@@ -1188,6 +1188,51 @@ impl MirDataType {
             MirDataType::Function { return_type, .. }
             | MirDataType::NativeFunction { return_type, .. } => Some(*return_type.clone()),
             _ => None,
+        }
+    }
+
+    pub fn is_definite_type(&self, generics: &UstrSet) -> bool {
+        if self.is_dyn() || self.is_host() {
+            return false;
+        }
+
+        if let MirDataType::Struct {
+            identifier,
+            generic_types,
+        } = self
+            && generic_types.is_empty()
+            && identifier
+                .fully_qualified_path
+                .name
+                .is_some_and(|name| generics.contains(&name))
+        {
+            return false;
+        }
+
+        match self {
+            MirDataType::List(inner)
+            | MirDataType::Ptr(inner)
+            | MirDataType::Option(inner)
+            | MirDataType::Ref(inner, _) => inner.is_definite_type(generics),
+            MirDataType::Result { ok, err } => {
+                ok.is_definite_type(generics) && err.is_definite_type(generics)
+            }
+            MirDataType::Tuple(items) => items.iter().all(|x| x.is_definite_type(generics)),
+            MirDataType::Struct { generic_types, .. } => {
+                generic_types.iter().all(|x| x.is_definite_type(generics))
+            }
+            MirDataType::Function {
+                return_type,
+                parameters,
+            }
+            | MirDataType::NativeFunction {
+                return_type,
+                parameters,
+            } => {
+                return_type.is_definite_type(generics)
+                    && parameters.iter().all(|x| x.is_definite_type(generics))
+            }
+            _ => true,
         }
     }
 }

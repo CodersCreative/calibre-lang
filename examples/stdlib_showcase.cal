@@ -1,4 +1,4 @@
-// TODO Fix - FAILING - generators are failing
+// TODO Fix - FAILING - jit
 import * from std::time;
 import * from std::option;
 import * from std::crypto;

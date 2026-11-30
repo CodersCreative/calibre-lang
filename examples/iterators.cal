@@ -1,4 +1,4 @@
-// TODO Fix - FAILING - list -> gen conversion
+// TODO Fix - FAILING
 type Counter := struct { current end : int };
 
 @overload("as") fn (self : Counter) -> null!gen:<int> =>

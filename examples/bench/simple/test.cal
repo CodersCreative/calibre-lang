@@ -12,7 +12,7 @@ impl ThingEnum {
 	let surname = "Smith";
 
 	const name := fn match &ThingEnum -> str {
-		.Person | .Animal | .Object : thing => return thing.name,
+		.Person | .Animal | .Object : let thing => return thing.name,
 		_ => return "None"
 	};
 };

@@ -516,9 +516,16 @@ impl MirLowering for AstAs {
         }
 
         let value_ty = self.value.type_of(env, scope, span);
-        if value_ty.is_some_and(|x| x.loose_eq(&target))
-            && self.failure_mode == AsFailureMode::Panic
-        {
+
+        let can_elide = if target.is_definite_type(&env.scoping.all_time_generics) {
+            value_ty
+                .as_ref()
+                .is_some_and(|x| x.loose_eq(&target) && x.is_definite_type(&env.scoping.all_time_generics))
+        } else {
+            value_ty.is_some_and(|x| x.loose_eq(&target))
+        };
+
+        if can_elide && self.failure_mode == AsFailureMode::Panic {
             return self.value.lower(env, scope, span, None);
         }
 

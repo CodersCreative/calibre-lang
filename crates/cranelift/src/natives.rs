@@ -913,7 +913,7 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
-                "calibre_list_raw_remove",
+                "calibre_list_raw_insert",
                 RuntimeFunction {
                     params: vec![
                         (types::I64, ArgumentKind::Direct),

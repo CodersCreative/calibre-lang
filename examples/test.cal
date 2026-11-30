@@ -1,4 +1,4 @@
-// TODO Fix
+// TODO Fix - FAILING - Parsing
 import (Channel, WaitGroup) from std::async;
 
 type NumType := struct { num : int } 

@@ -64,7 +64,7 @@ const solve_part2 := fn (ranges : list:<str>, worker_count : int) -> int => {
 	return sum;
 };
 
-const worker_sum_part1 := fn (ranges : list:<str>, start_idx step : int, out : Channel:<int>) => {
+const worker_sum_part1 := fn (ranges : list:<str>, start_idx step : int, mut out : Channel:<int>) => {
 	let mut idx := start_idx;
 	let mut local := 0;
 	
@@ -76,7 +76,7 @@ const worker_sum_part1 := fn (ranges : list:<str>, start_idx step : int, out : C
 	emit out <- local;
 };
 
-const worker_sum_part2 := fn (ranges : list:<str>, start_idx step : int, out : Channel:<int>) => {
+const worker_sum_part2 := fn (ranges : list:<str>, start_idx step : int, mut out : Channel:<int>) => {
 	let mut idx := start_idx;
 	let mut local := 0;
 	

@@ -1,3 +1,4 @@
+// TODO Fix - FAILING - Jit not reporting error found in report()
 @init(10) const early_setup := fn -> result:<int, str> => {
 	print("early setup ok");
 	return ok(0);
