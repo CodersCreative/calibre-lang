@@ -277,8 +277,8 @@ impl MirLowering for AstAssignment {
             let value_type = value.value.mir_type_of(env, scope, span).or(value_type);
 
             value.data_type = env.compare_types(
-                value_type,
                 identifier_type,
+                value_type,
                 Some(&TagInfo::IgnoreInvalidTypeCheck),
                 span,
             )?;

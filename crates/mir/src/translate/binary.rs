@@ -6,7 +6,7 @@ use crate::{
     environment::MiddleEnvironment,
     errors::MiddleErr,
     scoping::ScopeId,
-    symbols::resolve::ResolutionOptions,
+    symbols::resolve::{Key, ResolutionOptions},
     tags::TagInfo,
     translate::MirLowering,
     typing::MiddleTypeDefType,
@@ -567,8 +567,22 @@ impl MirLowering for AstIs {
                 let data_type =
                     env.resolve_data_type(scope, &data_type, ResolutionOptions::typing())?;
 
+                let value_data_type = if let AstNodeType::Identifier(x) = &self.value.node_type {
+                    env.resolve(scope, &x.value, ResolutionOptions::idents())
+                        .ok()
+                        .and_then(|key| match key {
+                            Key::VariableKey(key) => {
+                                env.symbols.narrowed_variables.get(&key).cloned()
+                            }
+                            Key::TypeKey(_) => None,
+                        })
+                } else {
+                    None
+                };
+
                 let value = self.value.lower(env, scope, span, None)?;
-                let value_data_type = value.mir_type_of(env, scope, span);
+                let value_data_type =
+                    value_data_type.or_else(|| value.mir_type_of(env, scope, span));
 
                 match value_data_type {
                     Some(x) if !x.is_dyn() && !data_type.is_host() => {

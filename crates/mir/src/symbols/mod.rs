@@ -40,6 +40,8 @@ pub struct Symbols {
     pub name_to_param_defaults: FxHashMap<VariableKey, usize>,
     pub function_param_defaults: FxHashMap<usize, Rc<[FunctionParamDefault]>>,
 
+    pub narrowed_variables: FxHashMap<VariableKey, MirDataType>,
+
     pub function_specializations: UstrMap<Ustr>,
     pub function_defers: Vec<AstNode>,
 }

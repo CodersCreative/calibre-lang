@@ -20,17 +20,21 @@ use calibre_parser::{
         },
     },
 };
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use tracing::instrument;
 
 #[derive(Debug, Default)]
 pub struct TypeNarrowing {
     variables: FxHashMap<VariableKey, MirDataType>,
+    owned: FxHashSet<VariableKey>,
 }
 
 impl From<FxHashMap<VariableKey, MirDataType>> for TypeNarrowing {
     fn from(value: FxHashMap<VariableKey, MirDataType>) -> Self {
-        Self { variables: value }
+        Self {
+            variables: value,
+            owned: FxHashSet::default(),
+        }
     }
 }
 
@@ -56,7 +60,17 @@ impl TypeNarrowing {
                     if let Some(variable) = env.symbols.variables.get_mut(&key)
                         && !negated
                     {
-                        self.variables.insert(key, variable.data_type.clone());
+                        let data_type = variable.data_type.clone();
+
+                        if !env.symbols.narrowed_variables.contains_key(&key) {
+                            env.symbols
+                                .narrowed_variables
+                                .insert(key.clone(), data_type.clone());
+
+                            self.owned.insert(key.clone());
+                        }
+
+                        self.variables.entry(key.clone()).or_insert(data_type);
                         variable.data_type = target_type;
                     }
                 }
@@ -85,6 +99,10 @@ impl TypeNarrowing {
             if let Some(variable) = env.symbols.variables.get_mut(&variable_key) {
                 variable.data_type = original_type;
             }
+        }
+
+        for variable_key in self.owned {
+            env.symbols.narrowed_variables.remove(&variable_key);
         }
     }
 }
@@ -122,12 +140,15 @@ impl MirLowering for AstIf {
 
                 match &comparison.node_type {
                     MiddleNodeType::Identifier(x) if x.identifier.name() == "true" => {
-                        return self.then.lower(env, scope, span, data_type);
+                        let then = self.then.lower(env, scope, span, data_type);
+                        narrowing.restore(env);
+                        return then;
                     }
                     MiddleNodeType::Identifier(x)
                         if x.identifier.name() == "false"
                             && let Some(otherwise) = self.otherwise =>
                     {
+                        narrowing.restore(env);
                         return otherwise.lower(env, scope, span, data_type);
                     }
                     _ => {}
