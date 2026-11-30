@@ -95,18 +95,26 @@ impl VMEvaluation for VMLoadMember {
                 }
             },
             RuntimeValue::Aggregate(None, map) => {
-                let idx = tuple_index
-                    .and_then(|i| normalize_index(map.as_ref().0.0.len(), i))
-                    .ok_or_else(|| RuntimeError::ExpectedIntIndexFound {
-                        found: Box::new(RuntimeValue::Null),
-                    })?;
-
-                map.as_ref()
+                if let Some(idx) =
+                    tuple_index.and_then(|i| normalize_index(map.as_ref().0.0.len(), i))
+                {
+                    map.as_ref()
+                        .0
+                        .0
+                        .get(idx)
+                        .map(|(_, v)| RuntimeValue::GcRef(v.clone()))
+                        .ok_or_else(|| missing(RuntimeValue::Aggregate(None, map)))?
+                } else if let Some((_, value)) = map
+                    .as_ref()
                     .0
                     .0
-                    .get(idx)
-                    .map(|(_, v)| RuntimeValue::GcRef(v.clone()))
-                    .ok_or_else(|| missing(RuntimeValue::Aggregate(None, map)))?
+                    .iter()
+                    .find(|(field, _)| field.as_str() == member.as_str())
+                {
+                    RuntimeValue::GcRef(value.clone())
+                } else {
+                    return Err(missing(RuntimeValue::Aggregate(None, map)));
+                }
             }
             RuntimeValue::Aggregate(Some(type_name), map) => {
                 if let Some(idx) = vm.resolve_aggregate_member_slot(&type_name, &map, member) {

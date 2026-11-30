@@ -104,29 +104,17 @@ impl CraneliftTranslation for LirMember {
                 false
             }
             MirDataType::Option(x) => {
-                data_type = if x.is_dyn() {
-                    data_type
-                } else {
-                    Some(MirDataType::Ref(x.clone(), RefMutability::MutRef))
-                };
+                data_type = Some(MirDataType::Ref(x.clone(), RefMutability::MutRef));
 
                 false
             }
             MirDataType::Result { err, .. } if member == "Err" => {
-                data_type = if err.is_dyn() {
-                    data_type
-                } else {
-                    Some(MirDataType::Ref(err.clone(), RefMutability::MutRef))
-                };
+                data_type = Some(MirDataType::Ref(err.clone(), RefMutability::MutRef));
 
                 false
             }
             MirDataType::Result { ok, .. } => {
-                data_type = if ok.is_dyn() {
-                    data_type
-                } else {
-                    Some(MirDataType::Ref(ok.clone(), RefMutability::MutRef))
-                };
+                data_type = Some(MirDataType::Ref(ok.clone(), RefMutability::MutRef));
 
                 false
             }

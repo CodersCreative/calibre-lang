@@ -1,4 +1,4 @@
-// TODO Fix - FAILING
+// TODO Fix - FAILING - Incorrect output with VM
 import (Path, Dir, FileType) from std::fs;
 
 // Fix memo with Path that way we can remove dir_name
@@ -15,7 +15,7 @@ const get_tree_output := fn (dir_name : str, path : Path, depth : int = 100) -> 
 		out &= object.file_name() & "\n";
 		let typ : str!FileType = object.file_type();
 		let typ : FileType = try typ => panic();
-		if typ.is_dir() => {
+		if typ.is_dir => {
 			let dir_out := get_tree_output(object.file_name(), object.path(), depth - 1);
 			if !dir_out.is_empty() => {
 				out &= dir_out; 

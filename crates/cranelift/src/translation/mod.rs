@@ -453,6 +453,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             let var = self.builder.declare_var(cl_ty);
 
             let needs_box = function.captured_params & (1 << i) != 0
+                || (function.referenced_params & (1 << i) != 0 && !param.data_type.is_ref())
                 || (param.var_type == VarType::Mutable && !param.data_type.is_ref());
 
             if let Some(&value) = block_params.get(i + param_offset) {
