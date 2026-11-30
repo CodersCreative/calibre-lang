@@ -152,18 +152,56 @@ pub extern "C" fn calibre_aggregate_get_field(agg: *mut GcAggregate, index: u64)
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn calibre_aggregate_ref_get_field(val: *mut Value, index: u64) -> *mut Value {
-    if val.is_null() {
-        return val;
+fn dyn_box_value_ptr(payload: usize) -> *mut Value {
+    let Some(header) = gc_header_at(payload) else {
+        return std::ptr::null_mut();
+    };
+
+    if unsafe { (*header).type_tag } != Some(ValueTag::Dynamic) {
+        return std::ptr::null_mut();
     }
 
-    match unsafe { &mut (*val) } {
-        Value::Struct(x) | Value::Tuple(x) | Value::Enum(x) => {
-            calibre_aggregate_get_field(*x, index)
-        }
-        _ => val,
+    if !matches!(unsafe { &(*header).inner }, GcObject::Aggregate(_)) {
+        return std::ptr::null_mut();
     }
+
+    calibre_aggregate_get_field(payload as *mut GcAggregate, 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_aggregate_ref_get_field(mut value: *mut Value, index: u64) -> *mut Value {
+    if value.is_null() {
+        return value;
+    }
+
+    for _ in 0..8 {
+        let next = match unsafe { &*value } {
+            Value::Struct(x) | Value::Tuple(x) | Value::Enum(x) => {
+                let ptr = *x as usize;
+                let inner = dyn_box_value_ptr(ptr);
+
+                if inner.is_null() {
+                    return calibre_aggregate_get_field(*x, index);
+                }
+
+                inner
+            }
+            Value::Dynamic(payload) => {
+                let inner = dyn_box_value_ptr(*payload);
+
+                if inner.is_null() {
+                    return value;
+                }
+
+                inner
+            }
+            _ => return value,
+        };
+
+        value = next;
+    }
+
+    value
 }
 
 #[unsafe(no_mangle)]

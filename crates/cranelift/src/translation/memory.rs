@@ -76,7 +76,7 @@ impl CraneliftTranslation for LirLoad {
             let value = translator.convert_from_i64(value, &data_type);
 
             Ok(CompiledValue::new(value, data_type))
-        } else if let Some((ty, var)) = translator.variables.get(&self.value).cloned() {
+        } else if let Some((ty, var, _)) = translator.variables.get(&self.value).cloned() {
             let value = translator.builder.use_var(var);
 
             if translator.gc_managed_vars.contains(&self.value) {
@@ -143,7 +143,7 @@ impl CraneliftTranslation for LirMove {
             let value = translator.convert_from_i64(value, &data_type);
 
             Ok(CompiledValue::new(value, data_type))
-        } else if let Some((data_type, var)) = translator.variables.get(&self.value) {
+        } else if let Some((data_type, var, _)) = translator.variables.get(&self.value) {
             let value = translator.builder.use_var(*var);
             Ok(CompiledValue::new(value, data_type.clone()))
         } else {

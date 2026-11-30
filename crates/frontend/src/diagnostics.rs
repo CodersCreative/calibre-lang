@@ -100,7 +100,7 @@ pub fn emit_mir_error(path: &Path, contents: &str, err: &MiddleErr) {
             } else {
                 err_contents.clone()
             };
-            
+
             if span.is_none() {
                 emit_calibre_error(err_path, &file_contents, &**error, None);
             } else {

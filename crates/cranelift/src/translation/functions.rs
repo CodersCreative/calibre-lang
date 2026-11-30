@@ -23,12 +23,8 @@ impl CraneliftTranslation for LirCall {
         };
 
         let Some(key) = key else {
-            let mut callee = self.caller.translate(translator, None)?;
-
-            while let MirDataType::Ref(inner, _) = callee.data_type.clone() {
-                let payload = translator.runtime_call("calibre_deref", &[callee.value])?;
-                callee = CompiledValue::new(payload, *inner);
-            }
+            let callee = self.caller.translate(translator, None)?;
+            let callee = translator.unwrap_ref_value(callee, &MirDataType::Dynamic)?;
 
             let mut arg_types = Vec::new();
 
@@ -68,7 +64,7 @@ impl CraneliftTranslation for LirCall {
 
         let mut arg_types = Vec::new();
 
-        if let Some((data_type, var)) = translator.variables.get(&key).cloned()
+        if let Some((data_type, var, _)) = translator.variables.get(&key).cloned()
             && let MirDataType::Function {
                 parameters,
                 return_type,
@@ -178,12 +174,8 @@ impl CraneliftTranslation for LirCall {
                     arg_index, runtime_name, sig.params.len(), self.args.len()
                 ))?;
 
-                let mut value = arg.clone().translate(translator, None)?;
-
-                while let MirDataType::Ref(inner, _) = value.data_type.clone() {
-                    let payload = translator.runtime_call("calibre_deref", &[value.value])?;
-                    value = CompiledValue::new(payload, *inner);
-                }
+                let value = arg.clone().translate(translator, None)?;
+                let value = translator.unwrap_ref_value(value, &MirDataType::Dynamic)?;
 
                 arg_types.push(value.data_type.clone());
 

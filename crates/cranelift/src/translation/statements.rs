@@ -46,10 +46,11 @@ impl CraneliftTranslation for LirDeclare {
         let ty = translator.types.to_cranelift_type(&self.data_type);
         let var = translator.builder.declare_var(ty);
 
-        translator.builder.def_var(var, value.value);
+        let stored = translator.cast_to(ty, value.clone());
+        translator.builder.def_var(var, stored);
         translator
             .variables
-            .insert(self.dest.clone(), (self.data_type.clone(), var));
+            .insert(self.dest.clone(), (self.data_type.clone(), var, ty));
 
         if matches!(
             &self.data_type,
@@ -86,7 +87,7 @@ impl CraneliftTranslation for LirAssign {
                     return Ok(CompiledValue::new(old, data_type));
                 }
 
-                if let Some((data_type, var)) = translator.variables.get(&key).cloned() {
+                if let Some((data_type, var, var_ty)) = translator.variables.get(&key).cloned() {
                     let value = self.value.translate(translator, Some(data_type.clone()))?;
 
                     if data_type.is_ref() && !value.data_type.is_ref() {
@@ -142,7 +143,15 @@ impl CraneliftTranslation for LirAssign {
                         translator.builder.ins().call(func_ref, &[old]);
                     }
 
-                    translator.builder.def_var(var, value.value);
+                    let stored = translator.cast_to(var_ty, value.clone());
+                    translator.builder.def_var(var, stored);
+
+                    if data_type.is_null() && !value.data_type.is_null() {
+                        translator
+                            .variables
+                            .insert(key, (value.data_type.clone(), var, var_ty));
+                    }
+
                     Ok(CompiledValue::new(old, data_type))
                 } else if let Some((data_type, data_id)) = translator.globals.get(&key).cloned() {
                     let value = self.value.translate(translator, Some(data_type.clone()))?;

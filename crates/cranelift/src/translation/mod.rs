@@ -32,7 +32,7 @@ pub trait CraneliftTranslation {
     ) -> Result<CompiledValue, Box<dyn Error>>;
 }
 
-pub type Variables = FxHashMap<VariableKey, (MirDataType, Variable)>;
+pub type Variables = FxHashMap<VariableKey, (MirDataType, Variable, Type)>;
 
 pub struct FunctionTranslator<'a, M: Module> {
     pub types: &'a CraneliftTypes,
@@ -261,6 +261,23 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         self.runtime_call_void("calibre_gc_set_type", &[ptr, type_id, tag, name])
     }
 
+    pub(crate) fn unwrap_ref_value(
+        &mut self,
+        mut value: CompiledValue,
+        target: &MirDataType,
+    ) -> Result<CompiledValue, Box<dyn Error>> {
+        if target.is_ref() {
+            return Ok(value);
+        }
+
+        while let MirDataType::Ref(inner, _) = value.data_type.clone() {
+            let payload = self.runtime_call("calibre_deref", &[value.value])?;
+            value = CompiledValue::new(payload, *inner);
+        }
+
+        Ok(value)
+    }
+
     pub(crate) fn coerce_to_dyn(
         &mut self,
         value: CompiledValue,
@@ -268,6 +285,8 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         if value.data_type.is_dyn() {
             return Ok(value);
         }
+
+        let value = self.unwrap_ref_value(value, &MirDataType::Dynamic)?;
 
         if let Some(value) = self.box_dyn_if_scalar(&MirDataType::Dynamic, &value)? {
             return Ok(CompiledValue::new(value, MirDataType::Dynamic));
@@ -297,6 +316,8 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         data_type: &MirDataType,
         value: CompiledValue,
     ) -> Result<Value, Box<dyn Error>> {
+        let value = self.unwrap_ref_value(value, data_type)?;
+
         let value = if let Some(value) = self.box_dyn_if_scalar(data_type, &value)? {
             value
         } else {
@@ -312,6 +333,8 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         boxed: CompiledValue,
         value: CompiledValue,
     ) -> Result<Value, Box<dyn Error>> {
+        let value = self.unwrap_ref_value(value, &boxed.data_type)?;
+
         let value = if let Some(value) = self.box_dyn_if_scalar(&boxed.data_type, &value)? {
             value
         } else {
@@ -496,8 +519,10 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             }
 
             if !needs_box {
-                self.variables
-                    .insert(param.identifier.clone(), (param.data_type.clone(), var));
+                self.variables.insert(
+                    param.identifier.clone(),
+                    (param.data_type.clone(), var, cl_ty),
+                );
             }
         }
 
@@ -534,7 +559,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
 
                     self.builder.def_var(var, closure);
                     self.variables
-                        .insert(capture.name.clone(), (data_type.clone(), var));
+                        .insert(capture.name.clone(), (data_type.clone(), var, cl_ty));
 
                     continue;
                 }
@@ -561,7 +586,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
 
                     self.builder.def_var(var, value);
                     self.variables
-                        .insert(capture.name.clone(), (data_type.clone(), var));
+                        .insert(capture.name.clone(), (data_type.clone(), var, cl_ty));
                 }
             }
         }

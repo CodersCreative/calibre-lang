@@ -460,7 +460,7 @@ impl CraneliftTranslation for LirRefLoad {
             ));
         }
 
-        if let Some((data_type, var)) = translator.variables.get(&self.value) {
+        if let Some((data_type, var, _)) = translator.variables.get(&self.value) {
             let value = translator.builder.use_var(*var);
             Ok(CompiledValue::new(value, data_type.clone()))
         } else if let Some((data_type, data_id)) = translator.globals.get(&self.value) {

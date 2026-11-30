@@ -86,8 +86,8 @@ impl CraneliftTranslation for LirComparison {
         } else if left.data_type.is_int_or_bool() && right.data_type.is_int_or_bool() {
             let is_unsigned = left.data_type.is_unsigned() || right.data_type.is_unsigned();
 
-            let left_value = left.value;
-            let right_value = right.value;
+            let (left_value, right_value) =
+                translator.unify_int_values(left.value, right.value, is_unsigned);
 
             match self.operator {
                 ComparisonOperator::Equal => {
@@ -251,8 +251,8 @@ impl CraneliftTranslation for LirBinary {
         {
             let is_unsigned = left.data_type.is_unsigned() || right.data_type.is_unsigned();
 
-            let left_value = left.value;
-            let right_value = right.value;
+            let (left_value, right_value) =
+                translator.unify_int_values(left.value, right.value, is_unsigned);
 
             let res = match self.operator {
                 BinaryOperator::Add => translator.builder.ins().iadd(left_value, right_value),
@@ -375,6 +375,31 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         }
     }
 
+    pub(crate) fn unify_int_values(
+        &mut self,
+        left: Value,
+        right: Value,
+        unsigned: bool,
+    ) -> (Value, Value) {
+        let left_ty = self.builder.func.dfg.value_type(left);
+        let right_ty = self.builder.func.dfg.value_type(right);
+
+        if left_ty == right_ty {
+            return (left, right);
+        }
+
+        let target = if left_ty.bits() >= right_ty.bits() {
+            left_ty
+        } else {
+            right_ty
+        };
+
+        (
+            self.int_cast(target, left, !unsigned),
+            self.int_cast(target, right, !unsigned),
+        )
+    }
+
     pub fn convert_to_i64(&mut self, value: CompiledValue) -> Result<Value, Box<dyn Error>> {
         match value.data_type.unwrap_ffi() {
             MirDataType::Int => Ok(value.value),
@@ -439,12 +464,8 @@ impl CraneliftTranslation for LirAs {
         translator: &mut FunctionTranslator<'a, M>,
         _data_type: Option<MirDataType>,
     ) -> Result<CompiledValue, Box<dyn Error>> {
-        let mut value = self.value.translate(translator, None)?;
-
-        while let MirDataType::Ref(inner, _) = value.data_type.clone() {
-            let payload = translator.runtime_call("calibre_deref", &[value.value])?;
-            value = CompiledValue::new(payload, *inner);
-        }
+        let value = self.value.translate(translator, None)?;
+        let value = translator.unwrap_ref_value(value, &MirDataType::Dynamic)?;
 
         let tag =
             translator.int_const(value.data_type.type_tag(translator.registry.enums()) as i64);
