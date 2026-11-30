@@ -1,8 +1,9 @@
 use super::super::VM;
 use crate::{
-    VarName,
+    TaskState,
     error::RuntimeError,
     value::{DeepClone, RuntimeValue, TerminateValue, hashable::HashKey},
+    vm_lookup::Binding,
 };
 use calibre_bytecode::{Reg, VMFunction};
 use calibre_lir::{VariableKey, ast::BlockId};
@@ -25,21 +26,26 @@ impl VM {
         name: &VariableKey,
         seen: &mut FxHashSet<VariableKey>,
     ) -> RuntimeValue {
-        match self.resolve_var_name(name.clone()) {
-            Some(VarName::Var(var)) => {
-                if let Some(value) = self.variables.get(&var) {
-                    value.clone()
-                } else {
-                    RuntimeValue::Null
-                }
-            }
-            Some(VarName::Func(func)) => self
+        match self.resolve_binding(name) {
+            Some(Binding::FrameVar { frame, reg }) => self
+                .resolve_frame_slot(frame, reg)
+                .map(|pos| self.reg_arena[pos].clone())
+                .unwrap_or(RuntimeValue::Null),
+            Some(Binding::Var(key)) => self
+                .variables
+                .get(&key)
+                .cloned()
+                .unwrap_or(RuntimeValue::Null),
+            Some(Binding::Func(func)) => self
                 .registry
                 .functions
                 .get(&func)
                 .map(|f| self.make_runtime_function_inner(f, seen))
                 .unwrap_or_else(|| RuntimeValue::Null),
-            _ => RuntimeValue::Null,
+            None => RuntimeValue::natives()
+                .get(name.name().as_str())
+                .cloned()
+                .unwrap_or(RuntimeValue::Null),
         }
     }
 
@@ -56,8 +62,8 @@ impl VM {
                 continue;
             }
 
-            if let RuntimeValue::Ref(target) = old_value
-                && target == name
+            if matches!(old_value, RuntimeValue::RegRef { .. })
+                || matches!(old_value, RuntimeValue::Ref(target) if target == name)
             {
                 refreshed.push((name.clone(), old_value.clone()));
                 continue;
@@ -155,7 +161,7 @@ impl VM {
         I: IntoIterator<Item = RuntimeValue>,
     {
         self.in_global = false;
-        let mut state = crate::TaskState::default();
+        let mut state = TaskState::default();
         let args = args.into_iter().collect::<Vec<_>>();
 
         match self.run_function_with_budget(
@@ -184,7 +190,7 @@ impl VM {
         I: IntoIterator<Item = Reg>,
     {
         self.in_global = false;
-        let mut state = crate::TaskState::default();
+        let mut state = TaskState::default();
         let args = args.into_iter().collect::<Vec<_>>();
 
         match self.run_function_with_budget(
@@ -207,7 +213,7 @@ impl VM {
         args: FunctionArgs<'b>,
         captures: Arc<Vec<(VariableKey, RuntimeValue)>>,
         budget: Option<usize>,
-        state: &mut crate::TaskState,
+        state: &mut TaskState,
         get_result: bool,
     ) -> Result<Option<RuntimeValue>, RuntimeError> {
         trace!("running function with budget");
@@ -250,12 +256,18 @@ impl VM {
         }
 
         let prev_vars = if state.block.is_none() {
-            let func_ptr = function as *const VMFunction as usize;
-            self.push_frame(
-                function.reg_count as usize,
-                func_ptr,
-                Some(function.name.clone()),
-            );
+            let resolved_captures;
+
+            let captures: &[(VariableKey, RuntimeValue)] =
+                if captures.is_empty() && !function.captures.is_empty() {
+                    let mut seen = FxHashSet::default();
+                    resolved_captures = self.capture_values(&function.captures, &mut seen);
+                    resolved_captures.as_slice()
+                } else {
+                    captures.as_ref()
+                };
+
+            self.push_frame(function);
 
             match args {
                 FunctionArgs::Values(args) => {
@@ -294,15 +306,6 @@ impl VM {
                 }
             }
 
-            for (param, reg) in function
-                .params
-                .iter()
-                .zip(function.param_regs.iter().copied())
-            {
-                let value = self.get_reg_value(reg).clone();
-                let _ = self.variables.insert(param.identifier.clone(), value);
-            }
-
             let filtered_captures: Vec<(VariableKey, RuntimeValue)> = captures
                 .iter()
                 .filter(|(name, _)| {
@@ -315,9 +318,10 @@ impl VM {
             state.block = Some(function.entry);
             state.ip = 0;
             state.prev_block = None;
-            self.install_captures(filtered_captures.as_slice())
+
+            self.install_captures(filtered_captures.as_slice(), &function.captures)
         } else {
-            self.install_captures(captures.as_ref())
+            self.install_captures(captures.as_ref(), &function.captures)
         };
 
         let mut block_id = state.block.unwrap_or(function.entry);
@@ -379,17 +383,14 @@ impl VM {
         }
 
         if let RuntimeValue::RegRef { frame, reg } = result {
-            result = self.get_reg_value_in_frame(frame, reg).clone();
+            result = self
+                .resolve_frame_slot(frame, reg)
+                .map(|pos| self.reg_arena[pos].clone())
+                .unwrap_or(RuntimeValue::Null);
         }
 
         self.pop_frame();
         self.restore_captures(prev_vars);
-
-        for (index, param) in function.params.iter().enumerate() {
-            if function.captured_params & (1 << index) == 0 {
-                self.variables.remove(&param.identifier);
-            }
-        }
 
         Ok(Some(result))
     }

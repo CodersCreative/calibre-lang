@@ -18,13 +18,11 @@ use ustr::{Ustr, UstrMap};
 
 pub mod instructions;
 pub mod lowering;
-pub mod serialization;
 
 pub type Reg = u16;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VMRegistry {
-    // #[serde(with = "crate::serialization::serde_ustrmap_rc")]
     pub functions: FxHashMap<VariableKey, Arc<VMFunction>>,
     pub globals: FxHashMap<VariableKey, VMGlobal>,
     pub natives: UstrMap<Key>,
@@ -80,7 +78,6 @@ pub struct VMGlobal {
     pub blocks: Box<[Option<VMBlock>]>,
     pub reg_count: Reg,
     pub entry: BlockId,
-    #[serde(with = "crate::serialization::serde_fxhashmap")]
     pub block_map: FxHashMap<BlockId, usize>,
 }
 
@@ -148,7 +145,6 @@ pub struct VMFunction {
     pub param_regs: Vec<Reg>,
     pub ret_reg: Reg,
     pub entry: BlockId,
-    #[serde(with = "crate::serialization::serde_fxhashmap")]
     pub block_map: FxHashMap<BlockId, usize>,
     pub pure: bool,
     pub memo: bool,
@@ -156,6 +152,7 @@ pub struct VMFunction {
     pub referenced_params: usize,
     #[serde(default)]
     pub captured_params: usize,
+    pub var_map: Arc<FxHashMap<VariableKey, Reg>>,
 }
 
 impl VMFunction {
@@ -224,6 +221,13 @@ impl VMFunction {
                 }
             }
         }
+
+        self.var_map = Arc::new(
+            self.var_map
+                .iter()
+                .map(|(key, reg)| (key.remap(&declared), *reg))
+                .collect(),
+        );
 
         self.renamed = declared;
         self

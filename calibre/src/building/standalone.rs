@@ -16,7 +16,7 @@ use ustr::Ustr;
 #[cfg(feature = "cli")]
 use std::fs::{self, File};
 
-const CACHE_FORMAT_VERSION: &str = "v12";
+const CACHE_FORMAT_VERSION: &str = "0.1.0.1";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CachedProgramBlob {

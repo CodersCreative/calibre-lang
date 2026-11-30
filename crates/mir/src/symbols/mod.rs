@@ -147,6 +147,20 @@ impl VariableKey {
             .as_ref()
             .expect("VariableKey name attempted to be retrieved, but was None")
     }
+
+    pub fn remap(&self, declared: &UstrMap<Ustr>) -> VariableKey {
+        if let Some(new_name) = declared.get(self.name()) {
+            let mut new_path = (*self.fully_qualified_path).clone();
+            new_path.name = Some(*new_name);
+
+            VariableKey {
+                fully_qualified_path: Arc::new(new_path),
+                shadow_counter: self.shadow_counter,
+            }
+        } else {
+            self.clone()
+        }
+    }
 }
 
 impl Debug for VariableKey {

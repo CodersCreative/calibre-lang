@@ -20,16 +20,17 @@ use calibre_parser::{
     },
 };
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::sync::{
-    OnceLock,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    cell::RefCell,
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use std::{fmt::Debug, path::Path, sync::Arc};
 use tracing::instrument;
 use ustr::Ustr;
 use wasm_sync::Mutex;
-
-pub(crate) use vm_lookup::VarName;
 
 static NULL_RUNTIME_VALUE: RuntimeValue = RuntimeValue::Null;
 static EMPTY_FRAME: OnceLock<VMFrame> = OnceLock::new();
@@ -47,10 +48,13 @@ mod vm_lookup;
 
 #[derive(Debug, Clone, Default)]
 pub struct VMFrame {
+    pub id: u64,
     pub reg_start: usize,
     pub reg_count: usize,
     pub func_ptr: usize,
     pub func_name: Option<VariableKey>,
+    pub var_map: Arc<FxHashMap<VariableKey, Reg>>,
+    pub alias_slots: Vec<Reg>,
     profiler_call_id: Option<u64>,
 }
 
@@ -75,6 +79,9 @@ pub struct VM {
     reg_top: usize,
     pub frames: Vec<VMFrame>,
     frame_pool: Vec<VMFrame>,
+    frame_locations: FxHashMap<u64, (usize, usize)>,
+    pinned_frames: RefCell<FxHashSet<u64>>,
+    next_frame_id: u64,
     caches: VMCaches,
     gc: VMGC,
     scheduler: Option<scheduler::SchedulerHandle>,
@@ -103,6 +110,9 @@ impl Clone for VM {
             reg_top: self.reg_top,
             frames: self.frames.clone(),
             frame_pool: self.frame_pool.clone(),
+            frame_locations: self.frame_locations.clone(),
+            pinned_frames: RefCell::new(self.pinned_frames.borrow().clone()),
+            next_frame_id: self.next_frame_id,
             caches: self.caches.clone(),
             gc: self.gc.clone(),
             scheduler: self.scheduler.clone(),
@@ -181,6 +191,9 @@ impl VM {
             reg_top: 0,
             frames: vec![VMFrame::default()],
             frame_pool: Vec::with_capacity(256),
+            frame_locations: FxHashMap::default(),
+            pinned_frames: RefCell::new(FxHashSet::default()),
+            next_frame_id: 1,
             caches: VMCaches {
                 ..VMCaches::default()
             },
@@ -320,7 +333,8 @@ impl VM {
         id
     }
 
-    fn push_frame(&mut self, reg_count: usize, func_ptr: usize, func_name: Option<VariableKey>) {
+    fn push_frame(&mut self, function: &VMFunction) {
+        let reg_count = function.reg_count as usize;
         let start = self.reg_top;
         let new_top = self.reg_top.saturating_add(reg_count);
 
@@ -333,26 +347,35 @@ impl VM {
 
         let profiler_call_id = if let Some(profiler) = &self.profiler
             && !self.in_global
-            && let Some(name) = &func_name
         {
-            Some(profiler.record_function_enter(self.current_task_id, name.clone()))
+            Some(profiler.record_function_enter(self.current_task_id, function.name.clone()))
         } else {
             None
         };
 
+        let id = self.next_frame_id;
+        self.next_frame_id = self.next_frame_id.wrapping_add(1);
+        self.frame_locations.insert(id, (start, reg_count));
+
         if let Some(mut frame) = self.frame_pool.pop() {
+            frame.id = id;
             frame.reg_start = start;
             frame.reg_count = reg_count;
-            frame.func_ptr = func_ptr;
-            frame.func_name = func_name;
+            frame.func_ptr = function as *const VMFunction as usize;
+            frame.func_name = Some(function.name.clone());
+            frame.var_map = Arc::clone(&function.var_map);
+            frame.alias_slots.clear();
             frame.profiler_call_id = profiler_call_id;
             self.frames.push(frame);
         } else {
             self.frames.push(VMFrame {
+                id,
                 reg_start: start,
                 reg_count,
-                func_ptr,
-                func_name,
+                func_ptr: function as *const VMFunction as usize,
+                func_name: Some(function.name.clone()),
+                var_map: Arc::clone(&function.var_map),
+                alias_slots: Vec::new(),
                 profiler_call_id,
             });
         }
@@ -360,7 +383,10 @@ impl VM {
 
     fn pop_frame(&mut self) {
         if let Some(frame) = self.frames.pop() {
-            self.reg_top = frame.reg_start;
+            if !self.pinned_frames.borrow().contains(&frame.id) {
+                self.reg_top = frame.reg_start;
+                self.frame_locations.remove(&frame.id);
+            }
 
             if let Some(profiler) = &self.profiler
                 && let Some(call_id) = frame.profiler_call_id
@@ -369,6 +395,20 @@ impl VM {
             }
 
             self.frame_pool.push(frame);
+        }
+    }
+
+    #[inline]
+    fn resolve_frame_slot(&self, frame: u64, reg: Reg) -> Option<usize> {
+        let &(start, count) = self.frame_locations.get(&frame)?;
+        let idx = reg as usize;
+        (idx < count).then_some(start + idx)
+    }
+
+    #[inline]
+    pub(crate) fn pin_frame(&self, frame: u64) {
+        if let Ok(mut pinned) = self.pinned_frames.try_borrow_mut() {
+            pinned.insert(frame);
         }
     }
 
@@ -384,6 +424,11 @@ impl VM {
         self.frames
             .last()
             .unwrap_or_else(|| EMPTY_FRAME.get_or_init(VMFrame::default))
+    }
+
+    #[inline]
+    pub(crate) fn current_var_slot(&self, name: &VariableKey) -> Option<Reg> {
+        self.frames.last()?.var_map.get(name).copied()
     }
 
     #[inline(always)]
@@ -420,23 +465,8 @@ impl VM {
                 return &self.reg_arena[frame.reg_start + idx];
             }
         }
+
         &NULL_RUNTIME_VALUE
-    }
-
-    #[inline(always)]
-    pub(crate) fn get_reg_value_in_frame_mut(
-        &mut self,
-        frame_idx: usize,
-        reg: Reg,
-    ) -> Option<&mut RuntimeValue> {
-        if let Some(frame) = self.frames.get(frame_idx) {
-            let idx = reg as usize;
-            if idx < frame.reg_count {
-                return Some(&mut self.reg_arena[frame.reg_start + idx]);
-            }
-        }
-
-        None
     }
 
     #[inline(always)]
@@ -465,32 +495,15 @@ impl VM {
         self.replace_reg_value(reg, value)
     }
 
-    pub(crate) fn set_reg_value_in_frame(
-        &mut self,
-        frame_idx: usize,
-        reg: Reg,
-        value: RuntimeValue,
-    ) -> RuntimeValue {
-        if let Some(frame) = self.frames.get_mut(frame_idx) {
-            let idx = reg as usize;
-            if idx < frame.reg_count {
-                let pos = frame.reg_start + idx;
-
-                let old = std::mem::replace(&mut self.reg_arena[pos], value);
-                return old;
-            }
-        }
-
-        RuntimeValue::Null
-    }
-
     pub fn update_ref_value(&mut self, target: RuntimeValue, value: RuntimeValue) {
         match target {
             RuntimeValue::Ref(name) => {
                 self.variables.insert(name, value);
             }
             RuntimeValue::RegRef { frame, reg } => {
-                self.set_reg_value_in_frame(frame, reg, value);
+                if let Some(pos) = self.resolve_frame_slot(frame, reg) {
+                    self.reg_arena[pos] = value;
+                }
             }
             _ => {}
         }
@@ -585,7 +598,7 @@ impl VM {
     ) -> Result<SlotOrRuntimeValue<'a>, RuntimeError> {
         let mut owned: Option<SlotOrRuntimeValue<'a>> = None;
         let mut seen_refs = FxHashSet::default();
-        let mut seen_reg_refs: FxHashSet<(usize, u16)> = FxHashSet::default();
+        let mut seen_reg_refs: FxHashSet<(u64, u16)> = FxHashSet::default();
 
         for _ in 0..64 {
             let (current, from_owned) = match &owned {
@@ -621,9 +634,14 @@ impl VM {
                         )));
                     }
 
-                    owned = Some(SlotOrRuntimeValue::Value(
-                        self.get_reg_value_in_frame(*frame, *reg),
-                    ));
+                    let Some(pos) = self.resolve_frame_slot(*frame, *reg) else {
+                        return Err(RuntimeError::DanglingRef(format!(
+                            "regref-dead({}:{})",
+                            frame, reg
+                        )));
+                    };
+
+                    owned = Some(SlotOrRuntimeValue::Value(&self.reg_arena[pos]));
                 }
                 SlotOrRuntimeValue::Value(RuntimeValue::MutexGuard(guard)) => {
                     // This can be VERY VERY BAD and cause a race condition
@@ -708,8 +726,8 @@ impl VM {
                 }
             }
             RuntimeValue::RegRef { frame, reg } => self
-                .get_reg_value_in_frame_mut(*frame, *reg)
-                .map(SlotOrRuntimeValueMut::Value),
+                .resolve_frame_slot(*frame, *reg)
+                .map(|pos| SlotOrRuntimeValueMut::Value(&mut self.reg_arena[pos])),
             RuntimeValue::MutexGuard(guard) => {
                 // This can be VERY VERY BAD and cause a race condition
                 Some(SlotOrRuntimeValueMut::Value(guard.get_mut_unsafe()))
@@ -720,17 +738,17 @@ impl VM {
     }
 
     fn drop_runtime_value(&mut self, value: RuntimeValue) {
-        let mut seen = FxHashSet::default();
-        let mut seen_refs = FxHashSet::default();
+        let mut seen: FxHashSet<VariableKey> = FxHashSet::default();
+        let mut seen_regs: FxHashSet<(u64, u16)> = FxHashSet::default();
 
-        self.drop_runtime_value_inner_ref(&value, &mut seen, &mut seen_refs);
+        self.drop_runtime_value_inner_ref(&value, &mut seen, &mut seen_regs);
     }
 
     fn drop_runtime_value_inner_ref(
         &mut self,
         value: &RuntimeValue,
         seen: &mut FxHashSet<VariableKey>,
-        seen_regs: &mut FxHashSet<usize>,
+        seen_regs: &mut FxHashSet<(u64, u16)>,
     ) {
         match value {
             RuntimeValue::Ref(name) => {
@@ -743,13 +761,16 @@ impl VM {
                 }
             }
             RuntimeValue::RegRef { frame, reg } => {
-                let key = (frame << 16) ^ *reg as usize;
+                let key = (*frame, *reg);
+
                 if !seen_regs.insert(key) {
                     return;
                 }
-                let inner = self.get_reg_value_in_frame(*frame, *reg).clone();
-                self.set_reg_value_in_frame(*frame, *reg, RuntimeValue::Null);
-                self.drop_runtime_value_inner_ref(&inner, seen, seen_regs);
+
+                if let Some(pos) = self.resolve_frame_slot(*frame, *reg) {
+                    let inner = std::mem::replace(&mut self.reg_arena[pos], RuntimeValue::Null);
+                    self.drop_runtime_value_inner_ref(&inner, seen, seen_regs);
+                }
             }
             RuntimeValue::List(list) => {
                 for item in list.0.iter() {

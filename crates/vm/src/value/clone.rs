@@ -64,7 +64,12 @@ impl DeepClone for RuntimeValue {
                 .unwrap_or(RuntimeValue::Null)
                 .deep_clone(vm),
             RuntimeValue::RegRef { frame, reg } => {
-                vm.get_reg_value_in_frame(frame, reg).clone().deep_clone(vm)
+                if let Some(pos) = vm.resolve_frame_slot(frame, reg) {
+                    let inner = vm.reg_arena[pos].clone();
+                    inner.deep_clone(vm)
+                } else {
+                    RuntimeValue::Null
+                }
             }
             x => x,
         }

@@ -5,7 +5,8 @@ use calibre_lir::{TypeKey, VariableKey};
 use ustr::Ustr;
 
 #[derive(Debug, Clone)]
-pub(crate) enum VarName {
+pub(crate) enum Binding {
+    FrameVar { frame: u64, reg: Reg },
     Var(VariableKey),
     Func(VariableKey),
 }
@@ -181,10 +182,15 @@ impl VM {
                 continue;
             }
 
-            let value = if capture.mutable
-                && matches!(self.resolve_var_name(name.clone()), Some(VarName::Var(_)))
-            {
-                RuntimeValue::Ref(name.clone())
+            let value = if capture.mutable {
+                match self.resolve_binding(name) {
+                    Some(Binding::FrameVar { frame, reg }) => {
+                        self.pin_frame(frame);
+                        RuntimeValue::RegRef { frame, reg }
+                    }
+                    Some(Binding::Var(key)) => RuntimeValue::Ref(key),
+                    _ => self.capture_value(name, seen),
+                }
             } else {
                 self.capture_value(name, seen)
             };
@@ -232,14 +238,25 @@ impl VM {
         )
     }
 
-    pub(crate) fn resolve_var_name(&self, name: VariableKey) -> Option<VarName> {
-        if self.get_function_ref(&name).is_some() {
-            Some(VarName::Func(name))
-        } else if self.variables.contains_key(&name) {
-            Some(VarName::Var(name))
-        } else {
-            None
+    pub(crate) fn resolve_binding(&self, name: &VariableKey) -> Option<Binding> {
+        if self.get_function_ref(name).is_some() {
+            return Some(Binding::Func(name.clone()));
         }
+
+        for frame in self.frames.iter().rev() {
+            if let Some(&reg) = frame.var_map.get(name) {
+                return Some(Binding::FrameVar {
+                    frame: frame.id,
+                    reg,
+                });
+            }
+        }
+
+        if self.variables.contains_key(name) {
+            return Some(Binding::Var(name.clone()));
+        }
+
+        None
     }
 
     #[inline]

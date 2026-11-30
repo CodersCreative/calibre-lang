@@ -253,7 +253,7 @@ pub enum RuntimeValue {
     Ref(VariableKey),
     GcRef(ValueSlot),
     RegRef {
-        frame: usize,
+        frame: u64,
         reg: Reg,
     },
     List(GcVec),

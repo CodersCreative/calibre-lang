@@ -413,7 +413,7 @@ checksum = "1e748733b7cbc798e1434b6ac524f0c1ff2ab456fe201501e6497c8417a4fc33"
 
 [[package]]
 name = "calibre"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "bincode-next",
  "blake3",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-bytecode"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "calibre-lir",
  "calibre-parser",
@@ -466,7 +466,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-cranelift"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "calibre-lir",
  "calibre-mir",
@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-fmt"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "calibre-frontend",
  "calibre-parser",
@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-frontend"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "ariadne",
  "calibre-mir",
@@ -522,7 +522,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-lir"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "calibre-mir",
  "calibre-parser",
@@ -538,7 +538,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-lsp"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "async-lsp",
  "calibre-mir",
@@ -557,7 +557,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-mir"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "calibre-parser",
  "calibre-std",
@@ -574,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-parser"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "ariadne",
  "chumsky",
@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-runtime"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "astro-float",
  "blake3",
@@ -612,7 +612,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-std"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "include_dir",
  "tracing",
@@ -620,7 +620,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-vm"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "astro-float",
  "blake3",

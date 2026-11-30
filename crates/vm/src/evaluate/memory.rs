@@ -2,7 +2,7 @@ use crate::{
     VM,
     error::RuntimeError,
     evaluate::instruction::VMEvaluation,
-    value::{DeepClone, RuntimeValue, TerminateValue},
+    value::{DeepClone, RuntimeValue, TerminateValue, ValueSlot},
 };
 use calibre_bytecode::{
     VMBlock,
@@ -11,9 +11,8 @@ use calibre_bytecode::{
         variables::VMClone,
     },
 };
-use calibre_lir::{FullyQualifiedPath, VariableKey, ast::BlockId};
+use calibre_lir::ast::BlockId;
 use tracing::instrument;
-use ustr::Ustr;
 
 impl VMEvaluation for VMRef {
     #[instrument(skip_all)]
@@ -28,18 +27,7 @@ impl VMEvaluation for VMRef {
             RuntimeValue::Ref(name) => RuntimeValue::Ref(name),
             RuntimeValue::RegRef { frame, reg } => RuntimeValue::RegRef { frame, reg },
             RuntimeValue::GcRef(x) => RuntimeValue::GcRef(x),
-            other => {
-                let name = VariableKey {
-                    fully_qualified_path: FullyQualifiedPath::combine(
-                        None,
-                        Ustr::from(&vm.get_ref_id().to_string()),
-                    ),
-                    shadow_counter: None,
-                };
-
-                let _ = vm.variables.insert(name.clone(), other);
-                RuntimeValue::Ref(name)
-            }
+            other => RuntimeValue::GcRef(ValueSlot::new(other)),
         };
 
         vm.set_reg_value(self.dst, out);
@@ -100,8 +88,13 @@ impl VMEvaluation for VMSetRef {
                 }
             }
             RuntimeValue::RegRef { frame, reg } => {
-                let old = vm.set_reg_value_in_frame(frame, reg, value);
-                let _ = vm.set_reg_value(self.dst, old);
+                let old = vm
+                    .resolve_frame_slot(frame, reg)
+                    .map(|pos| std::mem::replace(&mut vm.reg_arena[pos], value));
+
+                if let Some(old) = old {
+                    let _ = vm.set_reg_value(self.dst, old);
+                }
             }
             RuntimeValue::MutexGuard(guard) => {
                 let old = guard.set_value(value);

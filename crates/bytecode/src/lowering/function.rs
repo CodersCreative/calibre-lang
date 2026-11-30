@@ -11,6 +11,7 @@ use calibre_lir::{
 };
 use calibre_parser::Span;
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::sync::Arc;
 use tracing::{debug, instrument};
 use ustr::UstrMap;
 
@@ -58,6 +59,7 @@ impl VMFunction {
             memo_params: 0,
             referenced_params: 0,
             captured_params: 0,
+            var_map: lower.var_map,
         }
     }
 }
@@ -81,6 +83,7 @@ pub(crate) struct FunctionLowering {
     ret_reg: Reg,
     is_global: bool,
     referenced_variables: FxHashSet<VariableKey>,
+    var_map: Arc<FxHashMap<VariableKey, Reg>>,
 }
 
 impl FunctionLowering {
@@ -137,6 +140,7 @@ impl FunctionLowering {
             memo_params: lower.func.memo_params,
             referenced_params: lower.func.referenced_params,
             captured_params: lower.func.captured_params,
+            var_map: lower.var_map,
         }
     }
 
@@ -178,8 +182,68 @@ impl FunctionLowering {
 
         let null_reg = reg_count;
         reg_count += 1;
+
         let ret_reg = reg_count;
         reg_count += 1;
+
+        let mut referenced_variables: FxHashSet<VariableKey> = func
+            .blocks
+            .iter()
+            .flatten()
+            .flat_map(|block| &block.instructions)
+            .filter_map(|node| match &node.node_type {
+                LirNodeType::Declare(decl) if decl.is_referenced => Some(decl.dest.clone()),
+                LirNodeType::Assign(assign) => match &assign.dest {
+                    LirLValue::Var(name) => Some(name.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+
+        for (index, param) in func.params.iter().enumerate() {
+            if func.captured_params & (1 << index) != 0 {
+                referenced_variables.insert(param.identifier.clone());
+            }
+        }
+
+        let mut var_map: FxHashMap<VariableKey, Reg> = FxHashMap::default();
+        if !is_global {
+            for (index, param) in func.params.iter().enumerate() {
+                var_map.insert(param.identifier.clone(), param_regs[index]);
+            }
+
+            for block in func.blocks.iter().flatten() {
+                for instr in &block.instructions {
+                    let key = match &instr.node_type {
+                        LirNodeType::Declare(decl) if referenced_variables.contains(&decl.dest) => {
+                            Some(decl.dest.clone())
+                        }
+                        LirNodeType::Assign(assign) => match &assign.dest {
+                            LirLValue::Var(name) if referenced_variables.contains(name) => {
+                                Some(name.clone())
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+
+                    if let Some(key) = key
+                        && !var_map.contains_key(&key)
+                    {
+                        var_map.insert(key, reg_count);
+                        reg_count += 1;
+                    }
+                }
+            }
+
+            for capture in &func.captures {
+                if !var_map.contains_key(&capture.name) {
+                    var_map.insert(capture.name.clone(), reg_count);
+                    reg_count += 1;
+                }
+            }
+        }
 
         let assign_regs: Vec<Vec<Option<Reg>>> = func
             .blocks
@@ -204,27 +268,6 @@ impl FunctionLowering {
             })
             .collect();
 
-        let mut referenced_variables: FxHashSet<VariableKey> = func
-            .blocks
-            .iter()
-            .flatten()
-            .flat_map(|block| &block.instructions)
-            .filter_map(|node| match &node.node_type {
-                LirNodeType::Declare(decl) if decl.is_referenced => Some(decl.dest.clone()),
-                LirNodeType::Assign(assign) => match &assign.dest {
-                    LirLValue::Var(name) => Some(name.clone()),
-                    _ => None,
-                },
-                _ => None,
-            })
-            .collect();
-
-        for (index, param) in func.params.iter().enumerate() {
-            if func.captured_params & (1 << index) != 0 {
-                referenced_variables.insert(param.identifier.clone());
-            }
-        }
-
         let ssa_builder = SSABuilder::new(
             block_map.clone(),
             locals,
@@ -247,6 +290,7 @@ impl FunctionLowering {
             ret_reg,
             is_global,
             referenced_variables,
+            var_map: Arc::new(var_map),
         }
     }
 

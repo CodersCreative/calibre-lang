@@ -4,7 +4,7 @@ use crate::{
     evaluate::instruction::VMEvaluation,
     value::{RuntimeValue, TerminateValue},
 };
-use calibre_bytecode::{EdgeCopy, VMBlock, VMFunction, VMGlobal};
+use calibre_bytecode::{EdgeCopy, VMBlock, VMFunction, VMFunctionCapture, VMGlobal};
 use calibre_lir::{MirDataType, VariableKey, ast::BlockId};
 use std::{path::PathBuf, sync::Arc};
 use tracing::{debug, instrument};
@@ -31,6 +31,7 @@ impl VM {
     fn install_captures(
         &mut self,
         captures: &[(VariableKey, RuntimeValue)],
+        func_captures: &[VMFunctionCapture],
     ) -> Vec<(VariableKey, CaptureRestore)> {
         if captures.is_empty() {
             return Vec::new();
@@ -38,25 +39,30 @@ impl VM {
 
         let mut prev_vars = Vec::with_capacity(captures.len() * 2);
 
-        let mut install_one =
-            |key: VariableKey,
-             value: &RuntimeValue,
-             prev_vars: &mut Vec<(VariableKey, CaptureRestore)>| {
-                if let RuntimeValue::Ref(target) = value
-                    && target == &key
+        for (key, value) in captures {
+            if let Some(reg) = self.current_var_slot(key) {
+                if matches!(value, RuntimeValue::RegRef { .. } | RuntimeValue::Ref(_))
+                    && func_captures.iter().any(|c| c.mutable && c.name == *key)
+                    && let Some(frame) = self.frames.last_mut()
                 {
-                    prev_vars.push((key, CaptureRestore::Keep));
-                    return;
+                    frame.alias_slots.push(reg);
                 }
 
-                prev_vars.push((
-                    key.clone(),
-                    CaptureRestore::Value(self.variables.insert(key, value.clone())),
-                ));
-            };
+                self.set_reg_value(reg, value.clone());
+                continue;
+            }
 
-        for (name, value) in captures {
-            install_one(name.clone(), value, &mut prev_vars);
+            if let RuntimeValue::Ref(target) = value
+                && target == key
+            {
+                prev_vars.push((key.clone(), CaptureRestore::Keep));
+                continue;
+            }
+
+            prev_vars.push((
+                key.clone(),
+                CaptureRestore::Value(self.variables.insert(key.clone(), value.clone())),
+            ));
         }
 
         prev_vars
@@ -210,6 +216,27 @@ impl VM {
     }
 
     #[inline]
+    pub(crate) fn write_alias_target(
+        &mut self,
+        target: &RuntimeValue,
+        value: RuntimeValue,
+    ) -> Option<RuntimeValue> {
+        match target {
+            RuntimeValue::RegRef { frame, reg } => {
+                let pos = self.resolve_frame_slot(*frame, *reg)?;
+                let current = self.reg_arena[pos].clone();
+                if matches!(current, RuntimeValue::RegRef { .. } | RuntimeValue::Ref(_)) {
+                    self.write_alias_target(&current, value)
+                } else {
+                    Some(std::mem::replace(&mut self.reg_arena[pos], value))
+                }
+            }
+            RuntimeValue::Ref(name) => self.variables.insert(name.clone(), value),
+            _ => None,
+        }
+    }
+
+    #[inline]
     fn get_value(&self, name: &VariableKey) -> Option<RuntimeValue> {
         if let Some(native) = RuntimeValue::natives().get(name.name().as_str()) {
             return Some(native.clone());
@@ -219,6 +246,12 @@ impl VM {
             return Some(self.make_runtime_function(func));
         }
 
+        for (idx, frame) in self.frames.iter().enumerate().rev() {
+            if let Some(&reg) = frame.var_map.get(name) {
+                return Some(self.get_reg_value_in_frame(idx, reg).clone());
+            }
+        }
+
         self.variables.get(name).cloned()
     }
 
@@ -226,6 +259,12 @@ impl VM {
     fn remove_value(&mut self, name: &VariableKey) -> Option<RuntimeValue> {
         if let Some(func) = self.get_function_ref(name) {
             return Some(self.make_runtime_function(func));
+        }
+
+        for idx in (0..self.frames.len()).rev() {
+            if let Some(&reg) = self.frames[idx].var_map.get(name) {
+                return Some(self.take_reg_value_in_frame(idx, reg));
+            }
         }
 
         self.variables.remove(name)
