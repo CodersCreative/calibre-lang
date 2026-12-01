@@ -40,7 +40,7 @@ impl CraneliftTranslation for LirCall {
 
             let mut arg_types = Vec::new();
 
-            match callee.data_type.unwrap_all_refs().clone() {
+            match callee.data_type.unwrap_all_muts().clone() {
                 MirDataType::Function {
                     parameters,
                     return_type,
@@ -80,7 +80,7 @@ impl CraneliftTranslation for LirCall {
             && let MirDataType::Function {
                 parameters,
                 return_type,
-            } = data_type.unwrap_all_refs().clone()
+            } = data_type.unwrap_all_muts().clone()
         {
             let closure = translator.builder.use_var(var);
 

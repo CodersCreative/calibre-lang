@@ -7,7 +7,7 @@ use crate::{
     errors::MiddleErr,
     scoping::{FullyQualifiedPath, ScopeId},
     symbols::{
-        FunctionParamDefault, TypeKey, VariableKey,
+        FunctionParamDefault, TypeKey,
         resolve::{Key, ResolutionOptions},
     },
     tags::TagInfo,
@@ -16,7 +16,7 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
-        ObjectType, RefMutability,
+        ObjectType,
         idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
             AstNode, AstNodeType, VarType,
@@ -26,7 +26,7 @@ use calibre_parser::{
             functions::{AstCall, AstExtern, AstFunction, CallArg, FunctionHeader, FunctionParam},
             lists::AstList,
             literals::{AstString, AstStruct},
-            memory::AstRef,
+            memory::AstMut,
             scopes::AstScopeDef,
         },
         types::{GenericTypes, ParserDataType, ParserInnerType},
@@ -50,10 +50,10 @@ impl MiddleEnvironment {
 
         let dyn_ref_type = ParserDataType::new(
             span,
-            ParserInnerType::Ref(
-                Box::new(ParserDataType::new(span, ParserInnerType::Dynamic)),
-                RefMutability::MutRef,
-            ),
+            ParserInnerType::Mut(Box::new(ParserDataType::new(
+                span,
+                ParserInnerType::Dynamic,
+            ))),
         );
 
         let next_body = AstNode::new_temp_scope(
@@ -842,7 +842,7 @@ impl MiddleEnvironment {
             matches!(
                 env.resolve_type_from_node(scope, node)
                     .as_ref()
-                    .map(|x| x.unwrap_all_refs()),
+                    .map(|x| x.unwrap_all_muts()),
                 Some(MirDataType::Option(_))
             )
         };
@@ -968,33 +968,12 @@ impl MiddleEnvironment {
     }
 }
 
-fn method_receiver(
-    env: &MiddleEnvironment,
-    base: AstNode,
-    base_type: &MirDataType,
-    symbol_name: &VariableKey,
-) -> AstNode {
-    let mutability = env
-        .symbols
-        .variables
-        .get(symbol_name)
-        .and_then(|var| match &var.data_type {
-            MirDataType::Function { parameters, .. } => parameters.first(),
-            _ => None,
-        })
-        .and_then(|parameter| match parameter {
-            MirDataType::Ref(_, mutability) => Some(*mutability),
-            _ => None,
-        });
-
-    if let Some(mutability) = mutability
-        && !base_type.is_ref()
-    {
+fn method_receiver(base: AstNode, base_type: &MirDataType) -> AstNode {
+    if !base_type.is_mut() {
         AstNode::new(
             base.span,
-            AstNodeType::RefStatement(AstRef {
+            AstNodeType::Mut(AstMut {
                 value: Box::new(base),
-                mutability,
             }),
         )
     } else {
@@ -1118,7 +1097,7 @@ impl AstCallLowering for AstCall {
 
                     if is_instance_call {
                         node.args
-                            .insert(0, CallArg::Value(method_receiver(env, *base, &ty, &key)));
+                            .insert(0, CallArg::Value(method_receiver(*base, &ty)));
                     }
 
                     return Ok(Some(node));
@@ -1133,10 +1112,8 @@ impl AstCallLowering for AstCall {
                             .convert_key_to_ustr(Key::VariableKey(symbol_name.clone())),
                     ));
 
-                    node.args.insert(
-                        0,
-                        CallArg::Value(method_receiver(env, *base, &ty, &symbol_name)),
-                    );
+                    node.args
+                        .insert(0, CallArg::Value(method_receiver(*base, &ty)));
 
                     return Ok(Some(node));
                 }
@@ -1156,10 +1133,8 @@ impl AstCallLowering for AstCall {
                         .convert_key_to_ustr(Key::VariableKey(symbol_name.clone())),
                 ));
 
-                node.args.insert(
-                    0,
-                    CallArg::Value(method_receiver(env, *base, &ty, &symbol_name)),
-                );
+                node.args
+                    .insert(0, CallArg::Value(method_receiver(*base, &ty)));
 
                 return Ok(Some(node));
             }
@@ -1370,7 +1345,7 @@ fn prepare_call(
         .symbols
         .variables
         .get(&caller_name)
-        .is_some_and(|var| match var.data_type.unwrap_all_refs() {
+        .is_some_and(|var| match var.data_type.unwrap_all_muts() {
             MirDataType::Function { parameters, .. } if !parameters.is_empty() => matches!(
                 parameters.last(),
                 Some(MirDataType::Struct { identifier, .. }) if identifier.name() == "ExecContext"
@@ -1406,7 +1381,7 @@ impl MirLowering for AstCall {
         let caller_type = self
             .caller
             .type_of(env, scope, span)
-            .map(|x| x.unwrap_all_refs().clone());
+            .map(|x| x.unwrap_all_muts().clone());
 
         prepare_call(&mut self, env, scope, span, caller_type.as_ref())?;
         let caller = self.caller.lower(env, scope, span, None)?;

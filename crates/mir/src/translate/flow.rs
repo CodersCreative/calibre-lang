@@ -59,7 +59,7 @@ impl MirLowering for AstEmit {
 
                     env.compare_types_ref(
                         expected.as_ref(),
-                        channel_ty.as_ref().map(|x| x.unwrap_all_refs()),
+                        channel_ty.as_ref().map(|x| x.unwrap_all_muts()),
                         Some(&TagInfo::IgnoreInvalidTypeCheck),
                         span,
                     )?;
@@ -394,7 +394,7 @@ impl MirLowering for AstTry {
 
         let is_option = resolved_type
             .as_ref()
-            .is_some_and(|x| x.unwrap_all_refs().is_option());
+            .is_some_and(|x| x.unwrap_all_muts().is_option());
 
         let (function_err_type, function_is_null) = {
             match env.scoping.return_type_stack.last() {
@@ -705,14 +705,17 @@ impl MirLowering for AstTry {
     ) -> Option<MirDataType> {
         let value_type = self.value.type_of(env, scope, span);
 
-        let (value_type, mutability) = match value_type {
-            Some(MirDataType::Ref(inner, mutability)) => (Some(*inner), Some(mutability)),
-            other => (other, None),
+        let (value_type, is_mutable) = match value_type {
+            Some(MirDataType::Mut(inner)) => (Some(*inner), true),
+            other => (other, false),
         };
 
-        let wrap_type_in_ref = |ty: MirDataType| match mutability {
-            Some(mutability) => MirDataType::Ref(Box::new(ty), mutability),
-            None => ty,
+        let wrap_type_in_ref = |ty: MirDataType| {
+            if is_mutable {
+                MirDataType::Mut(Box::new(ty))
+            } else {
+                ty
+            }
         };
 
         match self.try_type {
@@ -1019,7 +1022,7 @@ impl MirLowering for AstPipe {
             point
                 .get_node()
                 .type_of(env, scope, span)
-                .map(|x| x.unwrap_all_refs().is_callable())
+                .map(|x| x.unwrap_all_muts().is_callable())
                 .unwrap_or_default()
         };
 

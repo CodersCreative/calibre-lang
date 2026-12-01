@@ -21,7 +21,7 @@ impl ExhaustivenessChecker for BoolExhaustivenessChecker {
         patterns: &[MatchArmType],
         data_type: &MirDataType,
     ) -> Result<ExhaustivenessReport, MiddleErr> {
-        let unwrapped_type = data_type.unwrap_all_refs();
+        let unwrapped_type = data_type.unwrap_all_muts();
 
         if !matches!(unwrapped_type, MirDataType::Bool) {
             return Ok(ExhaustivenessReport::exhaustive());

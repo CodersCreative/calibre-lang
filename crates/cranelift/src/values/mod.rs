@@ -57,7 +57,7 @@ impl CraneliftTypes {
     }
 
     pub fn to_cranelift_type(&self, ty: &MirDataType) -> Type {
-        if let MirDataType::FfiType(inner) = ty.unwrap_all_refs() {
+        if let MirDataType::FfiType(inner) = ty.unwrap_all_muts() {
             if matches!(
                 inner,
                 ParserFfiInnerType::F32 | ParserFfiInnerType::F64 | ParserFfiInnerType::LongDouble

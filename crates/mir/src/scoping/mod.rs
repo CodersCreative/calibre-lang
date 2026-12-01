@@ -103,7 +103,7 @@ impl Scoping {
                 MirDataType::List(x) | MirDataType::Ptr(x) | MirDataType::Option(x) => {
                     inner(params, x)
                 }
-                MirDataType::Ref(x, _) => inner(params, x),
+                MirDataType::Mut(x) => inner(params, x),
                 MirDataType::Tuple(xs) => xs.iter().any(|x| inner(params, x)),
                 MirDataType::Result { ok, err } => inner(params, ok) || inner(params, err),
                 MirDataType::Function {

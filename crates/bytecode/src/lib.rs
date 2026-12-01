@@ -119,7 +119,7 @@ impl From<LirFunctionParam> for VMFunctionParam {
     fn from(value: LirFunctionParam) -> Self {
         Self {
             var_type: value.var_type,
-            is_ref: value.data_type.is_ref(),
+            is_ref: value.data_type.is_mut(),
             identifier: value.identifier,
         }
     }

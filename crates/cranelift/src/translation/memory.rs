@@ -181,7 +181,7 @@ impl CraneliftTranslation for LirClone {
 
         Ok(CompiledValue::new(
             translator.builder.inst_results(call)[0],
-            data_type.unwrap_all_refs().clone(),
+            data_type.unwrap_all_muts().clone(),
         ))
     }
 }

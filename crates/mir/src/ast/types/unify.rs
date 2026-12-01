@@ -41,7 +41,7 @@ impl From<TypeKey> for TypeImplKey {
 
 impl From<&MirDataType> for TypeImplKey {
     fn from(value: &MirDataType) -> Self {
-        match value.unwrap_all_refs() {
+        match value.unwrap_all_muts() {
             MirDataType::Struct { identifier, .. } if identifier.name() == "option" => {
                 TypeImplKey::Option
             }
@@ -173,11 +173,9 @@ impl MirDataType {
                         .zip(cs)
                         .all(|(p, c)| p.can_unify(c, generic_params, bindings))
             }
-            (MirDataType::Ref(p, m_p), MirDataType::Ref(c, m_c)) => {
-                m_p == m_c && p.can_unify(c, generic_params, bindings)
-            }
-            (MirDataType::Ref(p, _), c) => p.can_unify(c, generic_params, bindings),
-            (p, MirDataType::Ref(c, _)) => p.can_unify(c, generic_params, bindings),
+            (MirDataType::Mut(p), MirDataType::Mut(c)) => p.can_unify(c, generic_params, bindings),
+            (MirDataType::Mut(p), c) => p.can_unify(c, generic_params, bindings),
+            (p, MirDataType::Mut(c)) => p.can_unify(c, generic_params, bindings),
             (
                 MirDataType::Struct {
                     identifier: id_p,
@@ -257,7 +255,7 @@ impl MirDataType {
             MirDataType::List(inner)
             | MirDataType::Ptr(inner)
             | MirDataType::Option(inner)
-            | MirDataType::Ref(inner, _) => 10 + inner.specificity(generic_params),
+            | MirDataType::Mut(inner) => 10 + inner.specificity(generic_params),
 
             MirDataType::Result { ok, err } => {
                 10 + ok.specificity(generic_params) + err.specificity(generic_params)

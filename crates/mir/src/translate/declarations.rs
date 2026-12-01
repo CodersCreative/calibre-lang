@@ -19,7 +19,7 @@ use calibre_parser::{
             binary::AstBinary,
             declaration::{AstDeclaration, AstDeclareDestructure},
             functions::{AstCall, FunctionHeader},
-            memory::AstRef,
+            memory::AstMut,
             scopes::AstScopeDef,
         },
         types::ParserDataType,
@@ -232,7 +232,7 @@ impl MirLowering for AstDeclaration {
             let first_ty = env
                 .resolve_type_from_node(scope, &first_arg_node)
                 .or_else(|| match &first_arg_node.node_type {
-                    AstNodeType::RefStatement(AstRef { value, .. }) => {
+                    AstNodeType::Mut(AstMut { value, .. }) => {
                         env.resolve_type_from_node(scope, value.as_ref())
                     }
                     _ => None,
@@ -241,7 +241,7 @@ impl MirLowering for AstDeclaration {
             // TODO Fix invalid conversion of FQP Ident to str
             if let Some(first_ty) = first_ty
                 && let Some(mapped_name) = env.resolve_member_fn_name(
-                    first_ty.unwrap_all_refs(),
+                    first_ty.unwrap_all_muts(),
                     &callee_ident.value.get_ident().text(),
                 )
                 && mapped_name.name() != callee_ident.value.get_ident().text()

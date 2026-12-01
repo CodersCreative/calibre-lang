@@ -1,13 +1,13 @@
 use crate::{
-    ast::nodes::memory::{AstClone, AstDrop, AstMove, AstRef},
+    ast::nodes::memory::{AstClone, AstDrop, AstMove, AstMut},
     formatter::{AstFormatting, Formatter},
 };
 
-impl AstFormatting for AstRef {
+impl AstFormatting for AstMut {
     type PreFormat = ();
 
     fn narrow_format(&self, formatter: &mut Formatter) -> String {
-        format!("{}.{}", self.value.format(formatter), self.mutability)
+        format!("{}.mut", self.value.format(formatter))
     }
 }
 

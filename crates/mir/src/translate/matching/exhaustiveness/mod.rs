@@ -81,7 +81,7 @@ impl ExhaustivenessCheckerDispatcher {
         patterns: &[MatchArmType],
         data_type: &MirDataType,
     ) -> Result<ExhaustivenessReport, MiddleErr> {
-        let checker: Box<dyn ExhaustivenessChecker> = match data_type.unwrap_all_refs() {
+        let checker: Box<dyn ExhaustivenessChecker> = match data_type.unwrap_all_muts() {
             MirDataType::Bool => Box::new(BoolExhaustivenessChecker),
             MirDataType::Int | MirDataType::UInt | MirDataType::Byte => {
                 Box::new(IntegerExhaustivenessChecker)

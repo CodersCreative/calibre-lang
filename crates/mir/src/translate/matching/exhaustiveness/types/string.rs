@@ -20,7 +20,7 @@ impl ExhaustivenessChecker for StringExhaustivenessChecker {
         patterns: &[MatchArmType],
         data_type: &MirDataType,
     ) -> Result<ExhaustivenessReport, MiddleErr> {
-        if !matches!(data_type.unwrap_all_refs(), MirDataType::Str) {
+        if !matches!(data_type.unwrap_all_muts(), MirDataType::Str) {
             return Ok(ExhaustivenessReport::exhaustive());
         }
 

@@ -14,7 +14,7 @@ use crate::ast::{
         literals::{AstDataType, AstEnum, AstRange, AstStruct, AstTuple},
         loops::{AstIter, AstLoop, LoopType},
         matching::{AstFnMatch, AstMatch, MatchBody},
-        memory::{AstClone, AstMove, AstRef},
+        memory::{AstClone, AstMove, AstMut},
         misc::{AstImport, AstParen, AstTag, AstTest},
         scopes::AstScopeDef,
         spawn::{AstSelect, AstSpawn},
@@ -329,12 +329,9 @@ pub trait NodeVisitor {
                 AstNodeType::SelectStatement(AstSelect { arms })
             }
             AstNodeType::Emit(emit_type) => AstNodeType::Emit(emit_type),
-            AstNodeType::RefStatement(AstRef { mutability, value }) => {
-                AstNodeType::RefStatement(AstRef {
-                    mutability,
-                    value: Box::new(self.visit(*value)),
-                })
-            }
+            AstNodeType::Mut(AstMut { value }) => AstNodeType::Mut(AstMut {
+                value: Box::new(self.visit(*value)),
+            }),
             AstNodeType::DataType(AstDataType { data_type }) => {
                 AstNodeType::DataType(AstDataType { data_type })
             }

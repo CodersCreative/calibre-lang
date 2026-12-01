@@ -3,7 +3,7 @@ use calibre_mir::{
     ast::{
         MiddleNode, MiddleNodeType, MirAggregate, MirAs, MirAssignment, MirBinary, MirBoolean,
         MirCall, MirComparison, MirConditional, MirDeref, MirEmit, MirEnum, MirField, MirFunction,
-        MirIndex, MirList, MirLoop, MirNeg, MirRange, MirRef, MirReturn, MirScopeDecl, MirVarDecl,
+        MirIndex, MirList, MirLoop, MirMut, MirNeg, MirRange, MirReturn, MirScopeDecl, MirVarDecl,
     },
     scoping::ScopeId,
     symbols::resolve::{Key, ResolutionOptions},
@@ -49,7 +49,7 @@ impl CalibreLanguageServer {
             }
 
             match &node.node_type {
-                MiddleNodeType::RefStatement(MirRef { value, .. })
+                MiddleNodeType::Mut(MirMut { value, .. })
                 | MiddleNodeType::DerefStatement(MirDeref { value, .. })
                 | MiddleNodeType::VariableDeclaration(MirVarDecl { value, .. })
                 | MiddleNodeType::EnumExpression(MirEnum {

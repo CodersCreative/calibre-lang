@@ -17,13 +17,13 @@ impl CraneliftTranslation for LirDeclare {
         translator: &mut FunctionTranslator<'a, M>,
         _data_type: Option<MirDataType>,
     ) -> Result<CompiledValue, Box<dyn Error>> {
-        let data_type = if self.data_type.is_ref()
+        let data_type = if self.data_type.is_mut()
             && let LirNodeType::Deref(deref) = &*self.value
             && matches!(
                 &*deref.value,
                 LirNodeType::Index(_) | LirNodeType::Member(_)
             ) {
-            Some(self.data_type.unwrap_all_refs().clone())
+            Some(self.data_type.unwrap_all_muts().clone())
         } else {
             None
         };
@@ -112,13 +112,13 @@ impl CraneliftTranslation for LirAssign {
                     let value = self.value.translate(translator, Some(data_type.clone()))?;
                     let value = translator.unwrap_ref_value(value, &data_type)?;
 
-                    if data_type.is_ref() && !value.data_type.is_ref() {
+                    if data_type.is_mut() && !value.data_type.is_mut() {
                         let ptr = translator.builder.use_var(var);
 
                         let tag = translator.builder.ins().iconst(
                             translator.types.int(),
                             data_type
-                                .unwrap_all_refs()
+                                .unwrap_all_muts()
                                 .type_tag(translator.registry.enums())
                                 as i64,
                         );
@@ -142,7 +142,7 @@ impl CraneliftTranslation for LirAssign {
                         let old_payload = translator.builder.inst_results(call)[0];
 
                         let pointee = match &data_type {
-                            MirDataType::Ref(inner, _) => (**inner).clone(),
+                            MirDataType::Mut(inner, _) => (**inner).clone(),
                             _ => data_type.clone(),
                         }
                         .unwrap_ffi();
@@ -208,7 +208,7 @@ impl CraneliftTranslation for LirAssign {
                 let value = self.value.translate(translator, None)?;
                 let ptr = ptr.translate(translator, None)?;
 
-                let target = ptr.data_type.unwrap_all_refs().clone();
+                let target = ptr.data_type.unwrap_all_muts().clone();
                 let value = translator.unwrap_ref_value(value, &target)?;
                 let value_type = value.data_type.clone();
 
@@ -235,7 +235,7 @@ impl CraneliftTranslation for LirAssign {
                 let result = translator.builder.inst_results(call)[0];
 
                 let old_data_type = match &ptr.data_type {
-                    MirDataType::Ref(inner, _) => (**inner).clone(),
+                    MirDataType::Mut(inner, _) => (**inner).clone(),
                     other if other.is_dyn() => value_type,
                     other => other.clone(),
                 }

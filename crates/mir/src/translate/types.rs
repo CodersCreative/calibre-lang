@@ -457,12 +457,12 @@ impl ProcessedVariable {
                         {
                             env.resolve_data_type(scope, param, ResolutionOptions::typing())
                                 .ok()
-                                .map(|x| x.unwrap_all_refs().clone())
+                                .map(|x| x.unwrap_all_muts().clone())
                         } else if let Some(Some(node)) =
                             header.parameters.first().map(|x| x.default.clone())
                         {
                             env.resolve_type_from_node(scope, &node)
-                                .map(|x| x.unwrap_all_refs().clone())
+                                .map(|x| x.unwrap_all_muts().clone())
                         } else {
                             None
                         };
@@ -544,7 +544,7 @@ impl MirLowering for AstImpl {
 
         let resolved = env
             .resolve_data_type(scope, &self.target, ResolutionOptions::typing())?
-            .unwrap_all_refs()
+            .unwrap_all_muts()
             .clone();
 
         if !generic_params.is_empty()
@@ -623,7 +623,7 @@ impl MirLowering for AstImpl {
                         let resolved_ty = env
                             .resolve_data_type(scope, inner.as_ref(), ResolutionOptions::typing())
                             .ok()?
-                            .unwrap_all_refs()
+                            .unwrap_all_muts()
                             .clone();
                         Some((ident, resolved_ty))
                     } else {

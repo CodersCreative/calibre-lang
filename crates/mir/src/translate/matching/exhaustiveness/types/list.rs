@@ -20,7 +20,7 @@ impl ExhaustivenessChecker for ListExhaustivenessChecker {
         patterns: &[MatchArmType],
         data_type: &MirDataType,
     ) -> Result<ExhaustivenessReport, MiddleErr> {
-        if !data_type.unwrap_all_refs().is_list() {
+        if !data_type.unwrap_all_muts().is_list() {
             return Ok(ExhaustivenessReport::exhaustive());
         }
 

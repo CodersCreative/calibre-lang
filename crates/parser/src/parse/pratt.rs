@@ -1,4 +1,3 @@
-use crate::ast::RefMutability;
 use crate::ast::idents::{ParserText, PotentialDollarIdentifier};
 use crate::ast::nodes::access::{AstField, AstIdentifier, AstIndex, AstScope};
 use crate::ast::nodes::assignment::AstAssignment;
@@ -10,7 +9,7 @@ use crate::ast::nodes::flow::AstPipe;
 use crate::ast::nodes::functions::AstCall;
 use crate::ast::nodes::literals::AstEnum;
 use crate::ast::nodes::literals::AstRange;
-use crate::ast::nodes::memory::AstRef;
+use crate::ast::nodes::memory::AstMut;
 use crate::ast::nodes::unary::{AstNeg, AstNot};
 use crate::ast::nodes::{AstNode, AstNodeType};
 use crate::parse::{
@@ -198,11 +197,7 @@ impl<'a> PrattParser {
 
         let memory = just(Token::Dot)
             .padded_by(potential_new_line())
-            .ignore_then(select! {
-                Token::Mul => None,
-                Token::MutRef => Some(RefMutability::MutRef),
-                Token::BitAnd => Some(RefMutability::Ref),
-            });
+            .ignore_then(just(Token::Mut));
 
         data.atom
             .clone()
@@ -293,18 +288,14 @@ impl<'a> PrattParser {
                         )
                     },
                 ),
-                postfix(90, memory, |value, mutability, sp| {
+                postfix(90, memory, |value, _, sp| {
                     let span: SimpleSpan = sp.span();
-                    match mutability {
-                        Some(mutability) => AstNode::new(
-                            span.into(),
-                            AstNodeType::RefStatement(AstRef {
-                                mutability,
-                                value: Box::new(value),
-                            }),
-                        ),
-                        None => todo!(),
-                    }
+                    AstNode::new(
+                        span.into(),
+                        AstNodeType::Mut(AstMut {
+                            value: Box::new(value),
+                        }),
+                    )
                 }),
                 // 80
                 infix(left(80), pow, |l, op, r, sp| {

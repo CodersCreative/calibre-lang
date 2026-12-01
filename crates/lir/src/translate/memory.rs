@@ -13,7 +13,7 @@ use crate::{
     translate::LirLowering,
 };
 use calibre_mir::ast::{
-    MiddleNodeType, MirClone, MirDrop, MirIdentifier, MirMove, MirRef, MirSpawn,
+    MiddleNodeType, MirClone, MirDrop, MirIdentifier, MirMove, MirMut, MirSpawn,
 };
 use calibre_parser::Span;
 
@@ -44,7 +44,7 @@ impl LirLowering for MirSpawn {
     }
 }
 
-impl LirLowering for MirRef {
+impl LirLowering for MirMut {
     #[inline(always)]
     fn lower<'a>(self, env: &mut LirEnvironment<'a>, _span: Span) -> LirNodeType {
         if let MiddleNodeType::Identifier(MirIdentifier { identifier }) = self.value.node_type {

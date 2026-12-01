@@ -685,7 +685,7 @@ impl VM {
             Some(SlotOrRuntimeValueMut::Slot(x)) => func(&mut x.get()),
             _ => Err(RuntimeError::UnexpectedTypeInConversion {
                 value: Box::new(value.clone()),
-                target_type: ParserInnerType::Ref(
+                target_type: ParserInnerType::Mut(
                     Box::new(ParserDataType::from(ParserInnerType::List(Box::new(
                         ParserDataType::auto(Span::default()),
                     )))),

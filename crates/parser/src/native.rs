@@ -2,10 +2,7 @@ use std::sync::OnceLock;
 
 use crate::{
     Span,
-    ast::{
-        RefMutability,
-        types::{ParserDataType, ParserInnerType},
-    },
+    ast::types::{ParserDataType, ParserInnerType},
 };
 use rustc_hash::FxHashMap;
 
@@ -525,10 +522,7 @@ impl ParserDataType {
                 (
                     "async.mutex_get",
                     vec![ParserInnerType::Host],
-                    ParserInnerType::Ref(
-                        Box::new(Self::native_type(ParserInnerType::Dynamic)),
-                        RefMutability::MutRef,
-                    ),
+                    ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::Dynamic))),
                 ),
                 (
                     "async.mutex_set",
@@ -543,10 +537,7 @@ impl ParserDataType {
                 (
                     "async.mutex_write",
                     vec![ParserInnerType::Host],
-                    ParserInnerType::Ref(
-                        Box::new(Self::native_type(ParserInnerType::Dynamic)),
-                        RefMutability::MutRef,
-                    ),
+                    ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::Dynamic))),
                 ),
                 ("crypto.sha256", Vec::new(), ParserInnerType::Str),
                 ("crypto.sha512", Vec::new(), ParserInnerType::Str),
@@ -681,23 +672,17 @@ impl ParserDataType {
                 ),
                 (
                     "list.binary_search_by",
-                    vec![ParserInnerType::Ref(
-                        Box::new(Self::native_type(ParserInnerType::List(Box::new(
-                            Self::native_type(ParserInnerType::Dynamic),
-                        )))),
-                        RefMutability::Ref,
-                    )],
+                    vec![ParserInnerType::List(Box::new(Self::native_type(
+                        ParserInnerType::Dynamic,
+                    )))],
                     ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Int))),
                 ),
                 (
                     "list.raw_remove",
                     vec![
-                        ParserInnerType::Ref(
-                            Box::new(Self::native_type(ParserInnerType::List(Box::new(
-                                Self::native_type(ParserInnerType::Dynamic),
-                            )))),
-                            RefMutability::MutRef,
-                        ),
+                        ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::List(
+                            Box::new(Self::native_type(ParserInnerType::Dynamic)),
+                        )))),
                         ParserInnerType::UInt,
                     ],
                     ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Dynamic))),
@@ -705,12 +690,9 @@ impl ParserDataType {
                 (
                     "list.raw_insert",
                     vec![
-                        ParserInnerType::Ref(
-                            Box::new(Self::native_type(ParserInnerType::List(Box::new(
-                                Self::native_type(ParserInnerType::Dynamic),
-                            )))),
-                            RefMutability::MutRef,
-                        ),
+                        ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::List(
+                            Box::new(Self::native_type(ParserInnerType::Dynamic)),
+                        )))),
                         ParserInnerType::Int,
                         ParserInnerType::Dynamic,
                     ],

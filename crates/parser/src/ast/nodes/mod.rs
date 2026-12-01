@@ -25,7 +25,7 @@ use crate::{
             },
             loops::{AstIter, AstLoop, LoopType},
             matching::{AstFnMatch, AstMatch},
-            memory::{AstClone, AstDrop, AstMove, AstRef},
+            memory::{AstClone, AstDrop, AstMove, AstMut},
             misc::{AstImport, AstParen, AstTag, AstTest},
             scopes::AstScopeDef,
             spawn::{AstSelect, AstSpawn},
@@ -591,7 +591,7 @@ pub enum AstNodeType {
     InDeclaration(AstIn),
 
     // Memory
-    RefStatement(AstRef),
+    Mut(AstMut),
     Drop(AstDrop),
     MoveExpression(AstMove),
     CloneExpression(AstClone),
@@ -643,7 +643,7 @@ impl AstNodeType {
     pub fn is_call(&self) -> bool {
         match self {
             Self::CallExpression { .. } => true,
-            Self::RefStatement(AstRef { value, .. }) => value.node_type.is_call(),
+            Self::Mut(AstMut { value, .. }) => value.node_type.is_call(),
             _ => false,
         }
     }
@@ -907,8 +907,7 @@ impl Substitutable for AstNodeType {
                 to: Box::new(to.substitute(subst)),
                 inclusive,
             }),
-            Self::RefStatement(AstRef { mutability, value }) => Self::RefStatement(AstRef {
-                mutability,
+            Self::Mut(AstMut { value }) => Self::Mut(AstMut {
                 value: Box::new(value.substitute(subst)),
             }),
             Self::Return(AstReturn { value }) => Self::Return(AstReturn {

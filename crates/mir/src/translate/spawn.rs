@@ -9,7 +9,7 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
-        ObjectMap, RefMutability,
+        ObjectMap,
         comparison::{BooleanOperator, ComparisonOperator},
         idents::PotentialDollarIdentifier,
         nodes::{
@@ -22,7 +22,7 @@ use calibre_parser::{
             flow::AstBreak,
             functions::{AstFunction, CallArg, FunctionHeader},
             loops::{AstLoop, LoopType},
-            memory::AstRef,
+            memory::AstMut,
             scopes::AstScopeDef,
             spawn::{AstSelect, AstSpawn, SelectArmKind},
             unary::AstNot,
@@ -556,8 +556,7 @@ impl MirLowering for AstSpawn {
                     vec![
                         CallArg::Value(AstNode::new(
                             span,
-                            AstNodeType::RefStatement(AstRef {
-                                mutability: RefMutability::MutRef,
+                            AstNodeType::Mut(AstMut {
                                 value: Box::new(AstNode::identifier(span, &ident)),
                             }),
                         )),

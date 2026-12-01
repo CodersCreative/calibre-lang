@@ -221,7 +221,7 @@ impl<'a> LirEnvironment<'a> {
             MiddleNodeType::Discriminant(x) => x.lower(self, span),
             MiddleNodeType::FieldAccess(x) => x.lower(self, span),
             MiddleNodeType::IndexAccess(x) => x.lower(self, span),
-            MiddleNodeType::RefStatement(x) => x.lower(self, span),
+            MiddleNodeType::Mut(x) => x.lower(self, span),
             MiddleNodeType::BinaryExpression(x) => x.lower(self, span),
             MiddleNodeType::BooleanExpression(x) => x.lower(self, span),
             MiddleNodeType::ComparisonExpression(x) => x.lower(self, span),

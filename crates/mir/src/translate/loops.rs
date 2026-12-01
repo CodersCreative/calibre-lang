@@ -22,7 +22,7 @@ use calibre_parser::{
             functions::CallArg,
             literals::AstRange,
             loops::{AstLoop, LoopType},
-            memory::AstRef,
+            memory::AstMut,
             scopes::AstScopeDef,
             unary::AstNot,
         },
@@ -281,15 +281,14 @@ impl MirLowering for AstLoop {
             }
 
             LoopType::For(name, range) => {
-                let iter_target =
-                    if let AstNodeType::RefStatement(AstRef { value, .. }) = &range.node_type {
-                        match value.node_type {
-                            AstNodeType::Identifier(_) => Some(*value.clone()),
-                            _ => None,
-                        }
-                    } else {
-                        None
-                    };
+                let iter_target = if let AstNodeType::Mut(AstMut { value, .. }) = &range.node_type {
+                    match value.node_type {
+                        AstNodeType::Identifier(_) => Some(*value.clone()),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
 
                 let range_data_type = range.type_of(env, scope, span);
                 let data_type = self
@@ -316,13 +315,13 @@ impl MirLowering for AstLoop {
 
                 let is_count_loop = explicit_range.is_some()
                     || matches!(
-                        range_data_type.as_ref().map(|x| x.unwrap_all_refs()),
+                        range_data_type.as_ref().map(|x| x.unwrap_all_muts()),
                         Some(MirDataType::Int) | Some(MirDataType::UInt) | Some(MirDataType::Byte)
                     );
 
                 let is_indexable_loop = is_count_loop
                     || matches!(
-                        range_data_type.as_ref().map(|x| x.unwrap_all_refs()),
+                        range_data_type.as_ref().map(|x| x.unwrap_all_muts()),
                         Some(MirDataType::List(_))
                             | Some(MirDataType::Str)
                             | Some(MirDataType::Range)
@@ -339,16 +338,12 @@ impl MirLowering for AstLoop {
                 } else {
                     (
                         if is_indexable_loop {
-                            if let AstNodeType::RefStatement(AstRef { value, .. }) =
-                                &range.node_type
-                            {
+                            if let AstNodeType::Mut(AstMut { value, .. }) = &range.node_type {
                                 *value.clone()
                             } else {
                                 range.clone()
                             }
-                        } else if let AstNodeType::RefStatement(AstRef { value, .. }) =
-                            &range.node_type
-                        {
+                        } else if let AstNodeType::Mut(AstMut { value, .. }) = &range.node_type {
                             *value.clone()
                         } else {
                             range.clone()

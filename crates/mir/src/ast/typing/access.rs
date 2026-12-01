@@ -44,21 +44,18 @@ impl MirTypable for MirIndex {
 
         let index_type = self.index.mir_type_of(env, scope, span);
 
-        let ref_mutability = base_type.as_ref().and_then(|x| match x {
-            MirDataType::Ref(_, x) => Some(*x),
-            _ => None,
-        });
+        let is_mutable = base_type.as_ref().is_some_and(|x| x.is_mut());
 
         let data_type = match (base_type, index_type) {
             (Some(base_type), Some(MirDataType::Range)) => {
-                Some(match base_type.unwrap_all_refs() {
+                Some(match base_type.unwrap_all_muts() {
                     MirDataType::List(_) => base_type,
                     MirDataType::Str => MirDataType::Str,
                     MirDataType::Range => MirDataType::Range,
                     _ => return None,
                 })
             }
-            (Some(base_type), _) => Some(match base_type.unwrap_all_refs() {
+            (Some(base_type), _) => Some(match base_type.unwrap_all_muts() {
                 MirDataType::List(inner) => *inner.clone(),
                 MirDataType::Str => MirDataType::Char,
                 MirDataType::Range => MirDataType::Int,
@@ -68,8 +65,8 @@ impl MirTypable for MirIndex {
         };
 
         data_type.map(|data_type| {
-            let data_type = if let Some(ref_mutability) = ref_mutability {
-                MirDataType::Ref(Box::new(data_type), ref_mutability)
+            let data_type = if is_mutable {
+                MirDataType::Mut(Box::new(data_type))
             } else {
                 data_type
             };

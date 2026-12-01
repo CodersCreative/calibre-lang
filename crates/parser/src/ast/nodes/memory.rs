@@ -1,9 +1,8 @@
-use crate::ast::{RefMutability, idents::PotentialDollarIdentifier, nodes::AstNode};
+use crate::ast::{idents::PotentialDollarIdentifier, nodes::AstNode};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct AstRef {
-    pub mutability: RefMutability,
+pub struct AstMut {
     pub value: Box<AstNode>,
 }
 
