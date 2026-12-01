@@ -3,7 +3,7 @@ const insert_to_lst := fn(mut lst : list:<int>, index value : int) -> list:<int>
     return lst;
 }
 
-const insert_to_lst_mut := fn(lst : &mut list:<int>, index value : int) =>
+const insert_to_lst_mut := fn(lst : list:<int>.mut, index value : int) =>
     lst[index] := value;
 
 const main := fn => {

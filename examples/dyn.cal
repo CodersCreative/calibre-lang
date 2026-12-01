@@ -14,11 +14,11 @@ type Alarm := struct { };
 	return ok("Alarm[]");
 
 impl Locked {
-	const name := fn (self : &Locked) -> str => return "Locked(" & self.attempts & ")";
+	const name := fn (self : Locked) -> str => return "Locked(" & self.attempts & ")";
 	
-	const done := fn (_self : &Locked) -> bool => return false;
+	const done := fn (_self : Locked) -> bool => return false;
 	
-	const on_input := fn (self : &Locked, input : str) -> dyn => {
+	const on_input := fn (self : Locked, input : str) -> dyn => {
 		@ignore_invalid_comparison if input = "1234" => {
 			return Unlocked { };
 		} else if 2 <= self.attempts  => {
@@ -30,11 +30,11 @@ impl Locked {
 };
 
 impl Unlocked {
-	const name := fn (_self : &Unlocked) -> str => return "Unlocked";
+	const name := fn (_self : Unlocked) -> str => return "Unlocked";
 	
-	const done := fn (_self : &Unlocked) -> bool => return true;
+	const done := fn (_self : Unlocked) -> bool => return true;
 	
-	const on_input := fn (_self : &Unlocked, input : str) -> dyn => {
+	const on_input := fn (_self : Unlocked, input : str) -> dyn => {
 		if input = "lock" => {
 			return Locked { attempts : 0 };
 		} else => {
@@ -44,11 +44,11 @@ impl Unlocked {
 };
 
 impl Alarm {
-	const name := fn (_self : &Alarm) -> str => return "Alarm";
+	const name := fn (_self : Alarm) -> str => return "Alarm";
 	
-	const done := fn (_self : &Alarm) -> bool => return true;
+	const done := fn (_self : Alarm) -> bool => return true;
 	
-	const on_input := fn (_self : &Alarm, input : str) -> dyn => {
+	const on_input := fn (_self : Alarm, input : str) -> dyn => {
 		if input = "reset" => {
 			return Locked { attempts : 0 };
 		} else => {

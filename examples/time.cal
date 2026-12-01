@@ -8,7 +8,7 @@ const custom_wait_and_time := fn(time : int) -> int => {
 const pow := fn(num : int) -> int => return num ** 2;
 
 const main := fn => {
-	let arr : list:<&fn(int) -> int> = [custom_wait_and_time, pow];
+	let arr : list:<fn(int) -> int> = [custom_wait_and_time, pow];
 	print(arr[0]!(1));
 	Duration.from_s(5).sleep();
 	print("Okay!!");

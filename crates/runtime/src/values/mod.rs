@@ -13,11 +13,7 @@ use crate::{
     },
 };
 use astro_float::{BigFloat, Consts};
-use std::{
-    fmt::Display,
-    hash::{Hasher},
-    sync::LazyLock,
-};
+use std::{fmt::Display, hash::Hasher, sync::LazyLock};
 use wasm_sync::Mutex;
 
 pub mod aggregate;

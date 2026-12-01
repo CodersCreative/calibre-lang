@@ -14,7 +14,7 @@ type ProcessResult := struct {
     max : float = 0f,
 };
 
-const process_thread := fn(lines : list:<str>, ch : &mut Channel:<list:<ProcessResult>>) => {
+const process_thread := fn(lines : list:<str>, ch : Channel:<list:<ProcessResult>>.mut) => {
     let mut res : list:<ProcessResult> = [];
 
     for line in lines => {

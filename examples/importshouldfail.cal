@@ -6,7 +6,7 @@ import * from importshouldntfail;
 @default type Stack := struct { values : list:<int> };
 
 impl Stack {
-	@current_context const smth := fn (self : &Self) => {
+	@current_context const smth := fn (self : Self) => {
 		print(current_context);
 		print(self);
 	};

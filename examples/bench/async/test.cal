@@ -1,6 +1,6 @@
 import (Channel, Mutex, WaitGroup) from std::async;
 
-const worker := fn (id : int, jobs : &Channel:<int>, results : &mut Channel:<int>, total : &mut Mutex:<int>) => {
+const worker := fn (id : int, jobs : Channel:<int>, results : Channel:<int>.mut, total : Mutex:<int>) => {
 	print("worker " & id & " start\n");
 	let mut handled := 0;
 	
@@ -19,7 +19,7 @@ const worker := fn (id : int, jobs : &Channel:<int>, results : &mut Channel:<int
 const main := fn => {
 	let mut jobs : Channel:<int> = Channel:<int>.new();
 	let mut results : Channel:<int> = Channel:<int>.new();
-	let mut total : Mutex:<int> = Mutex:<int>.new(0);
+	let total : Mutex:<int> = Mutex:<int>.new(0);
 	
 	print("start\n");
 	
@@ -30,7 +30,7 @@ const main := fn => {
 			i,
 			jobs,
 			results.mut,
-			total.mut
+			total
 		);
 		
 		print("spawned worker " & i & "\n");

@@ -4,7 +4,7 @@ type Pair := struct { left right : int };
 type PairEnum := enum { Normal : Pair, Tuple : <int, int> };
 
 impl PairEnum {
-	const display := fn match &Self {
+	const display := fn match Self {
 		.Tuple : (let left, let right) => {
 			print(left + right);
 		},

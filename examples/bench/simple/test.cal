@@ -11,7 +11,7 @@ impl ThingEnum {
 	const age := 90;
 	let surname = "Smith";
 
-	const name := fn match &ThingEnum -> str {
+	const name := fn match ThingEnum -> str {
 		.Person | .Animal | .Object : let thing => return thing.name,
 		_ => return "None"
 	};
