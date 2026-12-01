@@ -607,6 +607,8 @@ dependencies = [
  "regex",
  "rustc-hash",
  "sha2",
+ "socket2 0.6.3",
+ "ureq",
  "wasm_sync",
 ]
 

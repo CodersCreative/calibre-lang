@@ -1,8 +1,7 @@
-// TODO Fix - FAILING - Jit
 import * from std::net;
 import * from std::time;
 
-const main := fn -> str!null => {
+const main := fn => {
 	let listener := try Tcp.listen("127.0.0.1", 41001) => panic("tcp listen failed");
 	
 	let wg := spawn => {
@@ -27,5 +26,4 @@ const main := fn -> str!null => {
 	let real := Http.client("api.namefake.com", 443);
 	let resp := try real.get("/") => panic("http request failed");
 	print("namefake real => " & resp.body);
-	return ok(null);
 };

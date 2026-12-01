@@ -1,7 +1,5 @@
 use crate::{
-    gc::{calibre_gc_add_root, gc_header_at},
-    registry,
-    values::{GcObject, Value, ValueTag, register_alloc, string::GcString},
+    gc::{calibre_gc_add_root, gc_header_at}, registry::{self, member_index}, values::{GcObject, Value, ValueTag, register_alloc, string::GcString},
 };
 
 #[repr(C)]
@@ -34,6 +32,82 @@ impl GcAggregate {
             field_count: data.len(),
             data,
         }
+    }
+
+    pub fn field_index(agg: *mut GcAggregate, name: &str, fallback: usize) -> usize {
+        let addr = agg as usize;
+
+        if let Some(header) = gc_header_at(addr)
+            && let Some(type_id) = unsafe { (*header).type_id }
+            && let Some(index) = member_index(type_id, name)
+        {
+            return index;
+        }
+
+        fallback
+    }
+
+    pub fn field(agg: *mut GcAggregate, name: &str, fallback: usize) -> Option<Value> {
+        if agg.is_null() {
+            return None;
+        }
+
+        let index = Self::field_index(agg, name, fallback);
+        unsafe { (&(*agg).data).get(index).cloned() }
+    }
+
+    pub fn string_field(agg: *mut GcAggregate, name: &str, fallback: usize) -> Option<String> {
+        match Self::field(agg, name, fallback)? {
+            Value::String(ptr) if !ptr.is_null() => Some(unsafe { (*ptr).data.clone() }),
+            _ => None,
+        }
+    }
+
+    pub fn bool_field(agg: *mut GcAggregate, name: &str, fallback: usize) -> bool {
+        matches!(
+            Self::field(agg, name, fallback),
+            Some(Value::Bool(true))
+        )
+    }
+
+    pub fn option_string_field(agg: *mut GcAggregate, name: &str, fallback: usize) -> Option<String> {
+        let Value::Option(option) = Self::field(agg, name, fallback)? else {
+            return None;
+        };
+
+        if option.is_null() {
+            return None;
+        }
+
+        let data = unsafe { &(*option).data };
+        if !matches!(data.first(), Some(Value::Int(0))) {
+            return None;
+        }
+
+        match data.get(1).cloned() {
+            Some(Value::String(ptr)) if !ptr.is_null() => {
+                Some(unsafe { (*ptr).data.clone() })
+            }
+            _ => None,
+        }
+    }
+
+    pub fn string_list_field(agg: *mut GcAggregate, name: &str, fallback: usize) -> Vec<String> {
+        let mut out = Vec::new();
+
+        if let Some(Value::List(list)) = Self::field(agg, name, fallback)
+            && !list.is_null()
+        {
+            for value in unsafe { (*list).data.clone() } {
+                if let Value::String(ptr) = value
+                    && !ptr.is_null()
+                {
+                    out.push(unsafe { (*ptr).data.clone() });
+                }
+            }
+        }
+
+        out
     }
 }
 

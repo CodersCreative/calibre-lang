@@ -272,16 +272,7 @@ impl RuntimeValue {
                 #[cfg(feature = "native")]
                 ("net.tcp_close", Arc::new(stdlib::net::TcpClose)),
                 #[cfg(feature = "native")]
-                ("net.http_request_raw", Arc::new(stdlib::net::HttpRequest)),
-                #[cfg(feature = "native")]
-                (
-                    "net.http_request_try",
-                    Arc::new(stdlib::net::HttpRequestTry),
-                ),
-                #[cfg(feature = "native")]
-                ("http_request_raw", Arc::new(stdlib::net::HttpRequest)),
-                #[cfg(feature = "native")]
-                ("http_request_try", Arc::new(stdlib::net::HttpRequestTry)),
+                ("net.http_request", Arc::new(stdlib::net::HttpRequest)),
                 (
                     "async.waitgroup_new",
                     Arc::new(stdlib::r#async::WaitGroupNew),

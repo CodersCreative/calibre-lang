@@ -135,17 +135,17 @@ impl Http {
 	};
 
 	const get := fn (url : str) -> str!HttpResponse => {
-		let body : str = try http_request_try("GET", url, "");
+		let body : str = try http_request("GET", url, "");
 		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
 	};
 
 	const post := fn (url payload : str = "") -> str!HttpResponse => {
-		let body : str = try http_request_try("POST", url, payload);
+		let body : str = try http_request("POST", url, payload);
 		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
 	};
 
 	const request := fn (method url payload : str = "") -> str!HttpResponse => {
-		let body : str = try http_request_try(method, url, payload);
+		let body : str = try http_request(method, url, payload);
 		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
 	};
 };

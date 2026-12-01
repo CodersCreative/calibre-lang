@@ -136,23 +136,7 @@ fn send_http_request(method: &str, url: &str, body: &str) -> Result<String, Stri
 
 impl NativeFunction for HttpRequest {
     fn name(&self) -> String {
-        String::from("net.http_request_raw")
-    }
-
-    fn run(&self, env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        let (method, url, body) = parse_http_args(env, args)?;
-        Ok(RuntimeValue::result(
-            send_http_request(&method, &url, &body)
-                .map(|text| RuntimeValue::Str(Ustr::from(&text))),
-        ))
-    }
-}
-
-pub struct HttpRequestTry;
-
-impl NativeFunction for HttpRequestTry {
-    fn name(&self) -> String {
-        String::from("net.http_request_try")
+        String::from("net.http_request")
     }
 
     fn run(&self, env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {

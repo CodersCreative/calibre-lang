@@ -718,20 +718,7 @@ impl ParserDataType {
                 ),
                 #[cfg(feature = "native")]
                 (
-                    "net.http_request_raw",
-                    vec![
-                        ParserInnerType::Str,
-                        ParserInnerType::Str,
-                        ParserInnerType::Str,
-                    ],
-                    ParserInnerType::Result {
-                        err: Box::new(Self::native_type(ParserInnerType::Str)),
-                        ok: Box::new(Self::native_type(ParserInnerType::Str)),
-                    },
-                ),
-                #[cfg(feature = "native")]
-                (
-                    "net.http_request_try",
+                    "net.http_request",
                     vec![
                         ParserInnerType::Str,
                         ParserInnerType::Str,

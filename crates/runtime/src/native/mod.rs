@@ -13,6 +13,10 @@ pub mod env;
 pub mod fs;
 pub mod libc;
 pub mod list;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod net;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod process;
 pub mod random;
 pub mod regex;
 pub mod str;

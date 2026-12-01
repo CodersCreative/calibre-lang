@@ -30,6 +30,8 @@ libloading = { version = "0.9", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 may = "0.3"
+ureq = "3"
+socket2 = "0.6"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 rayon = "1"

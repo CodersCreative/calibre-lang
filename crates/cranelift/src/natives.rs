@@ -1394,6 +1394,112 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     }),
                 },
             ),
+            // net
+            (
+                "calibre_net_tcp_connect",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Host),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_net_tcp_listen",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Host),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_net_tcp_accept",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Host),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_net_tcp_read",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Str),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_net_tcp_write",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::UInt),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_net_tcp_close",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Null),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_net_http_request",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Str),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            // process
+            (
+                "calibre_process_raw_exec",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Dynamic),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
             // async
             (
                 "calibre_channel_new",
@@ -1654,6 +1760,16 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("fs.dir_create_all", "calibre_fs_dir_create_all"),
             ("fs.dir_remove", "calibre_fs_dir_remove"),
             ("fs.dir_remove_all", "calibre_fs_dir_remove_all"),
+            // net
+            ("net.tcp_connect", "calibre_net_tcp_connect"),
+            ("net.tcp_listen", "calibre_net_tcp_listen"),
+            ("net.tcp_accept", "calibre_net_tcp_accept"),
+            ("net.tcp_read", "calibre_net_tcp_read"),
+            ("net.tcp_write", "calibre_net_tcp_write"),
+            ("net.tcp_close", "calibre_net_tcp_close"),
+            ("net.http_request", "calibre_net_http_request"),
+            // process
+            ("process.raw_exec", "calibre_process_raw_exec"),
             // async
             ("async.channel_new", "calibre_channel_new"),
             ("async.channel_send", "calibre_channel_send"),

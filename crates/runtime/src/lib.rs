@@ -586,6 +586,48 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_fs_dir_remove_all",
             ptr: fs::calibre_fs_dir_remove_all as *const u8,
         },
+        // native net
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_net_tcp_connect",
+            ptr: native::net::calibre_net_tcp_connect as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_net_tcp_listen",
+            ptr: native::net::calibre_net_tcp_listen as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_net_tcp_accept",
+            ptr: native::net::calibre_net_tcp_accept as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_net_tcp_read",
+            ptr: native::net::calibre_net_tcp_read as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_net_tcp_write",
+            ptr: native::net::calibre_net_tcp_write as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_net_tcp_close",
+            ptr: native::net::calibre_net_tcp_close as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_net_http_request",
+            ptr: native::net::calibre_net_http_request as *const u8,
+        },
+        // native process
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_process_raw_exec",
+            ptr: native::process::calibre_process_raw_exec as *const u8,
+        },
         // native async
         RuntimeSymbol {
             name: "calibre_channel_new",

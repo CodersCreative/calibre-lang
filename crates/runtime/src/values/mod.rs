@@ -299,8 +299,8 @@ impl Value {
         (tag, payload)
     }
 
-    pub fn string(data: String) -> Value {
-        Value::String(GcString { data }.alloc())
+    pub fn string(data: impl ToString) -> Value {
+        Value::String(GcString { data : data.to_string() }.alloc())
     }
 
     pub fn list(data: Vec<Value>) -> Value {

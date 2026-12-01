@@ -30,6 +30,7 @@ fn to_str_list(env: &VM, value: RuntimeValue) -> Result<Vec<Ustr>, RuntimeError>
         let value = env
             .resolve_value_ref(&value.get())
             .map(RuntimeValue::from)?;
+
         match value {
             RuntimeValue::Str(v) => out.push(v),
             other => {
@@ -67,7 +68,7 @@ fn resolve_field(
 }
 
 #[inline]
-fn required_str_field(env: &VM, map: &Arc<GcMap>, key: &str) -> Result<Ustr, RuntimeError> {
+fn string_field(env: &VM, map: &Arc<GcMap>, key: &str) -> Result<Ustr, RuntimeError> {
     let Some(value) = resolve_field(env, map, key)? else {
         return Err(RuntimeError::InvalidFunctionCall);
     };
@@ -103,7 +104,7 @@ fn parse_options(env: &VM, options: RuntimeValue) -> Result<RawExecOptions, Runt
         return Err(RuntimeError::InvalidFunctionCall);
     };
 
-    let command = required_str_field(env, &map, "command")?;
+    let command = string_field(env, &map, "command")?;
 
     let args = match resolve_field(env, &map, "args")? {
         Some(value) => to_str_list(env, value)?,
@@ -213,7 +214,10 @@ fn execute_raw(options: RawExecOptions) -> Result<RuntimeValue, String> {
     }
 
     let line = format_command_line(&options.command, &options.args);
-    let mut child = command.spawn().map_err(|e| e.to_string())?;
+    
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("failed to spawn `{line}`: {e}"))?;
 
     if let Some(input) = options.stdin
         && let Some(mut stdin) = child.stdin.take()
@@ -223,7 +227,10 @@ fn execute_raw(options: RawExecOptions) -> Result<RuntimeValue, String> {
             .map_err(|e| format!("failed to write stdin: {e}"))?;
     }
 
-    let output = child.wait_with_output().map_err(|e| e.to_string())?;
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("failed to wait for `{line}`: {e}"))?;
+
     let status = output.status.code().map_or(-1, |x| x as isize);
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
