@@ -703,19 +703,31 @@ impl MirLowering for AstTry {
         scope: ScopeId,
         span: Span,
     ) -> Option<MirDataType> {
+        let value_type = self.value.type_of(env, scope, span);
+
+        let (value_type, mutability) = match value_type {
+            Some(MirDataType::Ref(inner, mutability)) => (Some(*inner), Some(mutability)),
+            other => (other, None),
+        };
+
+        let wrap_type_in_ref = |ty: MirDataType| match mutability {
+            Some(mutability) => MirDataType::Ref(Box::new(ty), mutability),
+            None => ty,
+        };
+
         match self.try_type {
-            TryType::Normal => match self.value.type_of(env, scope, span) {
+            TryType::Normal => match value_type {
                 Some(MirDataType::Result { ok: x, err: _ }) | Some(MirDataType::Option(x)) => {
-                    Some(*x)
+                    Some(wrap_type_in_ref(*x))
                 }
-                x => x,
+                x => x.map(wrap_type_in_ref),
             },
-            TryType::Option => match self.value.type_of(env, scope, span) {
+            TryType::Option => match value_type {
                 Some(MirDataType::Result { ok, .. }) => Some(MirDataType::Option(ok)),
-                Some(opt @ MirDataType::Option(_)) => Some(opt),
+                Some(opt @ MirDataType::Option(_)) => Some(wrap_type_in_ref(opt)),
                 _ => None,
             },
-            TryType::Result => match self.value.type_of(env, scope, span) {
+            TryType::Result => match value_type {
                 Some(MirDataType::Option(ok)) => Some(MirDataType::Result {
                     ok,
                     err: Box::new(MirDataType::Dynamic),
@@ -726,9 +738,11 @@ impl MirLowering for AstTry {
                 }),
                 _ => None,
             },
-            TryType::Panic => match self.value.type_of(env, scope, span) {
-                Some(MirDataType::Result { ok, .. }) | Some(MirDataType::Option(ok)) => Some(*ok),
-                x => x,
+            TryType::Panic => match value_type {
+                Some(MirDataType::Result { ok, .. }) | Some(MirDataType::Option(ok)) => {
+                    Some(wrap_type_in_ref(*ok))
+                }
+                x => x.map(wrap_type_in_ref),
             },
         }
     }

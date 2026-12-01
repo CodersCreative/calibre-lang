@@ -19,7 +19,7 @@ const find_values := fn(data_array : &list:<int?>) -> uint => {
     number := stdin("Enter number : ") as int;
   }
 
-  if !((try!! number) in 100) => {
+  if !((try!! number) in 0..=100) => {
     print("Number : " & (try!! number) & " is not between 0 and 101. Try again...");
     return find_values(data_array);
   }
@@ -57,7 +57,6 @@ const bubble_sort := fn(data_array : &mut list:<int?>) => {
         let temp := data_array[j]!;
         data_array[j] := data_array[j+1]!;
         data_array[j+1] := temp;
-        print("swap");
       }
 
   } until !swapped;

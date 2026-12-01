@@ -724,7 +724,10 @@ impl ParserDataType {
                         ParserInnerType::Str,
                         ParserInnerType::Str,
                     ],
-                    ParserInnerType::Str,
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Str)),
+                    },
                 ),
                 #[cfg(feature = "native")]
                 (
@@ -743,40 +746,55 @@ impl ParserDataType {
                 (
                     "net.tcp_connect",
                     vec![ParserInnerType::Str, ParserInnerType::Int],
-                    // TcpStream
-                    ParserInnerType::Dynamic,
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Host)),
+                    },
                 ),
                 #[cfg(feature = "native")]
                 (
                     "net.tcp_listen",
                     vec![ParserInnerType::Str, ParserInnerType::Int],
-                    // TcpListener
-                    ParserInnerType::Dynamic,
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Host)),
+                    },
                 ),
                 #[cfg(feature = "native")]
                 (
                     "net.tcp_accept",
                     vec![ParserInnerType::Host],
-                    // TcpStream
-                    ParserInnerType::Dynamic,
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Host)),
+                    },
                 ),
                 #[cfg(feature = "native")]
                 (
                     "net.tcp_read",
                     vec![ParserInnerType::Host, ParserInnerType::Int],
-                    ParserInnerType::Str,
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Str)),
+                    },
                 ),
                 #[cfg(feature = "native")]
                 (
                     "net.tcp_write",
                     vec![ParserInnerType::Host, ParserInnerType::Str],
-                    ParserInnerType::UInt,
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::UInt)),
+                    },
                 ),
                 #[cfg(feature = "native")]
                 (
                     "net.tcp_close",
                     vec![ParserInnerType::Host],
-                    ParserInnerType::Null,
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Null)),
+                    },
                 ),
             ];
 

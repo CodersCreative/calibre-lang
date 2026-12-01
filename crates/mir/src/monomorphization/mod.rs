@@ -1007,17 +1007,6 @@ impl FromStr for GenericNativeSpec {
                 vec![MirDataType::Dynamic.clone()],
                 MirDataType::result(generic("T"), MirDataType::Str),
             ),
-            "net.tcp_connect" => function(
-                &["T"],
-                vec![MirDataType::Str, MirDataType::Int],
-                generic("T"),
-            ),
-            "net.tcp_listen" => function(
-                &["T"],
-                vec![MirDataType::Str, MirDataType::Int],
-                generic("T"),
-            ),
-            "net.tcp_accept" => function(&["T"], vec![MirDataType::Host], generic("T")),
             "fs.path_file_type" => function(&["T"], vec![MirDataType::Host], generic("T")),
             "fs.metadata_file_type" => function(&["T"], vec![MirDataType::Host], generic("T")),
             "fs.direntry_file_type" => function(

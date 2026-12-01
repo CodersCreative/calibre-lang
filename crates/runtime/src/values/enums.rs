@@ -27,7 +27,7 @@ pub extern "C" fn calibre_enum_ref_get(val: *mut Value) -> *mut Value {
     }
 
     match unsafe { &mut (*val) } {
-        Value::Enum(x) => calibre_enum_get(*x),
+        Value::Enum(x) | Value::Option(x) | Value::Result(x) => calibre_enum_get(*x),
         _ => val,
     }
 }

@@ -23,7 +23,19 @@ impl CraneliftTranslation for LirCall {
         };
 
         let Some(key) = key else {
-            let callee = self.caller.translate(translator, None)?;
+            let callee_type = match &*self.caller {
+                LirNodeType::Closure(closure) => {
+                    translator.registry.functions.get(&closure.label).map(|f| {
+                        MirDataType::Function {
+                            parameters: f.params.iter().map(|p| p.data_type.clone()).collect(),
+                            return_type: Box::new(f.return_type.clone()),
+                        }
+                    })
+                }
+                _ => None,
+            };
+
+            let callee = self.caller.translate(translator, callee_type)?;
             let callee = translator.unwrap_ref_value(callee, &MirDataType::Dynamic)?;
 
             let mut arg_types = Vec::new();

@@ -1,4 +1,3 @@
-// TODO Fix - FAILING - Jit age printing
 const SURNAME := "Doe";
 
 type ZimbabweanCities := enum {

@@ -413,4 +413,21 @@ impl RuntimeValue {
             VMLiteral::ExternFunction { .. } => Self::Null,
         }
     }
+
+    pub fn ok(value: RuntimeValue) -> RuntimeValue {
+        RuntimeValue::Result(Ok(ValueSlot::new(value)))
+    }
+
+    pub fn err(message: impl ToString) -> RuntimeValue {
+        RuntimeValue::Result(Err(ValueSlot::new(RuntimeValue::Str(Ustr::from(
+            &message.to_string(),
+        )))))
+    }
+
+    pub fn result(result: Result<RuntimeValue, String>) -> RuntimeValue {
+        match result {
+            Ok(value) => Self::ok(value),
+            Err(message) => Self::err(message),
+        }
+    }
 }

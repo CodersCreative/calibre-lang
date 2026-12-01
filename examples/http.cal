@@ -2,27 +2,30 @@
 import * from std::net;
 import * from std::time;
 
-const main := fn => {
-	let listener := Tcp.listen("127.0.0.1", 41001);
+const main := fn -> str!null => {
+	let listener := try Tcp.listen("127.0.0.1", 41001) => panic("tcp listen failed");
 	
 	let wg := spawn => {
-		let sock := Tcp.connect("127.0.0.1", 41001);
+		let sock := try Tcp.connect("127.0.0.1", 41001) => panic("tcp connect failed");
 		let req := "GET / HTTP/1.1\nHost: 127.0.0.1\nConnection: close\n\n";
-		let _ := sock.write(req);
-		let raw := sock.read(4096);
+		let _ := try sock.write(req) => panic("tcp write failed");
+		let raw := try sock.read(4096) => panic("tcp read failed");
 		print("local raw response => " & raw);
-		sock.close();
+		try sock.close() => panic("tcp close failed");
 	};
+	
 	defer wg.wait()
 	
-	let stream := Tcp.accept(listener);
+	let stream := try Tcp.accept(listener) => panic("tcp accept failed");
 	print("server accepted connection");
 	let body := "hello from calibre http server";
 	let resp := "HTTP/1.1 200 OK\nContent-Type: text/plain\nConnection: close\n\n" & body;
-	let _ := stream.write(resp);
+	let _ := try stream.write(resp) => panic("tcp write failed");
 	print("server sent => " & body);
+	try stream.close() => panic("tcp close failed");
 	
 	let real := Http.client("api.namefake.com", 443);
-	let resp : HttpResponse = real.get("/");
+	let resp := try real.get("/") => panic("http request failed");
 	print("namefake real => " & resp.body);
+	return ok(null);
 };

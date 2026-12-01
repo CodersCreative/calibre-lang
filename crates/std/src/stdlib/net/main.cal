@@ -1,13 +1,5 @@
 import * from std::str;
 
-type ProcessResult := struct {
-	command : str,
-	status : int,
-	success : bool,
-	stdout : str,
-	stderr : str
-}
-
 type TcpStream := struct { inner : host };
 type TcpListener := struct { inner : host };
 
@@ -23,33 +15,63 @@ type Tcp := struct { };
 type Http := struct { };
 
 impl Tcp {
-	const connect := fn (host : str, port : int = 80) -> TcpStream => return TcpStream { inner : tcp_connect(host, port) };
+	const connect := fn (host : str, port : int = 80) -> str!TcpStream => {
+		let inner : host = try tcp_connect(host, port);
+		return ok(TcpStream { inner });
+	};
 
-	const listen := fn (host : str, port : int = 8080) -> TcpListener => return TcpListener { inner : tcp_listen(host, port) };
+	const listen := fn (host : str, port : int = 8080) -> str!TcpListener => {
+		let inner : host = try tcp_listen(host, port);
+		return ok(TcpListener { inner });
+	};
 
-	const accept := fn (listener : TcpListener) -> TcpStream => return TcpStream { inner : tcp_accept(listener.inner) };
+	const accept := fn (listener : TcpListener) -> str!TcpStream => {
+		let inner : host = try tcp_accept(listener.inner);
+		return ok(TcpStream { inner });
+	};
 
-	const read := fn (stream : TcpStream, size : int = 4096) -> str => return tcp_read(stream.inner, size);
+	const read := fn (stream : TcpStream, size : int = 4096) -> str!str => {
+		let data : str = try tcp_read(stream.inner, size);
+		return ok(data);
+	};
 
-	const write := fn (stream : TcpStream, data : str) -> uint => return tcp_write(stream.inner, data);
+	const write := fn (stream : TcpStream, data : str) -> str!uint => {
+		let n : uint = try tcp_write(stream.inner, data);
+		return ok(n);
+	};
 
-	const close := fn (stream : TcpStream) => return tcp_close(stream.inner);
+	const close := fn (stream : TcpStream) -> str!null => {
+		try tcp_close(stream.inner);
+		return ok(null);
+	};
 };
 
 impl TcpStream {
-	const connect := fn (host : str, port : int = 80) -> TcpStream => return Tcp.connect(host, port);
+	const connect := fn (host : str, port : int = 80) -> str!TcpStream => return Tcp.connect(host, port);
 
-	const read := fn (self : &TcpStream, size : int = 4096) -> str => return tcp_read(self.inner, size);
+	const read := fn (self : &TcpStream, size : int = 4096) -> str!str => {
+		let data : str = try tcp_read(self.inner, size);
+		return ok(data);
+	};
 
-	const write := fn (self : &TcpStream, data : str) -> uint => return tcp_write(self.inner, data);
+	const write := fn (self : &TcpStream, data : str) -> str!uint => {
+		let n : uint = try tcp_write(self.inner, data);
+		return ok(n);
+	};
 
-	const close := fn (self : &TcpStream) => return tcp_close(self.inner);
+	const close := fn (self : &TcpStream) -> str!null => {
+		try tcp_close(self.inner);
+		return ok(null);
+	};
 };
 
 impl TcpListener {
-	const listen := fn (host : str, port : int = 8080) -> TcpListener => return Tcp.listen(host, port);
+	const listen := fn (host : str, port : int = 8080) -> str!TcpListener => return Tcp.listen(host, port);
 
-	const accept := fn (self : &TcpListener) -> TcpStream => return TcpStream { inner : tcp_accept(self.inner) };
+	const accept := fn (self : &TcpListener) -> str!TcpStream => {
+		let inner : host = try tcp_accept(self.inner);
+		return ok(TcpStream { inner });
+	};
 };
 
 @pure
@@ -112,19 +134,19 @@ impl Http {
 		return client;
 	};
 
-	const get := fn (url : str) -> HttpResponse => {
-		let body := try http_request_try("GET", url, "") => emit http_request_raw("GET", url, "");
-		return HttpResponse { status : 0, headers : list:<str>[], body };
+	const get := fn (url : str) -> str!HttpResponse => {
+		let body : str = try http_request_try("GET", url, "");
+		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
 	};
 
-	const post := fn (url payload : str = "") -> HttpResponse => {
-		let body := try http_request_try("POST", url, payload) => emit http_request_raw("POST", url, payload);
-		return HttpResponse { status : 0, headers : list:<str>[], body };
+	const post := fn (url payload : str = "") -> str!HttpResponse => {
+		let body : str = try http_request_try("POST", url, payload);
+		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
 	};
 
-	const request := fn (method url payload : str = "") -> HttpResponse => {
-		let body := try http_request_try(method, url, payload) => emit http_request_raw(method, url, payload);
-		return HttpResponse { status : 0, headers : list:<str>[], body };
+	const request := fn (method url payload : str = "") -> str!HttpResponse => {
+		let body : str = try http_request_try(method, url, payload);
+		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
 	};
 };
 
@@ -148,7 +170,7 @@ impl HttpClient {
 		"/"
 	);
 
-	const request := fn (self : HttpClient, method path body : str = "") -> HttpResponse => {
+	const request := fn (self : HttpClient, method path body : str = "") -> str!HttpResponse => {
 		let url := build_url(
 			self.scheme,
 			self.host,
@@ -159,13 +181,13 @@ impl HttpClient {
 		return Http.request(method, url, body);
 	};
 
-	const get := fn (self : HttpClient, path : str) -> HttpResponse => return self.request("GET", path, "");
+	const get := fn (self : HttpClient, path : str) -> str!HttpResponse => return self.request("GET", path, "");
 
-	const post := fn (self : HttpClient, path body : str = "") -> HttpResponse => return self.request("POST", path, body);
+	const post := fn (self : HttpClient, path body : str = "") -> str!HttpResponse => return self.request("POST", path, body);
 };
 
 @pure
 const http := fn (host : str, port : int = 0) -> HttpClient => return Http.client(host, port);
 
-const connect := fn (host : str, port : int = 80) -> TcpStream => return Tcp.connect(host, port);
-const listen := fn (host : str, port : int = 8080) -> TcpListener => return Tcp.listen(host, port);
+const connect := fn (host : str, port : int = 80) -> str!TcpStream => return Tcp.connect(host, port);
+const listen := fn (host : str, port : int = 8080) -> str!TcpListener => return Tcp.listen(host, port);

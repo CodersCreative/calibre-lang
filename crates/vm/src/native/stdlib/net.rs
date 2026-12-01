@@ -5,9 +5,9 @@ use crate::{
         NativeFunction,
         utils::{expect_num_args, pop_or_null, resolve_host, resolve_int, resolve_str},
     },
-    value::{RuntimeValue, ValueSlot},
+    value::RuntimeValue,
 };
-use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
 use std::{collections::HashMap, time::Duration};
 use std::{
@@ -82,18 +82,21 @@ fn parse_http_args(
 
     let looks_like_method = |s: &str| {
         matches!(
-            s,
+            s.trim(),
             "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "TRACE"
         )
     };
+
     let looks_like_url = |s: &str| s.contains("://") || s.starts_with("http");
 
     let mut method_idx = None;
     let mut url_idx = None;
+
     for (idx, part) in parts.iter().enumerate().rev() {
         if method_idx.is_none() && looks_like_method(part) {
             method_idx = Some(idx);
         }
+
         if url_idx.is_none() && looks_like_url(part) {
             url_idx = Some(idx);
         }
@@ -108,26 +111,27 @@ fn parse_http_args(
     let method = parts[method_idx].to_string();
     let url = parts[url_idx].to_string();
     let body = parts[body_idx].to_string();
+
     Ok((method, url, body))
 }
 
-fn send_http_request(method: &str, url: &str, body: &str) -> Result<String, RuntimeError> {
+fn send_http_request(method: &str, url: &str, body: &str) -> Result<String, String> {
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(5)))
         .build();
+
     let agent = ureq::Agent::new_with_config(config);
+
     let request = ureq::http::Request::builder()
         .method(method)
         .uri(url)
         .body(body.to_string())
-        .map_err(|e| RuntimeError::Io(e.to_string()))?;
-    let mut resp = agent
-        .run(request)
-        .map_err(|e| RuntimeError::Io(e.to_string()))?;
-    resp.body_mut()
-        .read_to_string()
-        .map_err(|e| RuntimeError::Io(e.to_string()))
+        .map_err(|e| e.to_string())?;
+
+    let mut resp = agent.run(request).map_err(|e| e.to_string())?;
+
+    resp.body_mut().read_to_string().map_err(|e| e.to_string())
 }
 
 impl NativeFunction for HttpRequest {
@@ -137,8 +141,10 @@ impl NativeFunction for HttpRequest {
 
     fn run(&self, env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
         let (method, url, body) = parse_http_args(env, args)?;
-        let text = send_http_request(&method, &url, &body)?;
-        Ok(RuntimeValue::Str(Ustr::from(&text)))
+        Ok(RuntimeValue::result(
+            send_http_request(&method, &url, &body)
+                .map(|text| RuntimeValue::Str(Ustr::from(&text))),
+        ))
     }
 }
 
@@ -151,14 +157,10 @@ impl NativeFunction for HttpRequestTry {
 
     fn run(&self, env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
         let (method, url, body) = parse_http_args(env, args)?;
-        match send_http_request(&method, &url, &body) {
-            Ok(text) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Str(
-                Ustr::from(&text),
-            ))))),
-            Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
-            )))),
-        }
+        Ok(RuntimeValue::result(
+            send_http_request(&method, &url, &body)
+                .map(|text| RuntimeValue::Str(Ustr::from(&text))),
+        ))
     }
 }
 
@@ -185,17 +187,29 @@ impl NativeFunction for TcpConnect {
         };
 
         let addr = format!("{}:{}", host, remapped_port);
-        let stream = TcpStream::connect(addr).map_err(|e| RuntimeError::Io(e.to_string()))?;
-        stream
-            .set_nonblocking(false)
-            .map_err(|e| RuntimeError::Io(e.to_string()))?;
 
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
+        let result = (|| -> Result<RuntimeValue, String> {
+            let stream = TcpStream::connect(addr.as_str())
+                .map_err(|e| format!("failed to connect to {addr}: {e}"))?;
 
-        Ok(RuntimeValue::Host(Arc::new(Mutex::new(
-            HostTcpStream::from(stream),
-        ))))
+            stream
+                .set_nonblocking(false)
+                .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
+
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .map_err(|e| format!("failed to set read timeout on {addr}: {e}"))?;
+
+            stream
+                .set_write_timeout(Some(Duration::from_secs(3)))
+                .map_err(|e| format!("failed to set write timeout on {addr}: {e}"))?;
+
+            Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+                HostTcpStream::from(stream),
+            ))))
+        })();
+
+        Ok(RuntimeValue::result(result))
     }
 }
 
@@ -211,68 +225,68 @@ impl NativeFunction for TcpListen {
 
         let port = resolve_int(env, pop_or_null(&mut args))?;
         let host = resolve_str(env, pop_or_null(&mut args))?.to_string();
-
         let addr = format!("{}:{}", host, port);
-        let socket_addr = addr
-            .to_socket_addrs()
-            .map_err(|e| RuntimeError::Io(e.to_string()))?
-            .next()
-            .ok_or_else(|| RuntimeError::Io("no socket address resolved".to_string()))?;
 
-        let domain = if socket_addr.is_ipv4() {
-            socket2::Domain::IPV4
-        } else {
-            socket2::Domain::IPV6
-        };
+        let result = (|| -> Result<RuntimeValue, String> {
+            let socket_addr = addr
+                .to_socket_addrs()
+                .map_err(|e| format!("failed to resolve {addr}: {e}"))?
+                .next()
+                .ok_or_else(|| "no socket address resolved".to_string())?;
 
-        let socket =
-            socket2::Socket::new(domain, socket2::Type::STREAM, Some(socket2::Protocol::TCP))
-                .map_err(|e| RuntimeError::Io(e.to_string()))?;
-        socket
-            .set_reuse_address(true)
-            .map_err(|e| RuntimeError::Io(e.to_string()))?;
-
-        let requested = socket_addr;
-        let bind_result = socket.bind(&requested.into());
-
-        if let Err(err) = bind_result {
-            if err.kind() == std::io::ErrorKind::AddrInUse {
-                let fallback_addr = format!("{}:0", host);
-                let fallback = fallback_addr
-                    .to_socket_addrs()
-                    .map_err(|e| RuntimeError::Io(e.to_string()))?
-                    .next()
-                    .ok_or_else(|| {
-                        RuntimeError::Io("no fallback socket address resolved".to_string())
-                    })?;
-                socket
-                    .bind(&fallback.into())
-                    .map_err(|e| RuntimeError::Io(e.to_string()))?;
+            let domain = if socket_addr.is_ipv4() {
+                socket2::Domain::IPV4
             } else {
-                return Err(RuntimeError::Io(err.to_string()));
+                socket2::Domain::IPV6
+            };
+
+            let socket =
+                socket2::Socket::new(domain, socket2::Type::STREAM, Some(socket2::Protocol::TCP))
+                    .map_err(|e| e.to_string())?;
+
+            socket.set_reuse_address(true).map_err(|e| e.to_string())?;
+
+            let requested = socket_addr;
+            let bind_result = socket.bind(&requested.into());
+
+            if let Err(err) = bind_result {
+                if err.kind() == std::io::ErrorKind::AddrInUse {
+                    let fallback_addr = format!("{}:0", host);
+
+                    let fallback = fallback_addr
+                        .to_socket_addrs()
+                        .map_err(|e| format!("failed to resolve {fallback_addr}: {e}"))?
+                        .next()
+                        .ok_or_else(|| "no fallback socket address resolved".to_string())?;
+
+                    socket.bind(&fallback.into()).map_err(|e| e.to_string())?;
+                } else {
+                    return Err(err.to_string());
+                }
             }
-        }
 
-        socket
-            .listen(128)
-            .map_err(|e| RuntimeError::Io(e.to_string()))?;
+            socket.listen(128).map_err(|e| e.to_string())?;
 
-        let listener: TcpListener = socket.into();
+            let listener: TcpListener = socket.into();
 
-        if let Ok(local_addr) = listener.local_addr()
-            && let Ok(mut redirects) = port_redirects().try_lock()
-        {
-            let key = key_for(host.as_str(), port);
-            if local_addr.port() as isize != port {
-                redirects.insert(key, local_addr.port() as isize);
-            } else {
-                redirects.remove(&key);
+            if let Ok(local_addr) = listener.local_addr()
+                && let Ok(mut redirects) = port_redirects().try_lock()
+            {
+                let key = key_for(host.as_str(), port);
+
+                if local_addr.port() as isize != port {
+                    redirects.insert(key, local_addr.port() as isize);
+                } else {
+                    redirects.remove(&key);
+                }
             }
-        }
 
-        Ok(RuntimeValue::Host(Arc::new(Mutex::new(
-            HostTcpListener::from(listener),
-        ))))
+            Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+                HostTcpListener::from(listener),
+            ))))
+        })();
+
+        Ok(RuntimeValue::result(result))
     }
 }
 
@@ -288,22 +302,37 @@ impl NativeFunction for TcpAccept {
 
         let listener = resolve_host(env, pop_or_null(&mut args))?;
 
-        let (stream, _) = listener
-            .lock()
-            .map_err(|e| RuntimeError::Io(e.to_string()))?
-            .as_any_mut()
-            .downcast_mut::<HostTcpListener>()
-            .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?
-            .0
-            .accept()
-            .map_err(|e| RuntimeError::Io(e.to_string()))?;
+        let result = {
+            let mut guard = listener
+                .lock()
+                .map_err(|e| RuntimeError::Io(e.to_string()))?;
 
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
+            let listener = guard
+                .as_any_mut()
+                .downcast_mut::<HostTcpListener>()
+                .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
 
-        Ok(RuntimeValue::Host(Arc::new(Mutex::new(
-            HostTcpStream::from(stream),
-        ))))
+            (|| -> Result<RuntimeValue, String> {
+                let (stream, _) = listener
+                    .0
+                    .accept()
+                    .map_err(|e| format!("failed to accept connection: {e}"))?;
+
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .map_err(|e| format!("failed to set read timeout on accepted stream: {e}"))?;
+
+                stream
+                    .set_write_timeout(Some(Duration::from_secs(3)))
+                    .map_err(|e| format!("failed to set write timeout on accepted stream: {e}"))?;
+
+                Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+                    HostTcpStream::from(stream),
+                ))))
+            })()
+        };
+
+        Ok(RuntimeValue::result(result))
     }
 }
 
@@ -322,29 +351,26 @@ impl NativeFunction for TcpRead {
 
         let mut buf = vec![0u8; len.max(0).cast_unsigned()];
 
-        match stream
-            .lock()
-            .map_err(|e| RuntimeError::Io(e.to_string()))?
-            .as_any_mut()
-            .downcast_mut::<HostTcpStream>()
-            .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?
-            .0
-            .read(&mut buf)
-        {
-            Ok(n) => {
-                buf.truncate(n);
-                let out = String::from_utf8_lossy(&buf).to_string();
-                Ok(RuntimeValue::Str(Ustr::from(&out)))
-            }
-            Err(e)
-                if e.kind() == std::io::ErrorKind::WouldBlock
-                    || e.kind() == std::io::ErrorKind::TimedOut
-                    || e.kind() == std::io::ErrorKind::ConnectionReset =>
-            {
-                Ok(RuntimeValue::Str(Ustr::default()))
-            }
-            Err(e) => Err(RuntimeError::Io(e.to_string())),
-        }
+        let result = {
+            let mut guard = stream.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+
+            let stream = guard
+                .as_any_mut()
+                .downcast_mut::<HostTcpStream>()
+                .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
+
+            stream
+                .0
+                .read(&mut buf)
+                .map_err(|e| format!("failed to read from tcp stream: {e}"))
+                .map(|n| {
+                    buf.truncate(n);
+                    let out = String::from_utf8_lossy(&buf).to_string();
+                    RuntimeValue::Str(Ustr::from(&out))
+                })
+        };
+
+        Ok(RuntimeValue::result(result))
     }
 }
 
@@ -361,17 +387,22 @@ impl NativeFunction for TcpWrite {
         let data = resolve_str(env, pop_or_null(&mut args))?;
         let stream = resolve_host(env, pop_or_null(&mut args))?;
 
-        let n = stream
-            .lock()
-            .map_err(|e| RuntimeError::Io(e.to_string()))?
-            .as_any_mut()
-            .downcast_mut::<HostTcpStream>()
-            .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?
-            .0
-            .write(data.as_bytes())
-            .map_err(|e| RuntimeError::Io(e.to_string()))?;
+        let result = {
+            let mut guard = stream.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
 
-        Ok(RuntimeValue::UInt(n))
+            let stream = guard
+                .as_any_mut()
+                .downcast_mut::<HostTcpStream>()
+                .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
+
+            stream
+                .0
+                .write(data.as_bytes())
+                .map_err(|e| format!("failed to write to tcp stream: {e}"))
+                .map(RuntimeValue::UInt)
+        };
+
+        Ok(RuntimeValue::result(result))
     }
 }
 
@@ -382,14 +413,33 @@ impl NativeFunction for TcpClose {
         String::from("net.tcp_close")
     }
 
-    fn run(
-        &self,
-        _env: &mut VM,
-        mut args: Vec<RuntimeValue>,
-    ) -> Result<RuntimeValue, RuntimeError> {
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
         expect_num_args(&args, &[1])?;
 
-        let _stream = pop_or_null(&mut args);
-        Ok(RuntimeValue::Null)
+        let stream = resolve_host(env, pop_or_null(&mut args))?;
+
+        let result = {
+            let mut guard = stream.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+
+            let stream = guard
+                .as_any_mut()
+                .downcast_mut::<HostTcpStream>()
+                .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
+
+            match stream.0.shutdown(Shutdown::Both) {
+                Ok(()) => Ok(RuntimeValue::Null),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::NotConnected | std::io::ErrorKind::BrokenPipe
+                    ) =>
+                {
+                    Ok(RuntimeValue::Null)
+                }
+                Err(e) => Err(format!("failed to close tcp stream: {e}")),
+            }
+        };
+
+        Ok(RuntimeValue::result(result))
     }
 }

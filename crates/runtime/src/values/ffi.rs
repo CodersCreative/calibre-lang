@@ -1,10 +1,7 @@
 use crate::{
     gc::{GcHeader, gc_header_at},
     values::{
-        GcObject, Value,
-        aggregate::GcAggregate,
-        convert::{self, ptr_heap_get},
-        list::GcList,
+        GcObject, Value, aggregate::GcAggregate, convert::ptr_heap_get, list::GcList,
         string::GcString,
     },
 };

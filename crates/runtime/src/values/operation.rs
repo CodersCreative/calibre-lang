@@ -101,6 +101,26 @@ pub fn comparison(op: &ComparisonOperator, left: Value, right: Value) -> Result<
             (Value::Float(a), Value::Float(b)) => Some(a == b),
             (Value::Char(a), Value::Char(b)) => Some(a == b),
             (Value::String(a), Value::String(b)) => Some(unsafe { &**a } == unsafe { &**b }),
+            (Value::Enum(a), Value::Enum(b))
+            | (Value::Option(a), Value::Option(b))
+            | (Value::Result(a), Value::Result(b))
+            | (Value::Struct(a), Value::Struct(b))
+            | (Value::Tuple(a), Value::Tuple(b)) => {
+                let a = unsafe { &**a };
+                let b = unsafe { &**b };
+
+                if a.data.len() != b.data.len() {
+                    return Some(false);
+                }
+
+                for (left, right) in a.data.iter().zip(b.data.iter()) {
+                    if !eq_value(left, right).unwrap_or(false) {
+                        return Some(false);
+                    }
+                }
+
+                Some(true)
+            }
             (Value::List(a), Value::List(b)) => {
                 let a = unsafe { &**a };
                 let b = unsafe { &**b };

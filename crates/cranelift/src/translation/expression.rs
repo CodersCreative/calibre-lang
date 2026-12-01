@@ -24,9 +24,13 @@ impl CraneliftTranslation for LirComparison {
         _data_type: Option<MirDataType>,
     ) -> Result<CompiledValue, Box<dyn Error>> {
         let left = self.left.translate(translator, None)?;
+        let left = translator.unwrap_ref_value(left, &MirDataType::Dynamic)?;
+
         let right = self
             .right
             .translate(translator, Some(left.data_type.clone()))?;
+
+        let right = translator.unwrap_ref_value(right, &MirDataType::Dynamic)?;
 
         let res = if left.data_type == MirDataType::Float && right.data_type == MirDataType::Float {
             let left_value = if left.data_type == MirDataType::Float {
@@ -458,7 +462,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             }
             MirDataType::Bool | MirDataType::Byte => self.int_cast(self.types.bool(), value, false),
             MirDataType::Char => self.int_cast(self.types.char(), value, false),
-            data_type => value,
+            _ => value,
         }
     }
 

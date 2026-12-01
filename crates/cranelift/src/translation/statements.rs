@@ -4,7 +4,7 @@ use crate::{
 };
 use calibre_lir::{
     MirDataType,
-    ast::{LirAssign, LirDeclare, LirLValue},
+    ast::{LirAssign, LirDeclare, LirLValue, LirNodeType},
 };
 use cranelift::codegen::ir::MachMemFlags;
 use cranelift::prelude::*;
@@ -17,9 +17,30 @@ impl CraneliftTranslation for LirDeclare {
         translator: &mut FunctionTranslator<'a, M>,
         _data_type: Option<MirDataType>,
     ) -> Result<CompiledValue, Box<dyn Error>> {
-        let value = self
-            .value
-            .translate(translator, Some(self.data_type.clone()))?;
+        let data_type = if self.data_type.is_ref()
+            && let LirNodeType::Deref(deref) = &*self.value
+            && matches!(
+                &*deref.value,
+                LirNodeType::Index(_) | LirNodeType::Member(_)
+            ) {
+            Some(self.data_type.unwrap_all_refs().clone())
+        } else {
+            None
+        };
+
+        let value = if let Some(data_type) = data_type {
+            let value = self.value.translate(translator, Some(data_type.clone()))?;
+            let value = translator.unwrap_ref_value(value, &data_type)?;
+            let value = translator.box_value(&data_type, value)?;
+
+            CompiledValue::new(value, self.data_type.clone())
+        } else {
+            let value = self
+                .value
+                .translate(translator, Some(self.data_type.clone()))?;
+
+            translator.unwrap_ref_value(value, &self.data_type)?
+        };
 
         if self.is_referenced || translator.mutable_captures.contains(&self.dest) {
             if let Some(existing) = translator.boxed_vars.get(&self.dest).cloned() {
@@ -89,6 +110,7 @@ impl CraneliftTranslation for LirAssign {
 
                 if let Some((data_type, var, var_ty)) = translator.variables.get(&key).cloned() {
                     let value = self.value.translate(translator, Some(data_type.clone()))?;
+                    let value = translator.unwrap_ref_value(value, &data_type)?;
 
                     if data_type.is_ref() && !value.data_type.is_ref() {
                         let ptr = translator.builder.use_var(var);
@@ -184,8 +206,11 @@ impl CraneliftTranslation for LirAssign {
             }
             LirLValue::Ptr(ptr) => {
                 let value = self.value.translate(translator, None)?;
-                let value_type = value.data_type.clone();
                 let ptr = ptr.translate(translator, None)?;
+
+                let target = ptr.data_type.unwrap_all_refs().clone();
+                let value = translator.unwrap_ref_value(value, &target)?;
+                let value_type = value.data_type.clone();
 
                 let tag = value_type.type_tag(translator.registry.enums()) as i64;
                 let tag = translator.builder.ins().iconst(translator.types.int(), tag);
