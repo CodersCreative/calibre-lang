@@ -270,7 +270,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             return Ok(value);
         }
 
-        while let MirDataType::Mut(inner, _) = value.data_type.clone() {
+        while let MirDataType::Mut(inner) = value.data_type.clone() {
             let payload = self.runtime_call("calibre_deref", &[value.value])?;
             value = CompiledValue::new(payload, *inner);
         }

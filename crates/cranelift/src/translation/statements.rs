@@ -142,7 +142,7 @@ impl CraneliftTranslation for LirAssign {
                         let old_payload = translator.builder.inst_results(call)[0];
 
                         let pointee = match &data_type {
-                            MirDataType::Mut(inner, _) => (**inner).clone(),
+                            MirDataType::Mut(inner) => (**inner).clone(),
                             _ => data_type.clone(),
                         }
                         .unwrap_ffi();
@@ -235,7 +235,7 @@ impl CraneliftTranslation for LirAssign {
                 let result = translator.builder.inst_results(call)[0];
 
                 let old_data_type = match &ptr.data_type {
-                    MirDataType::Mut(inner, _) => (**inner).clone(),
+                    MirDataType::Mut(inner) => (**inner).clone(),
                     other if other.is_dyn() => value_type,
                     other => other.clone(),
                 }

@@ -11,7 +11,6 @@ use calibre_lir::{
     environment::LirType,
 };
 use calibre_mir::monomorphization::monomorphized_type_key;
-use calibre_parser::ast::RefMutability;
 use cranelift::codegen::ir::{InstBuilder, MachMemFlags};
 use cranelift_module::Module;
 use std::error::Error;
@@ -30,7 +29,7 @@ impl CraneliftTranslation for LirMember {
         if base.data_type.unwrap_all_muts().is_dyn() {
             let mut value = base.value;
 
-            if matches!(base.data_type, MirDataType::Mut(_, _)) {
+            if matches!(base.data_type, MirDataType::Mut(_)) {
                 value = translator.runtime_call("calibre_deref", &[value])?;
             }
 
@@ -69,7 +68,7 @@ impl CraneliftTranslation for LirMember {
                                 .iter()
                                 .find(|x| x.0 == member)
                                 .and_then(|x| x.1.clone())
-                                .map(|x| MirDataType::Mut(Box::new(x), RefMutability::MutRef))
+                                .map(|x| MirDataType::Mut(Box::new(x)))
                                 .or(data_type);
                             true
                         }
@@ -80,7 +79,7 @@ impl CraneliftTranslation for LirMember {
                                 .find(|x| x.1.0 == member)
                                 .map(|x| {
                                     index = x.0;
-                                    MirDataType::Mut(Box::new(x.1.1.clone()), RefMutability::MutRef)
+                                    MirDataType::Mut(Box::new(x.1.1.clone()))
                                 })
                                 .or(data_type);
                             false
@@ -95,26 +94,23 @@ impl CraneliftTranslation for LirMember {
                     && let Some(ty) = values.get(i)
                 {
                     index = i;
-                    data_type = Some(MirDataType::Mut(
-                        Box::new(ty.clone()),
-                        RefMutability::MutRef,
-                    ));
+                    data_type = Some(MirDataType::Mut(Box::new(ty.clone())));
                 }
 
                 false
             }
             MirDataType::Option(x) => {
-                data_type = Some(MirDataType::Mut(x.clone(), RefMutability::MutRef));
+                data_type = Some(MirDataType::Mut(x.clone()));
 
                 false
             }
             MirDataType::Result { err, .. } if member == "Err" => {
-                data_type = Some(MirDataType::Mut(err.clone(), RefMutability::MutRef));
+                data_type = Some(MirDataType::Mut(err.clone()));
 
                 false
             }
             MirDataType::Result { ok, .. } => {
-                data_type = Some(MirDataType::Mut(ok.clone(), RefMutability::MutRef));
+                data_type = Some(MirDataType::Mut(ok.clone()));
 
                 false
             }
@@ -125,7 +121,7 @@ impl CraneliftTranslation for LirMember {
             || matches!(&base.data_type.unwrap_all_muts(), MirDataType::Result { .. } if member == "Ok" || member == "Err")
             || is_enum
         {
-            let runtime_name = if matches!(base.data_type, MirDataType::Mut(_, _)) {
+            let runtime_name = if matches!(base.data_type, MirDataType::Mut(_)) {
                 "calibre_enum_ref_get"
             } else {
                 "calibre_enum_get"
@@ -135,10 +131,7 @@ impl CraneliftTranslation for LirMember {
 
             Ok(CompiledValue::new(
                 result,
-                data_type.unwrap_or(MirDataType::Mut(
-                    Box::new(MirDataType::Dynamic),
-                    RefMutability::MutRef,
-                )),
+                data_type.unwrap_or(MirDataType::Mut(Box::new(MirDataType::Dynamic))),
             ))
         } else if let MirDataType::Struct {
             identifier,
@@ -177,7 +170,7 @@ impl CraneliftTranslation for LirMember {
                 }),
             }
         } else {
-            let runtime_name = if matches!(base.data_type, MirDataType::Mut(_, _)) {
+            let runtime_name = if matches!(base.data_type, MirDataType::Mut(_)) {
                 "calibre_aggregate_ref_get_field"
             } else {
                 "calibre_aggregate_get_field"
@@ -188,10 +181,7 @@ impl CraneliftTranslation for LirMember {
 
             Ok(CompiledValue::new(
                 result,
-                data_type.unwrap_or(MirDataType::Mut(
-                    Box::new(MirDataType::Dynamic),
-                    RefMutability::MutRef,
-                )),
+                data_type.unwrap_or(MirDataType::Mut(Box::new(MirDataType::Dynamic))),
             ))
         }
     }
@@ -207,7 +197,7 @@ impl CraneliftTranslation for LirIndex {
         let index = self.index.translate(translator, None)?;
 
         let is_slice = matches!(&index.data_type, MirDataType::Range);
-        let is_ref = matches!(base.data_type, MirDataType::Mut(_, _));
+        let is_ref = matches!(base.data_type, MirDataType::Mut(_));
         let base_type = base.data_type.unwrap_all_muts();
 
         let result_type = match base_type {
@@ -224,10 +214,7 @@ impl CraneliftTranslation for LirIndex {
             Some(result_type)
                 if self.panic && matches!(base_type, MirDataType::List(_)) && !is_slice =>
             {
-                Some(MirDataType::Mut(
-                    Box::new(result_type.clone()),
-                    RefMutability::MutRef,
-                ))
+                Some(MirDataType::Mut(Box::new(result_type.clone())))
             }
             Some(result_type) if !self.panic => {
                 Some(MirDataType::Option(Box::new(result_type.clone())))
@@ -305,10 +292,7 @@ impl CraneliftTranslation for LirIndex {
 
         Ok(CompiledValue::new(
             result,
-            data_type.unwrap_or(MirDataType::Mut(
-                Box::new(MirDataType::Dynamic),
-                RefMutability::MutRef,
-            )),
+            data_type.unwrap_or(MirDataType::Mut(Box::new(MirDataType::Dynamic))),
         ))
     }
 }
@@ -347,7 +331,7 @@ impl CraneliftTranslation for LirDiscriminant {
                 .declare_func_in_func(*func_id, translator.builder.func);
 
             let mut arg = value.value;
-            if matches!(value.data_type, MirDataType::Mut(_, _)) {
+            if matches!(value.data_type, MirDataType::Mut(_)) {
                 arg = translator.runtime_call("calibre_deref", &[arg])?;
             }
 
@@ -378,17 +362,9 @@ impl CraneliftTranslation for LirRef {
         if let Some(key) = key
             && let Some(value) = translator.boxed_vars.get(&key).cloned()
         {
-            let mutability = match &data_type {
-                Some(MirDataType::Mut(_, m)) => *m,
-                _ => RefMutability::MutRef,
-            };
-
             return Ok(CompiledValue::new(
                 value.value,
-                MirDataType::Mut(
-                    Box::new(value.data_type.unwrap_all_muts().clone()),
-                    mutability,
-                ),
+                MirDataType::Mut(Box::new(value.data_type.unwrap_all_muts().clone())),
             ));
         }
 
@@ -398,30 +374,20 @@ impl CraneliftTranslation for LirRef {
         )?;
 
         if value.data_type.is_mut() {
-            let mutability = match &data_type {
-                Some(MirDataType::Mut(_, m)) => *m,
-                _ => RefMutability::MutRef,
-            };
-
             let inner = value.data_type.unwrap_all_muts().clone();
 
             return Ok(CompiledValue::new(
                 value.value,
-                MirDataType::Mut(Box::new(inner), mutability),
+                MirDataType::Mut(Box::new(inner)),
             ));
         }
-
-        let mutability = match &data_type {
-            Some(MirDataType::Mut(_, m)) => *m,
-            _ => RefMutability::MutRef,
-        };
 
         let data_type = value.data_type.unwrap_all_muts().clone();
         let value = translator.box_value(&data_type, value)?;
 
         Ok(CompiledValue::new(
             value,
-            MirDataType::Mut(Box::new(data_type), mutability),
+            MirDataType::Mut(Box::new(data_type)),
         ))
     }
 }
@@ -430,15 +396,10 @@ impl CraneliftTranslation for LirRefLoad {
     fn translate<'a, M: Module>(
         self,
         translator: &mut FunctionTranslator<'a, M>,
-        data_type: Option<MirDataType>,
+        _data_type: Option<MirDataType>,
     ) -> Result<CompiledValue, Box<dyn Error>> {
         // TODO Get a pointer
         if let Some(value) = translator.boxed_vars.get(&self.value).cloned() {
-            let mutability = match &data_type {
-                Some(MirDataType::Mut(_, m)) => *m,
-                _ => RefMutability::MutRef,
-            };
-
             return Ok(CompiledValue::new(
                 value.value,
                 MirDataType::Mut(Box::new(value.data_type.unwrap_all_muts().clone())),
@@ -483,10 +444,10 @@ impl CraneliftTranslation for LirDeref {
             data_type.clone().map(|x| x.unwrap_all_muts().clone()),
         )?;
 
-        if matches!(&ptr.data_type, MirDataType::Mut(_, _)) {
+        if matches!(&ptr.data_type, MirDataType::Mut(_)) {
             if data_type
                 .as_ref()
-                .is_some_and(|x| matches!(x, MirDataType::Mut(_, _)))
+                .is_some_and(|x| matches!(x, MirDataType::Mut(_)))
             {
                 return Ok(CompiledValue::new(
                     ptr.value,

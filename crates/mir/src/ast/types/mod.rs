@@ -972,6 +972,9 @@ impl MirDataType {
                     || USUAL_GENERICS.contains(&xn.as_str())
                     || USUAL_GENERICS.contains(&yn.as_str())
             }
+            (MirDataType::Mut(a), MirDataType::Mut(b)) => a.loose_eq(b),
+            (MirDataType::Mut(a), b) => a.loose_eq(b),
+            (a, MirDataType::Mut(b)) => a.loose_eq(b),
             (MirDataType::Struct { identifier: x, .. }, _) => {
                 USUAL_GENERICS.contains(&x.name().as_str())
             }
@@ -984,9 +987,6 @@ impl MirDataType {
                 ao.loose_eq(bo) && ae.loose_eq(be)
             }
             (MirDataType::Ptr(a), MirDataType::Ptr(b)) => a.loose_eq(b),
-            (MirDataType::Mut(a), MirDataType::Mut(b)) => a.loose_eq(b),
-            (MirDataType::Mut(a), b) => a.loose_eq(b),
-            (a, MirDataType::Mut(b)) => a.loose_eq(b),
             (MirDataType::FfiType(a), b) => MirDataType::from(a).loose_eq(b),
             (a, MirDataType::FfiType(b)) => a.loose_eq(&MirDataType::from(b)),
             (MirDataType::Tuple(a), MirDataType::Tuple(b)) => {

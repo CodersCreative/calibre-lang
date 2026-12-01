@@ -38,6 +38,7 @@ impl DeepClone for RuntimeValue {
             }
             RuntimeValue::GcRef(value) => value.get().clone().deep_clone(vm),
             RuntimeValue::HashMap(value) => {
+                #[allow(clippy::mutable_key_type)]
                 let map = value
                     .map
                     .lock()
@@ -53,6 +54,7 @@ impl DeepClone for RuntimeValue {
                 })
             }
             RuntimeValue::HashSet(value) => {
+                #[allow(clippy::mutable_key_type)]
                 let set = value
                     .set
                     .lock()

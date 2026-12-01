@@ -134,7 +134,7 @@ impl VM {
             MirDataType::Never => false,
             MirDataType::Dynamic => true,
             MirDataType::FfiType(x) => self.runtime_matches_type(value, &MirDataType::from(x)),
-            MirDataType::Mut(inner, _) => self.runtime_matches_type(value, inner),
+            MirDataType::Mut(inner) => self.runtime_matches_type(value, inner),
             MirDataType::Big => matches!(value, RuntimeValue::Big(_)),
             MirDataType::Float => matches!(value, RuntimeValue::Float(_)),
             MirDataType::Int => matches!(value, RuntimeValue::Int(_)),
@@ -227,6 +227,7 @@ impl VM {
                 }
             }
             RuntimeValue::Ref(name) => self.variables.insert(name.clone(), value),
+            RuntimeValue::GcRef(x) => Some(x.replace(value)),
             _ => None,
         }
     }

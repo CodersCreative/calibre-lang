@@ -7,7 +7,7 @@ use crate::{
     errors::MiddleErr,
     scoping::{FullyQualifiedPath, ScopeId},
     symbols::{
-        FunctionParamDefault, TypeKey,
+        FunctionParamDefault, TypeKey, VariableKey,
         resolve::{Key, ResolutionOptions},
     },
     tags::TagInfo,
@@ -733,7 +733,7 @@ impl MiddleEnvironment {
 
             let list_inner_type = params
                 .last()
-                .map(|p| p.clone().unwrap_all_refs().data_type)
+                .map(|p| p.clone().unwrap_all_muts().data_type)
                 .and_then(|dt| match dt {
                     ParserInnerType::List(x) => Some(*x),
                     _ => None,
@@ -968,8 +968,23 @@ impl MiddleEnvironment {
     }
 }
 
-fn method_receiver(base: AstNode, base_type: &MirDataType) -> AstNode {
-    if !base_type.is_mut() {
+fn method_receiver(
+    env: &MiddleEnvironment,
+    base: AstNode,
+    base_type: &MirDataType,
+    symbol_name: &VariableKey,
+) -> AstNode {
+    let takes_mut_self = env
+        .symbols
+        .variables
+        .get(symbol_name)
+        .and_then(|var| match &var.data_type {
+            MirDataType::Function { parameters, .. } => parameters.first(),
+            _ => None,
+        })
+        .is_some_and(|parameter| parameter.is_mut());
+
+    if takes_mut_self && !base_type.is_mut() {
         AstNode::new(
             base.span,
             AstNodeType::Mut(AstMut {
@@ -1097,7 +1112,7 @@ impl AstCallLowering for AstCall {
 
                     if is_instance_call {
                         node.args
-                            .insert(0, CallArg::Value(method_receiver(*base, &ty)));
+                            .insert(0, CallArg::Value(method_receiver(env, *base, &ty, &key)));
                     }
 
                     return Ok(Some(node));
@@ -1112,8 +1127,10 @@ impl AstCallLowering for AstCall {
                             .convert_key_to_ustr(Key::VariableKey(symbol_name.clone())),
                     ));
 
-                    node.args
-                        .insert(0, CallArg::Value(method_receiver(*base, &ty)));
+                    node.args.insert(
+                        0,
+                        CallArg::Value(method_receiver(env, *base, &ty, &symbol_name)),
+                    );
 
                     return Ok(Some(node));
                 }
@@ -1133,8 +1150,10 @@ impl AstCallLowering for AstCall {
                         .convert_key_to_ustr(Key::VariableKey(symbol_name.clone())),
                 ));
 
-                node.args
-                    .insert(0, CallArg::Value(method_receiver(*base, &ty)));
+                node.args.insert(
+                    0,
+                    CallArg::Value(method_receiver(env, *base, &ty, &symbol_name)),
+                );
 
                 return Ok(Some(node));
             }

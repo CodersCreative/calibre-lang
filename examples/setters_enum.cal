@@ -5,7 +5,7 @@ type Shape := enum {
     Cube : float,
     @get_mut @get
     Triangle : <float, float>,
-    @get_ref
+    @get
     Rectangle : <float, float>,
 }
 
@@ -37,7 +37,7 @@ const main := fn => {
     let triangle_value : <float, float>.mut? = value.get_Triangle_mut();
     print("Some : (100, 200) = " & triangle_value);
 
-    let rectangle_value : <float, float>.mut? = value.get_Rectangle_ref();
+    let rectangle_value : <float, float>.mut? = value.get_Rectangle();
     print("None = " & rectangle_value);
 
     print("Is triangle : " & value is .Triangle);

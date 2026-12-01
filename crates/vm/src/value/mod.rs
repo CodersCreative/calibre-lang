@@ -10,7 +10,7 @@ use crate::{
 };
 use astro_float::{BigFloat, Consts, RoundingMode};
 use calibre_bytecode::{Reg, VMLiteral};
-use calibre_lir::{MirDataType, TypeImplKey, TypeKey, VariableKey, ast::BlockId};
+use calibre_lir::{TypeImplKey, TypeKey, VariableKey, ast::BlockId};
 use calibre_parser::ast::ObjectMap;
 use dumpster::sync::Gc;
 use dumpster::{TraceWith, Visitor};
@@ -362,10 +362,6 @@ impl RuntimeValue {
                 | RuntimeValue::Result(_)
                 | RuntimeValue::Ptr(_)
         )
-    }
-
-    pub fn to_type(&self) -> Option<MirDataType> {
-        todo!()
     }
 
     pub fn impl_key(&self) -> Option<TypeImplKey> {

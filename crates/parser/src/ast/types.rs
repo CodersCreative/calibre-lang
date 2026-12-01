@@ -323,7 +323,7 @@ impl ParserDataType {
         )
     }
 
-    pub fn unwrap_all_refs(self) -> Self {
+    pub fn unwrap_all_muts(self) -> Self {
         Self {
             data_type: self.data_type.unwrap_all_muts().clone(),
             span: self.span,
@@ -335,7 +335,7 @@ impl ParserDataType {
     }
 
     pub fn get_gen(self) -> Option<ParserDataType> {
-        match self.unwrap_all_refs().data_type {
+        match self.unwrap_all_muts().data_type {
             ParserInnerType::StructWithGenerics {
                 identifier,
                 generic_types,
@@ -346,7 +346,7 @@ impl ParserDataType {
 
     pub fn is_int(self) -> bool {
         matches!(
-            self.unwrap_all_refs().data_type,
+            self.unwrap_all_muts().data_type,
             ParserInnerType::Int
                 | ParserInnerType::UInt
                 | ParserInnerType::Byte
@@ -356,7 +356,7 @@ impl ParserDataType {
 
     pub fn is_native(self) -> bool {
         !matches!(
-            self.unwrap_all_refs().data_type,
+            self.unwrap_all_muts().data_type,
             ParserInnerType::Struct(_) | ParserInnerType::StructWithGenerics { .. }
         )
     }

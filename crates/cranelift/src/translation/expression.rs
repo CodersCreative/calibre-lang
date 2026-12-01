@@ -539,7 +539,7 @@ impl CraneliftTranslation for LirIs {
         let mut value = self.value.translate(translator, None)?;
 
         if value.data_type.unwrap_all_muts().is_dyn() {
-            if matches!(value.data_type, MirDataType::Mut(_, _)) {
+            if matches!(value.data_type, MirDataType::Mut(_)) {
                 value.value = translator.runtime_call("calibre_deref", &[value.value])?;
             }
 
@@ -555,7 +555,7 @@ impl CraneliftTranslation for LirIs {
         // TODO Remove just temporary to get generators working
         if self.data_type.is_host() {
             let result = match value.data_type {
-                MirDataType::Mut(_, _) => {
+                MirDataType::Mut(_) => {
                     translator.runtime_call("calibre_is_host", &[value.value])?
                 }
                 t if t.unwrap_all_muts().is_host() => {

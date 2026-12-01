@@ -56,7 +56,7 @@ impl<T> Mutex:<T> {
 
 	const write := fn (self : Mutex:<T>) -> T.mut => return mutex_write(self.inner);
 
-	const swap := fn (self : Mutex:<T>, value : T) -> T => {
+	const swap := fn (self : Mutex:<T>.mut, value : T) -> T => {
 		let current := self.get();
 		self.set(value);
 		return current;

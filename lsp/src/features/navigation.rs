@@ -2,8 +2,8 @@ use super::*;
 use calibre_mir::{
     ast::{
         MiddleNode, MiddleNodeType, MirAggregate, MirAs, MirAssignment, MirBinary, MirBoolean,
-        MirCall, MirComparison, MirConditional, MirDeref, MirEmit, MirEnum, MirField, MirFunction,
-        MirIndex, MirList, MirLoop, MirMut, MirNeg, MirRange, MirReturn, MirScopeDecl, MirVarDecl,
+        MirCall, MirComparison, MirConditional, MirEmit, MirEnum, MirField, MirFunction, MirIndex,
+        MirList, MirLoop, MirMut, MirNeg, MirRange, MirReturn, MirScopeDecl, MirVarDecl,
     },
     scoping::ScopeId,
     symbols::resolve::{Key, ResolutionOptions},
@@ -50,7 +50,6 @@ impl CalibreLanguageServer {
 
             match &node.node_type {
                 MiddleNodeType::Mut(MirMut { value, .. })
-                | MiddleNodeType::DerefStatement(MirDeref { value, .. })
                 | MiddleNodeType::VariableDeclaration(MirVarDecl { value, .. })
                 | MiddleNodeType::EnumExpression(MirEnum {
                     data: Some(value), ..

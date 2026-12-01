@@ -6,7 +6,7 @@ use crate::{
         functions::{VMCall, VMCallSelf, VMSpawn},
         literals::{VMAggregate, VMEnum, VMList, VMRange},
         memory::{VMDeref, VMRef, VMSetRef},
-        registers::{VMCopy, VMLoadRegRef},
+        registers::VMCopy,
         termination::{VMBranch, VMJump, VMReturn},
         variables::{VMClone, VMLoadVarRef, VMStoreVar},
     },
@@ -44,7 +44,6 @@ pub enum VMInstruction {
     LoadVarRef(VMLoadVarRef),
 
     // Registers
-    LoadRegRef(VMLoadRegRef),
     Copy(VMCopy),
 
     // Binary
@@ -81,7 +80,6 @@ impl VMInstruction {
         match self {
         // Registers
         VMInstruction::Copy(VMCopy { dst, .. })
-        | VMInstruction::LoadRegRef(VMLoadRegRef { dst, .. })
         // Variables
         | VMInstruction::LoadVar(VMLoadVar { dst, .. })
         | VMInstruction::MoveVar(VMMoveVar { dst, .. })
@@ -121,7 +119,6 @@ impl VMInstruction {
         match self {
         // Registers
         VMInstruction::Copy(VMCopy { dst, .. })
-        | VMInstruction::LoadRegRef(VMLoadRegRef { dst, .. })
         // Variables
         | VMInstruction::LoadVar(VMLoadVar { dst, .. })
         | VMInstruction::MoveVar(VMMoveVar { dst, .. })
@@ -181,7 +178,6 @@ impl VMInstruction {
             | VMInstruction::Ref(VMRef { value: src, .. })
             | VMInstruction::Deref(VMDeref { value: src, .. })
             | VMInstruction::Discriminant(VMDiscriminant { value: src, .. })
-            | VMInstruction::LoadRegRef(VMLoadRegRef { src, .. })
             | VMInstruction::Spawn(VMSpawn { callee: src, .. })
             | VMInstruction::Is(VMIs { src, .. })
             | VMInstruction::As(VMAs { src, .. })
@@ -262,7 +258,6 @@ impl Display for VMInstruction {
             VMInstruction::LoadVarRef(x) => x.fmt(f),
 
             // Registers
-            VMInstruction::LoadRegRef(x) => x.fmt(f),
             VMInstruction::Copy(x) => x.fmt(f),
 
             // Binary
