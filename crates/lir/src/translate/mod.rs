@@ -221,7 +221,6 @@ impl<'a> LirEnvironment<'a> {
             MiddleNodeType::Discriminant(x) => x.lower(self, span),
             MiddleNodeType::FieldAccess(x) => x.lower(self, span),
             MiddleNodeType::IndexAccess(x) => x.lower(self, span),
-            MiddleNodeType::DerefStatement(x) => x.lower(self, span),
             MiddleNodeType::RefStatement(x) => x.lower(self, span),
             MiddleNodeType::BinaryExpression(x) => x.lower(self, span),
             MiddleNodeType::BooleanExpression(x) => x.lower(self, span),
@@ -237,7 +236,6 @@ impl<'a> LirEnvironment<'a> {
     pub fn lower_lvalue(&mut self, node: MiddleNode) -> Option<LirLValue> {
         match node.node_type {
             MiddleNodeType::Identifier(x) => x.lower_lvalue(self, node.span),
-            MiddleNodeType::DerefStatement(x) => x.lower_lvalue(self, node.span),
             MiddleNodeType::FieldAccess(x) => x.lower_lvalue(self, node.span),
             MiddleNodeType::IndexAccess(x) => x.lower_lvalue(self, node.span),
             MiddleNodeType::Emit(x) => x.lower_lvalue(self, node.span),

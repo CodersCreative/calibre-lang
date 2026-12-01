@@ -18,7 +18,7 @@ use calibre_parser::{
             assignment::{AstAssignDestructure, AstAssignment},
             conditionals::{AstIf, AstTernary, IfComparisonType, TernaryType},
             declaration::AstDeclaration,
-            memory::{AstDeref, AstRef},
+            memory::AstRef,
         },
         types::ParserDataType,
     },
@@ -42,8 +42,7 @@ impl MiddleEnvironment {
                     .unwrap_or(true)
                     && y
             })?,
-            AstNodeType::DerefStatement(AstDeref { value })
-            | AstNodeType::RefStatement(AstRef { value, .. }) => {
+            AstNodeType::RefStatement(AstRef { value, .. }) => {
                 self.check_if_mutable(scope, value)?
             }
             AstNodeType::FieldAccess(AstField { base, .. })
@@ -177,24 +176,6 @@ impl MirLowering for AstAssignment {
                 }
                 .lower(env, scope, span, None);
             }
-            AstNodeType::DerefStatement(AstDeref {
-                value: deref_target,
-            }) => MirAssignment {
-                identifier: Box::new(
-                    AstNode::new(
-                        span,
-                        AstNodeType::DerefStatement(AstDeref {
-                            value: deref_target,
-                        }),
-                    )
-                    .lower_or_empty(env, scope, span, data_type.clone()),
-                ),
-                value: Box::new(
-                    self.value
-                        .lower_or_empty(env, scope, span, data_type.clone()),
-                ),
-                data_type: MirDataType::Dynamic,
-            },
             AstNodeType::FieldAccess(AstField { base, field }) => MirAssignment {
                 identifier: Box::new(
                     AstNode::new(span, AstNodeType::FieldAccess(AstField { base, field }))

@@ -1,8 +1,8 @@
 use crate::{
     ast::{
         MiddleNode, MiddleNodeType, MirAs, MirAssignment, MirBinary, MirBoolean, MirCall,
-        MirComparison, MirDeref, MirEmit, MirEnum, MirField, MirFunction, MirIdentifier, MirIndex,
-        MirIs, MirList, MirLoop, MirNeg, MirRange, MirRef, MirReturn, MirScopeDecl, MirVarDecl,
+        MirComparison, MirEmit, MirEnum, MirField, MirFunction, MirIdentifier, MirIndex, MirIs,
+        MirList, MirLoop, MirNeg, MirRange, MirRef, MirReturn, MirScopeDecl, MirVarDecl,
     },
     symbols::VariableKey,
 };
@@ -119,7 +119,6 @@ fn inline_in_node(node: &mut MiddleNode, map: &FxHashMap<VariableKey, InlineFn>)
         | MiddleNodeType::Emit(MirEmit { value, .. })
         | MiddleNodeType::NegExpression(MirNeg { value, .. })
         | MiddleNodeType::RefStatement(MirRef { value, .. })
-        | MiddleNodeType::DerefStatement(MirDeref { value })
         | MiddleNodeType::VariableDeclaration(MirVarDecl { value, .. })
         | MiddleNodeType::FieldAccess(MirField { base: value, .. }) => inline_in_node(value, map),
         MiddleNodeType::ListLiteral(MirList {

@@ -1,5 +1,5 @@
 use crate::{
-    ast::nodes::memory::{AstClone, AstDeref, AstDrop, AstMove, AstRef},
+    ast::nodes::memory::{AstClone, AstDrop, AstMove, AstRef},
     formatter::{AstFormatting, Formatter},
 };
 
@@ -8,14 +8,6 @@ impl AstFormatting for AstRef {
 
     fn narrow_format(&self, formatter: &mut Formatter) -> String {
         format!("{}.{}", self.value.format(formatter), self.mutability)
-    }
-}
-
-impl AstFormatting for AstDeref {
-    type PreFormat = ();
-
-    fn narrow_format(&self, formatter: &mut Formatter) -> String {
-        format!("{}.*", self.value.format(formatter))
     }
 }
 

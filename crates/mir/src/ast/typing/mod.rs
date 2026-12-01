@@ -61,7 +61,6 @@ impl MirTypable for MiddleNode {
             MiddleNodeType::Discriminant(x) => x.mir_type_of(env, scope, span),
             MiddleNodeType::FieldAccess(x) => x.mir_type_of(env, scope, span),
             MiddleNodeType::IndexAccess(x) => x.mir_type_of(env, scope, span),
-            MiddleNodeType::DerefStatement(x) => x.mir_type_of(env, scope, span),
             MiddleNodeType::RefStatement(x) => x.mir_type_of(env, scope, span),
             MiddleNodeType::BinaryExpression(x) => x.mir_type_of(env, scope, span),
             MiddleNodeType::BooleanExpression(x) => x.mir_type_of(env, scope, span),

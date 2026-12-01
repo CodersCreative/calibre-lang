@@ -1,8 +1,5 @@
 use crate::{
-    ast::{
-        MirClone, MirDeref, MirDrop, MirMove, MirRef, MirSpawn, types::MirDataType,
-        typing::MirTypable,
-    },
+    ast::{MirClone, MirDrop, MirMove, MirRef, MirSpawn, types::MirDataType, typing::MirTypable},
     environment::MiddleEnvironment,
     scoping::ScopeId,
     symbols::resolve::ResolutionOptions,
@@ -53,19 +50,6 @@ impl MirTypable for MirSpawn {
                 .unwrap_typing(),
             generic_types: Vec::new(),
         })
-    }
-}
-
-impl MirTypable for MirDeref {
-    fn mir_type_of(
-        &self,
-        env: &mut MiddleEnvironment,
-        scope: ScopeId,
-        span: Span,
-    ) -> Option<MirDataType> {
-        self.value
-            .mir_type_of(env, scope, span)
-            .map(|x| x.unwrap_all_refs().clone())
     }
 }
 

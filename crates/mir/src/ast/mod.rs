@@ -22,7 +22,7 @@ use calibre_parser::{
                 AstBig, AstChar, AstEnum, AstFloat, AstInt, AstRange, AstString, AstStruct,
             },
             loops::{AstLoop, LoopType},
-            memory::{AstClone, AstDeref, AstDrop, AstMove, AstRef},
+            memory::{AstClone, AstDrop, AstMove, AstRef},
             scopes::{AstScopeDef, NamedScope},
             spawn::AstSpawn,
             unary::AstNot,
@@ -153,7 +153,6 @@ impl MiddleNode {
             | MiddleNodeType::IsExpression(MirIs { value, .. })
             | MiddleNodeType::NegExpression(MirNeg { value, .. })
             | MiddleNodeType::RefStatement(MirRef { value, .. })
-            | MiddleNodeType::DerefStatement(MirDeref { value })
             | MiddleNodeType::Return(MirReturn { value: Some(value) })
             | MiddleNodeType::EnumExpression(MirEnum {
                 data: Some(value), ..
@@ -227,7 +226,6 @@ impl MiddleNode {
             | MiddleNodeType::IsExpression(MirIs { value, .. })
             | MiddleNodeType::NegExpression(MirNeg { value, .. })
             | MiddleNodeType::RefStatement(MirRef { value, .. })
-            | MiddleNodeType::DerefStatement(MirDeref { value })
             | MiddleNodeType::VariableDeclaration(MirVarDecl { value, .. }) => {
                 value.substitute(repl)
             }
@@ -292,7 +290,6 @@ impl MiddleNode {
             | MiddleNodeType::IsExpression(MirIs { value, .. })
             | MiddleNodeType::NegExpression(MirNeg { value, .. })
             | MiddleNodeType::RefStatement(MirRef { value, .. })
-            | MiddleNodeType::DerefStatement(MirDeref { value })
             | MiddleNodeType::VariableDeclaration(MirVarDecl { value, .. }) => {
                 value.calls_self(name)
             }
@@ -349,11 +346,6 @@ pub struct MirClone {
 
 #[derive(Clone, Debug, PartialEq, Builder)]
 pub struct MirSpawn {
-    pub value: Box<MiddleNode>,
-}
-
-#[derive(Clone, Debug, PartialEq, Builder)]
-pub struct MirDeref {
     pub value: Box<MiddleNode>,
 }
 
@@ -590,7 +582,6 @@ pub enum MiddleNodeType {
     Move(MirMove),
     Clone(MirClone),
     Spawn(MirSpawn),
-    DerefStatement(MirDeref),
 
     Identifier(MirIdentifier),
     StringLiteral(MirString),
@@ -701,9 +692,6 @@ impl From<MiddleNodeType> for AstNodeType {
             MiddleNodeType::Null => AstNodeType::Null,
             MiddleNodeType::RefStatement(value) => AstNodeType::RefStatement(AstRef {
                 mutability: value.mutability,
-                value: Box::new((*value.value).into()),
-            }),
-            MiddleNodeType::DerefStatement(value) => AstNodeType::DerefStatement(AstDeref {
                 value: Box::new((*value.value).into()),
             }),
             MiddleNodeType::VariableDeclaration(value) => {

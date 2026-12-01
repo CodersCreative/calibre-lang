@@ -1,8 +1,5 @@
 use crate::{
-    ast::{
-        MiddleNode, MiddleNodeType, MirClone, MirDeref, MirDrop, MirMove, MirRef,
-        types::MirDataType,
-    },
+    ast::{MiddleNode, MiddleNodeType, MirClone, MirDrop, MirMove, MirRef, types::MirDataType},
     environment::MiddleEnvironment,
     errors::MiddleErr,
     scoping::ScopeId,
@@ -18,7 +15,7 @@ use calibre_parser::{
             AstNode, AstNodeType, VarType,
             access::{AstField, AstIdentifier, AstIndex, AstScope},
             declaration::AstDeclaration,
-            memory::{AstClone, AstDeref, AstDrop, AstMove, AstRef},
+            memory::{AstClone, AstDrop, AstMove, AstRef},
         },
         types::ParserDataType,
     },
@@ -72,46 +69,6 @@ impl MirLowering for AstRef {
             ),
             self.mutability,
         ))
-    }
-}
-
-impl MirLowering for AstDeref {
-    #[instrument(skip_all)]
-    fn lower(
-        self,
-        env: &mut MiddleEnvironment,
-        scope: ScopeId,
-        span: Span,
-        data_type: Option<MirDataType>,
-    ) -> Result<MiddleNode, MiddleErr> {
-        Ok(MiddleNode {
-            node_type: MiddleNodeType::DerefStatement(MirDeref {
-                value: Box::new(self.value.lower(
-                    env,
-                    scope,
-                    span,
-                    data_type.map(|x| {
-                        if x.is_ref() {
-                            x
-                        } else {
-                            MirDataType::Ref(Box::new(x), RefMutability::Ref)
-                        }
-                    }),
-                )?),
-            }),
-            span,
-        })
-    }
-
-    fn type_of(
-        &self,
-        env: &mut MiddleEnvironment,
-        scope: ScopeId,
-        span: Span,
-    ) -> Option<MirDataType> {
-        self.value
-            .type_of(env, scope, span)
-            .map(|x| x.unwrap_all_refs().clone())
     }
 }
 

@@ -8,11 +8,6 @@ pub struct AstRef {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct AstDeref {
-    pub value: Box<AstNode>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AstDrop {
     pub value: PotentialDollarIdentifier,
 }

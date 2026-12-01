@@ -10,7 +10,7 @@ use crate::ast::nodes::flow::AstPipe;
 use crate::ast::nodes::functions::AstCall;
 use crate::ast::nodes::literals::AstEnum;
 use crate::ast::nodes::literals::AstRange;
-use crate::ast::nodes::memory::{AstDeref, AstRef};
+use crate::ast::nodes::memory::AstRef;
 use crate::ast::nodes::unary::{AstNeg, AstNot};
 use crate::ast::nodes::{AstNode, AstNodeType};
 use crate::parse::{
@@ -303,12 +303,7 @@ impl<'a> PrattParser {
                                 value: Box::new(value),
                             }),
                         ),
-                        None => AstNode::new(
-                            span.into(),
-                            AstNodeType::DerefStatement(AstDeref {
-                                value: Box::new(value),
-                            }),
-                        ),
+                        None => todo!(),
                     }
                 }),
                 // 80

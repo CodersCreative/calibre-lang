@@ -154,7 +154,6 @@ impl MirLowering for AstNode {
 
             // Memory
             AstNodeType::RefStatement(x) => x.lower(env, scope, span, data_type),
-            AstNodeType::DerefStatement(x) => x.lower(env, scope, span, data_type),
             AstNodeType::Drop(x) => x.lower(env, scope, span, data_type),
             AstNodeType::MoveExpression(x) => x.lower(env, scope, span, data_type),
             AstNodeType::CloneExpression(x) => x.lower(env, scope, span, data_type),
