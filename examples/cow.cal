@@ -19,7 +19,7 @@ const main := fn => {
     lst2[2]! := 400;
     print("lst : ", lst as! str, "\nlst2 : ", lst2 as! str, "\nlst3 : ", lst3, "\n");
 
-    insert_to_lst_mut(lst2.&mut, 1, 20);
+    insert_to_lst_mut(lst2.mut, 1, 20);
     print("lst : ", lst as! str, "\nlst2 : ", lst2 as! str, "\nlst3 : ", lst3, "\n");
 
     lst3 := insert_to_lst(lst3, 3, 90);

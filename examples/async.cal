@@ -32,9 +32,9 @@ const main := fn => {
 	let wg := spawn for i in 0..worker_count => {
 		worker(
 			i,
-			jobs.&,
-			results.&mut,
-			total.&mut
+			jobs,
+			results.mut,
+			total.mut
 		);
 		
 		print("spawned worker " & i);

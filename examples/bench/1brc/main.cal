@@ -69,7 +69,7 @@ const process_thread := fn(lines : list:<str>, ch : &mut Channel:<list:<ProcessR
     
     for i in 0..line_length/split_size => {
         let lines := try lines[i*split_size..(i+1)*split_size] => continue;
-        wg.join(spawn process_thread(lines, ch.&mut));
+        wg.join(spawn process_thread(lines, ch.mut));
     }
 
     for !ch.closed() =>

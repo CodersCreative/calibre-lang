@@ -6,7 +6,7 @@ impl ErrNo {
 	};
 
 	@pure
-	const description := fn (self : &Self) -> str => {
+	const description := fn (self : Self) -> str => {
 		return get_c_errno_description(self.code);
 	};
 
@@ -15,5 +15,5 @@ impl ErrNo {
 	};
 
 	@pure
-	const display := fn (self : &Self) -> str => self.description();
+	const display := fn (self : Self) -> str => self.description();
 };

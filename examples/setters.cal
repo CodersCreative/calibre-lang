@@ -21,10 +21,10 @@ const main := fn => {
     print("prev should equal 100, it is " & prev);
 
     let y_value : &int = value.get_y_ref();
-    print(y_value.*);
+    print(y_value);
 
     let y_value : &mut int = value.get_y_mut();
-    y_value.* := 900;
+    y_value := 900;
 
     print("with x = 200 and y = 900 : " & value);
 }

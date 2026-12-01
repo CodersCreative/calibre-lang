@@ -51,7 +51,7 @@ const main := fn => {
 		print(value);
 
 	let mut ten := 10;
-	let mut tenny := ten.&mut;
-	tenny.* := 16;
+	let mut tenny := ten.mut;
+	tenny := 16;
 	print(ten);
 };

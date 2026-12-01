@@ -6,9 +6,9 @@ import (File, Path) from std::fs;
 
 const main := fn => {
   let mut data_array := list:<int?>[none for 100];
-  read_file(data_array.&mut);
-  print("The number was found : " & find_values(data_array.&) & " times.");
-  bubble_sort(data_array.&mut)
+  read_file(data_array.mut);
+  print("The number was found : " & find_values(data_array) & " times.");
+  bubble_sort(data_array.mut)
 }
 
 const find_values := fn(data_array : &list:<int?>) -> uint => {
