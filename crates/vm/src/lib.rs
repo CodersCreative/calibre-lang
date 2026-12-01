@@ -505,6 +505,9 @@ impl VM {
                     self.reg_arena[pos] = value;
                 }
             }
+            RuntimeValue::GcRef(slot) => {
+                slot.replace(value);
+            }
             _ => {}
         }
     }
@@ -783,8 +786,10 @@ impl VM {
                 }
             }
             RuntimeValue::HashMap(map) => {
-                for value in map.map.values() {
-                    self.drop_runtime_value_inner_ref(&value.get(), seen, seen_regs);
+                if let Ok(map) = map.map.lock() {
+                    for value in map.values() {
+                        self.drop_runtime_value_inner_ref(&value.get(), seen, seen_regs);
+                    }
                 }
             }
             RuntimeValue::HashSet(_) => {}

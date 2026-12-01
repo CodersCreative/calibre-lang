@@ -12,6 +12,7 @@ use calibre_lir::{FullyQualifiedPath, TypeKey, VariableKey};
 use calibre_parser::ast::{ObjectMap, types::ParserInnerType};
 use rustc_hash::{FxHashMap, FxHashSet};
 use ustr::Ustr;
+use wasm_sync::Mutex;
 
 #[derive(Debug, Clone)]
 pub enum HashKey {
@@ -246,10 +247,10 @@ impl From<HashKey> for RuntimeValue {
 
 #[derive(Debug, Clone, Default)]
 pub struct RuntimeHashMap {
-    pub map: Arc<FxHashMap<HashKey, ValueSlot>>,
+    pub map: Arc<Mutex<FxHashMap<HashKey, ValueSlot>>>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct RuntimeHashSet {
-    pub set: Arc<FxHashSet<HashKey>>,
+    pub set: Arc<Mutex<FxHashSet<HashKey>>>,
 }

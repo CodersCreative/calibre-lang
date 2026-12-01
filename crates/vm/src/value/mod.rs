@@ -300,8 +300,10 @@ unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
             }
             RuntimeValue::MutexGuard(guard) => guard.get_clone().accept(visitor),
             RuntimeValue::HashMap(map) => {
-                for value in map.map.values() {
-                    value.accept(visitor)?;
+                if let Ok(map) = map.map.lock() {
+                    for value in map.values() {
+                        value.accept(visitor)?;
+                    }
                 }
                 Ok(())
             }

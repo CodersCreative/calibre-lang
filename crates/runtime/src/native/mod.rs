@@ -7,6 +7,7 @@ use std::{
 };
 
 pub mod r#async;
+pub mod collections;
 pub mod console;
 pub mod crypto;
 pub mod env;

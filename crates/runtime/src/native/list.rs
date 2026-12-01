@@ -1,8 +1,5 @@
 use crate::values::{
-    Value, ValueTag,
-    aggregate::GcAggregate,
-    enums::{calibre_option_none, calibre_option_some},
-    list::GcList,
+    Value, ValueTag, aggregate::GcAggregate, enums::calibre_option_none, list::GcList,
 };
 
 #[unsafe(no_mangle)]
@@ -14,8 +11,7 @@ pub extern "C" fn calibre_list_raw_remove(lst: *mut GcList, index: u64) -> *mut 
     unsafe {
         if (index as usize) < (*lst).data.len() {
             let value = (*lst).data.remove(index as usize);
-            let (tag, payload) = value.to_tag_and_payload();
-            calibre_option_some(tag, payload)
+            value.some()
         } else {
             calibre_option_none()
         }

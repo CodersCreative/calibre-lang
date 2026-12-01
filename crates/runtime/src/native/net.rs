@@ -1,6 +1,4 @@
-use crate::values::{
-    Value, aggregate::GcAggregate, host::GcHost, string::GcString,
-};
+use crate::values::{Value, aggregate::GcAggregate, host::GcHost, string::GcString};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
@@ -65,10 +63,7 @@ fn downcast_listener(host: *mut GcHost) -> Option<&'static mut HostTcpListener> 
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_net_tcp_connect(
-    host: *mut GcString,
-    port: i64,
-) -> *mut GcAggregate {
+pub extern "C" fn calibre_net_tcp_connect(host: *mut GcString, port: i64) -> *mut GcAggregate {
     let (Some(host), true) = (host_str(host), port >= 0) else {
         return Value::string("invalid tcp_connect arguments").err();
     };
@@ -111,16 +106,14 @@ pub extern "C" fn calibre_net_tcp_connect(
                 data: Box::new(HostTcpStream(Mutex::new(stream))),
             }
             .alloc(),
-        ).ok(),
+        )
+        .ok(),
         Err(e) => Value::string(e).err(),
     }
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_net_tcp_listen(
-    host: *mut GcString,
-    port: i64,
-) -> *mut GcAggregate {
+pub extern "C" fn calibre_net_tcp_listen(host: *mut GcString, port: i64) -> *mut GcAggregate {
     let (Some(host), true) = (host_str(host), port >= 0) else {
         return Value::string("invalid tcp_listen arguments").err();
     };
@@ -141,12 +134,11 @@ pub extern "C" fn calibre_net_tcp_listen(
             socket2::Domain::IPV6
         };
 
-        let socket = socket2::Socket::new(domain, socket2::Type::STREAM, Some(socket2::Protocol::TCP))
-            .map_err(|e| e.to_string())?;
+        let socket =
+            socket2::Socket::new(domain, socket2::Type::STREAM, Some(socket2::Protocol::TCP))
+                .map_err(|e| e.to_string())?;
 
-        socket
-            .set_reuse_address(true)
-            .map_err(|e| e.to_string())?;
+        socket.set_reuse_address(true).map_err(|e| e.to_string())?;
 
         let requested = socket_addr;
         let bind_result = socket.bind(&requested.into());
@@ -191,7 +183,8 @@ pub extern "C" fn calibre_net_tcp_listen(
                 data: Box::new(HostTcpListener(listener)),
             }
             .alloc(),
-        ).ok(),
+        )
+        .ok(),
         Err(e) => Value::string(e).err(),
     }
 }
@@ -225,16 +218,14 @@ pub extern "C" fn calibre_net_tcp_accept(listener: *mut GcHost) -> *mut GcAggreg
                 data: Box::new(HostTcpStream(Mutex::new(stream))),
             }
             .alloc(),
-        ).ok(),
+        )
+        .ok(),
         Err(e) => Value::string(e).err(),
     }
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_net_tcp_read(
-    stream: *mut GcHost,
-    len: i64,
-) -> *mut GcAggregate {
+pub extern "C" fn calibre_net_tcp_read(stream: *mut GcHost, len: i64) -> *mut GcAggregate {
     let Some(stream) = downcast_stream(stream) else {
         return Value::string("invalid tcp stream").err();
     };

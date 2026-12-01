@@ -1,6 +1,4 @@
-use crate::{
-    values::{Value, aggregate::GcAggregate},
-};
+use crate::values::{Value, aggregate::GcAggregate};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -12,12 +10,7 @@ fn format_command_line(command: &str, args: &[String]) -> String {
     }
 }
 
-fn process_result(
-    command: &str,
-    status: isize,
-    stdout: &str,
-    stderr: &str,
-) -> *mut GcAggregate {
+fn process_result(command: &str, status: isize, stdout: &str, stderr: &str) -> *mut GcAggregate {
     Value::Struct(
         GcAggregate::new(vec![
             Value::string(command.to_string()),

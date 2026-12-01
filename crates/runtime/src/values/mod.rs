@@ -4,6 +4,7 @@ use crate::{
     registry::{RuntimeTypeInfo, ensure_type_name},
     values::{
         aggregate::GcAggregate,
+        convert::ptr_heap_get,
         enums::{calibre_option_some, calibre_result_err, calibre_result_ok},
         host::GcHost,
         list::GcList,
@@ -12,7 +13,11 @@ use crate::{
     },
 };
 use astro_float::{BigFloat, Consts};
-use std::{fmt::Display, hash::Hasher, sync::LazyLock};
+use std::{
+    fmt::Display,
+    hash::{Hash, Hasher},
+    sync::LazyLock,
+};
 use wasm_sync::Mutex;
 
 pub mod aggregate;
@@ -214,6 +219,76 @@ pub enum Value {
     Ptr(usize),
 }
 
+impl PartialEq for Value {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Value::Null, Value::Null) => true,
+            (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::String(a), Value::String(b)) => {
+                if a.is_null() || b.is_null() {
+                    return a.is_null() && b.is_null();
+                }
+
+                (unsafe { &**a }) == (unsafe { &**b })
+            }
+            (Value::Big(a), Value::Big(b)) => {
+                if a.is_null() || b.is_null() {
+                    return a.is_null() && b.is_null();
+                }
+
+                (unsafe { &**a }) == (unsafe { &**b })
+            }
+            (Value::Int(a), Value::Int(b)) => a == b,
+            (Value::UInt(a), Value::UInt(b)) => a == b,
+            (Value::Byte(a), Value::Byte(b)) => a == b,
+            (Value::Int(a), Value::UInt(b)) => *a >= 0 && a.cast_unsigned() == *b,
+            (Value::UInt(a), Value::Int(b)) => *b >= 0 && *a == b.cast_unsigned(),
+            (Value::UInt(a), Value::Byte(b)) => *a == *b as u64,
+            (Value::Byte(a), Value::UInt(b)) => *a as u64 == *b,
+            (Value::Int(a), Value::Byte(b)) => *a >= 0 && (a.cast_unsigned() as u8) == *b,
+            (Value::Byte(a), Value::Int(b)) => *b >= 0 && *a == (b.cast_unsigned() as u8),
+            (Value::Float(a), Value::Float(b)) => a == b,
+            (Value::Char(a), Value::Char(b)) => a == b,
+            (Value::Enum(a), Value::Enum(b))
+            | (Value::Option(a), Value::Option(b))
+            | (Value::Result(a), Value::Result(b))
+            | (Value::Struct(a), Value::Struct(b))
+            | (Value::Tuple(a), Value::Tuple(b)) => {
+                if a.is_null() || b.is_null() {
+                    return a.is_null() && b.is_null();
+                }
+
+                let a = unsafe { &(**a).data };
+                let b = unsafe { &(**b).data };
+
+                a.len() == b.len()
+                    && a.iter()
+                        .zip(b.iter())
+                        .all(|(x, y)| x.clone().resolve_key() == y.clone().resolve_key())
+            }
+            (Value::List(a), Value::List(b)) => {
+                let a = unsafe { &**a };
+                let b = unsafe { &**b };
+
+                if a.data.len() != b.data.len() {
+                    return false;
+                }
+
+                for (left, right) in a.data.iter().zip(b.data.iter()) {
+                    if left != right {
+                        return false;
+                    }
+                }
+
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Value {}
+
 impl From<&Value> for ValueTag {
     fn from(value: &Value) -> Self {
         match value {
@@ -300,7 +375,12 @@ impl Value {
     }
 
     pub fn string(data: impl ToString) -> Value {
-        Value::String(GcString { data : data.to_string() }.alloc())
+        Value::String(
+            GcString {
+                data: data.to_string(),
+            }
+            .alloc(),
+        )
     }
 
     pub fn list(data: Vec<Value>) -> Value {
@@ -320,6 +400,30 @@ impl Value {
     pub fn some(self) -> *mut GcAggregate {
         let (tag, payload) = self.to_tag_and_payload();
         calibre_option_some(tag, payload)
+    }
+
+    pub fn resolve_key(self) -> Value {
+        let mut value = self.unbox_dyn();
+
+        for _ in 0..64 {
+            let Value::Ptr(id) = value else {
+                return value;
+            };
+
+            if let Some((tag, payload)) = ptr_heap_get(id) {
+                value = Value::from_tag(tag, payload).unbox_dyn();
+                continue;
+            }
+
+            if id > 4096 {
+                value = unsafe { (*(id as *const Value)).clone() }.unbox_dyn();
+                continue;
+            }
+
+            return Value::Ptr(id);
+        }
+
+        value
     }
 }
 

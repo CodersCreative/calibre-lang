@@ -21,20 +21,24 @@ impl RuntimeValue {
             Self::HashMap(map) => {
                 let mut parts = Vec::new();
 
-                for (k, v) in map.map.iter() {
-                    parts.push(format!(
-                        "{} : {}",
-                        RuntimeValue::from(k.clone()).display(vm),
-                        RuntimeValue::from(v.clone()).display(vm)
-                    ));
+                if let Ok(map) = map.map.lock() {
+                    for (k, v) in map.iter() {
+                        parts.push(format!(
+                            "{} : {}",
+                            RuntimeValue::from(k.clone()).display(vm),
+                            RuntimeValue::from(v.clone()).display(vm)
+                        ));
+                    }
                 }
 
                 format!("HashMap {{ {} }}", parts.join(", "))
             }
             Self::HashSet(set) => {
                 let mut parts = Vec::new();
-                for k in set.set.iter() {
-                    parts.push(RuntimeValue::from(k.clone()).display(vm));
+                if let Ok(set) = set.set.lock() {
+                    for k in set.iter() {
+                        parts.push(RuntimeValue::from(k.clone()).display(vm));
+                    }
                 }
                 format!("HashSet [{}]", parts.join(", "))
             }

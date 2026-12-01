@@ -1394,6 +1394,165 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     }),
                 },
             ),
+            // collections
+            (
+                "calibre_hashmap_new",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_hashmap_set",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_hashmap_get",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_hashmap_remove",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_hashmap_contains",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I8),
+                    typed_return: Some(MirDataType::Bool),
+                },
+            ),
+            (
+                "calibre_hashmap_len",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Int),
+                },
+            ),
+            (
+                "calibre_hashmap_keys",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::List(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_hashmap_values",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::List(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_hashmap_entries",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::List(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_hashmap_clear",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_hashset_new",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_hashset_add",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I8),
+                    typed_return: Some(MirDataType::Bool),
+                },
+            ),
+            (
+                "calibre_hashset_remove",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I8),
+                    typed_return: Some(MirDataType::Bool),
+                },
+            ),
+            (
+                "calibre_hashset_contains",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I8),
+                    typed_return: Some(MirDataType::Bool),
+                },
+            ),
+            (
+                "calibre_hashset_len",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Int),
+                },
+            ),
+            (
+                "calibre_hashset_values",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::List(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_hashset_clear",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
             // net
             (
                 "calibre_net_tcp_connect",
@@ -1760,6 +1919,24 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("fs.dir_create_all", "calibre_fs_dir_create_all"),
             ("fs.dir_remove", "calibre_fs_dir_remove"),
             ("fs.dir_remove_all", "calibre_fs_dir_remove_all"),
+            // collections
+            ("collections.hashmap_new", "calibre_hashmap_new"),
+            ("collections.hashmap_set", "calibre_hashmap_set"),
+            ("collections.hashmap_get", "calibre_hashmap_get"),
+            ("collections.hashmap_remove", "calibre_hashmap_remove"),
+            ("collections.hashmap_contains", "calibre_hashmap_contains"),
+            ("collections.hashmap_len", "calibre_hashmap_len"),
+            ("collections.hashmap_keys", "calibre_hashmap_keys"),
+            ("collections.hashmap_values", "calibre_hashmap_values"),
+            ("collections.hashmap_entries", "calibre_hashmap_entries"),
+            ("collections.hashmap_clear", "calibre_hashmap_clear"),
+            ("collections.hashset_new", "calibre_hashset_new"),
+            ("collections.hashset_add", "calibre_hashset_add"),
+            ("collections.hashset_remove", "calibre_hashset_remove"),
+            ("collections.hashset_contains", "calibre_hashset_contains"),
+            ("collections.hashset_len", "calibre_hashset_len"),
+            ("collections.hashset_values", "calibre_hashset_values"),
+            ("collections.hashset_clear", "calibre_hashset_clear"),
             // net
             ("net.tcp_connect", "calibre_net_tcp_connect"),
             ("net.tcp_listen", "calibre_net_tcp_listen"),

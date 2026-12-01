@@ -1,17 +1,17 @@
 type HashMap:<K, V> := struct { inner : host };
 
 @pure
-@overload("[]") fn<K, V>(self : &HashMap:<K, V>, key : K) -> V? => return self.get(key);
+@overload("[]") fn<K, V>(self : HashMap:<K, V>, key : K) -> V? => return hashmap_get(self.inner, key);
 
-@overload("[]=") fn<K, V>(self : &mut HashMap:<K, V>, key : K, value : V) => {
-	self.set(key, value);
+@overload("[]=") fn<K, V>(self : HashMap:<K, V>, key : K, value : V) => {
+	hashmap_set(self.inner, key, value);
 }
 
 @pure
 @overload("in") fn<K, V>(key : K, map : HashMap:<K, V>) -> bool => return map.contains(key);
 
 @pure
-@overload("as") fn<K, V>(self : &HashMap:<K, V>) -> gen:<<&K, &V>> => {
+@overload("as") fn<K, V>(self : HashMap:<K, V>) -> gen:<<&K, &V>> => {
 	let values : list:<<&K, V>> = self.entries()
 	for entry in values =>
 		return entry
@@ -23,7 +23,7 @@ type HashSet:<T> := struct { inner : host };
 @overload("in") fn<T>(value : T, set : HashSet:<T>) -> bool => return set.contains(value);
 
 @pure
-@overload("as") fn<T>(self : &HashSet:<T>) -> gen:<&T> => {
+@overload("as") fn<T>(self : HashSet:<T>) -> gen:<&T> => {
 	let values : list:<&T> = self.values()
 	for value in values =>
 		return value
@@ -34,9 +34,6 @@ impl<K, V> HashMap:<K, V> {
 	const new := fn (entries : list:<<K, V>>) -> HashMap:<K, V> => return HashMap:<K, V> { inner : hashmap_new(entries) };
 
 	const set := fn (self : &mut HashMap:<K, V>, key : K, value : V) => hashmap_set(self.inner, key, value);
-
-	@pure
-	const get := fn (self : &HashMap:<K, V>, key : K) -> &V? => return hashmap_get(self.inner, key);
 
 	const remove := fn (self : &mut HashMap:<K, V>, key : K) -> V? => return hashmap_remove(self.inner, key);
 

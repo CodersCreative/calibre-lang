@@ -6,6 +6,7 @@ use calibre_parser::ast::types::ParserInnerType;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use ustr::Ustr;
+use wasm_sync::Mutex;
 
 // Into HashKey
 
@@ -279,7 +280,9 @@ impl<K: Into<HashKey>, V: Into<RuntimeValue>> From<HashMap<K, V>> for RuntimeVal
             .map(|(k, v)| (k.into(), v.into().into()))
             .collect();
 
-        Self::HashMap(RuntimeHashMap { map: Arc::new(map) })
+        Self::HashMap(RuntimeHashMap {
+            map: Arc::new(Mutex::new(map)),
+        })
     }
 }
 
@@ -288,7 +291,9 @@ impl<K: Into<HashKey>> From<HashSet<K>> for RuntimeValue {
         #[allow(clippy::mutable_key_type)]
         let set = value.into_iter().map(|k| k.into()).collect();
 
-        Self::HashSet(RuntimeHashSet { set: Arc::new(set) })
+        Self::HashSet(RuntimeHashSet {
+            set: Arc::new(Mutex::new(set)),
+        })
     }
 }
 
@@ -576,16 +581,21 @@ impl<
 
     fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
         match value {
-            RuntimeValue::HashMap(arc_map) => arc_map
-                .map
-                .iter()
-                .map(|(k, v)| {
-                    Ok((
-                        K::try_from(k.clone())?,
-                        V::try_from(RuntimeValue::from(v.clone()))?,
-                    ))
-                })
-                .collect(),
+            RuntimeValue::HashMap(arc_map) => {
+                let map = arc_map
+                    .map
+                    .lock()
+                    .map_err(|_| RuntimeError::Io(String::from("hashmap lock poisoned")))?;
+
+                map.iter()
+                    .map(|(k, v)| {
+                        Ok((
+                            K::try_from(k.clone())?,
+                            V::try_from(RuntimeValue::from(v.clone()))?,
+                        ))
+                    })
+                    .collect()
+            }
             _ => Err(RuntimeError::UnexpectedTypeInConversion {
                 value: Box::new(value),
                 target_type: ParserInnerType::Str,
@@ -601,12 +611,14 @@ impl<K: TryFrom<HashKey, Error = RuntimeError> + std::hash::Hash + Eq> TryFrom<R
 
     fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
         match value {
-            RuntimeValue::HashSet(arc_set) => arc_set
-                .set
-                .iter()
-                .cloned()
-                .map(|k| K::try_from(k))
-                .collect(),
+            RuntimeValue::HashSet(arc_set) => {
+                let set = arc_set
+                    .set
+                    .lock()
+                    .map_err(|_| RuntimeError::Io(String::from("hashset lock poisoned")))?;
+
+                set.iter().cloned().map(|k| K::try_from(k)).collect()
+            }
             _ => Err(RuntimeError::UnexpectedTypeInConversion {
                 value: Box::new(value),
                 target_type: ParserInnerType::Str,

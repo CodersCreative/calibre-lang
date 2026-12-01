@@ -1,5 +1,7 @@
 use crate::{
-    gc::{calibre_gc_add_root, gc_header_at}, registry::{self, member_index}, values::{GcObject, Value, ValueTag, register_alloc, string::GcString},
+    gc::{calibre_gc_add_root, gc_header_at},
+    registry::{self, member_index},
+    values::{GcObject, Value, ValueTag, register_alloc, string::GcString},
 };
 
 #[repr(C)]
@@ -64,13 +66,14 @@ impl GcAggregate {
     }
 
     pub fn bool_field(agg: *mut GcAggregate, name: &str, fallback: usize) -> bool {
-        matches!(
-            Self::field(agg, name, fallback),
-            Some(Value::Bool(true))
-        )
+        matches!(Self::field(agg, name, fallback), Some(Value::Bool(true)))
     }
 
-    pub fn option_string_field(agg: *mut GcAggregate, name: &str, fallback: usize) -> Option<String> {
+    pub fn option_string_field(
+        agg: *mut GcAggregate,
+        name: &str,
+        fallback: usize,
+    ) -> Option<String> {
         let Value::Option(option) = Self::field(agg, name, fallback)? else {
             return None;
         };
@@ -85,9 +88,7 @@ impl GcAggregate {
         }
 
         match data.get(1).cloned() {
-            Some(Value::String(ptr)) if !ptr.is_null() => {
-                Some(unsafe { (*ptr).data.clone() })
-            }
+            Some(Value::String(ptr)) if !ptr.is_null() => Some(unsafe { (*ptr).data.clone() }),
             _ => None,
         }
     }

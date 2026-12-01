@@ -225,8 +225,10 @@ impl VMEvaluation for VMIndex {
                 })?;
 
                 map.map
-                    .get(&key)
-                    .map(|slot| ValueSlot::new(RuntimeValue::GcRef(slot.clone())))
+                    .lock()
+                    .ok()
+                    .and_then(|map| map.get(&key).cloned())
+                    .map(|slot| ValueSlot::new(RuntimeValue::GcRef(slot)))
             }
             RuntimeValue::Range(start, end) => {
                 let len = (end - start).max(0).cast_unsigned();

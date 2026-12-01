@@ -19,11 +19,6 @@ impl<T> list:<T> {
 	};
 
 	@pure
-	const get := fn (self : &list:<T>, idx : int) -> &T? => {
-		if (idx < 0) || (idx >= len(self)) => return none else => return self[idx];
-	};
-
-	@pure
 	const contains := fn (self : &list:<T>, needle : &T) -> bool => {
 		for i in len(self) => if self[i]! = needle => return true;
 		return false;

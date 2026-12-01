@@ -214,7 +214,7 @@ fn execute_raw(options: RawExecOptions) -> Result<RuntimeValue, String> {
     }
 
     let line = format_command_line(&options.command, &options.args);
-    
+
     let mut child = command
         .spawn()
         .map_err(|e| format!("failed to spawn `{line}`: {e}"))?;

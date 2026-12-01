@@ -1,13 +1,15 @@
 use crate::{
     VM,
     value::{
-        DeepClone, GcMap, GcVec, RuntimeValue, ValueSlot, hashable::RuntimeHashMap,
+        DeepClone, GcMap, GcVec, RuntimeValue, ValueSlot,
+        hashable::{RuntimeHashMap, RuntimeHashSet},
         spawn::MutexInner,
     },
 };
 use calibre_parser::ast::ObjectMap;
 use dumpster::sync::Gc;
 use std::sync::Arc;
+use wasm_sync::Mutex;
 
 impl DeepClone for ValueSlot {
     fn deep_clone(self, vm: &mut VM) -> Self {
@@ -35,15 +37,32 @@ impl DeepClone for RuntimeValue {
                 RuntimeValue::Enum(name, index, Some(payload.clone().deep_clone(vm)))
             }
             RuntimeValue::GcRef(value) => value.get().clone().deep_clone(vm),
-            RuntimeValue::HashMap(value) => RuntimeValue::HashMap(RuntimeHashMap {
-                map: Arc::new(
-                    value
-                        .map
-                        .iter()
-                        .map(|x| (x.0.clone(), x.1.clone().deep_clone(vm)))
-                        .collect(),
-                ),
-            }),
+            RuntimeValue::HashMap(value) => {
+                let map = value
+                    .map
+                    .lock()
+                    .map(|map| {
+                        map.iter()
+                            .map(|x| (x.0.clone(), x.1.clone().deep_clone(vm)))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+
+                RuntimeValue::HashMap(RuntimeHashMap {
+                    map: Arc::new(Mutex::new(map)),
+                })
+            }
+            RuntimeValue::HashSet(value) => {
+                let set = value
+                    .set
+                    .lock()
+                    .map(|set| set.iter().cloned().collect())
+                    .unwrap_or_default();
+
+                RuntimeValue::HashSet(RuntimeHashSet {
+                    set: Arc::new(Mutex::new(set)),
+                })
+            }
             RuntimeValue::Mutex(value) => RuntimeValue::Mutex(Arc::new(MutexInner::new(
                 value.get_mut_unsafe().clone().deep_clone(vm),
             ))),

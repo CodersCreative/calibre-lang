@@ -586,6 +586,75 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_fs_dir_remove_all",
             ptr: fs::calibre_fs_dir_remove_all as *const u8,
         },
+        // native collections
+        RuntimeSymbol {
+            name: "calibre_hashmap_new",
+            ptr: native::collections::calibre_hashmap_new as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashmap_set",
+            ptr: native::collections::calibre_hashmap_set as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashmap_get",
+            ptr: native::collections::calibre_hashmap_get as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashmap_remove",
+            ptr: native::collections::calibre_hashmap_remove as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashmap_contains",
+            ptr: native::collections::calibre_hashmap_contains as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashmap_len",
+            ptr: native::collections::calibre_hashmap_len as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashmap_keys",
+            ptr: native::collections::calibre_hashmap_keys as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashmap_values",
+            ptr: native::collections::calibre_hashmap_values as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashmap_entries",
+            ptr: native::collections::calibre_hashmap_entries as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashmap_clear",
+            ptr: native::collections::calibre_hashmap_clear as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashset_new",
+            ptr: native::collections::calibre_hashset_new as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashset_add",
+            ptr: native::collections::calibre_hashset_add as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashset_remove",
+            ptr: native::collections::calibre_hashset_remove as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashset_contains",
+            ptr: native::collections::calibre_hashset_contains as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashset_len",
+            ptr: native::collections::calibre_hashset_len as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashset_values",
+            ptr: native::collections::calibre_hashset_values as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_hashset_clear",
+            ptr: native::collections::calibre_hashset_clear as *const u8,
+        },
         // native net
         #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {

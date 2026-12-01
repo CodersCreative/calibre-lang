@@ -84,63 +84,6 @@ fn comparison_value_handle<T: PartialEq + PartialOrd>(
 }
 
 pub fn comparison(op: &ComparisonOperator, left: Value, right: Value) -> Result<Value, String> {
-    fn eq_value(left: &Value, right: &Value) -> Option<bool> {
-        match (left, right) {
-            (Value::Null, Value::Null) => Some(true),
-            (Value::Bool(a), Value::Bool(b)) => Some(a == b),
-            (Value::Big(a), Value::Big(b)) => Some(unsafe { &**a } == unsafe { &**b }),
-            (Value::Int(a), Value::Int(b)) => Some(a == b),
-            (Value::UInt(a), Value::UInt(b)) => Some(a == b),
-            (Value::Byte(a), Value::Byte(b)) => Some(a == b),
-            (Value::Int(a), Value::UInt(b)) => Some(*a >= 0 && a.cast_unsigned() == *b),
-            (Value::UInt(a), Value::Int(b)) => Some(*b >= 0 && *a == b.cast_unsigned()),
-            (Value::UInt(a), Value::Byte(b)) => Some(*a == *b as u64),
-            (Value::Byte(a), Value::UInt(b)) => Some(*a as u64 == *b),
-            (Value::Int(a), Value::Byte(b)) => Some(*a >= 0 && (a.cast_unsigned() as u8) == *b),
-            (Value::Byte(a), Value::Int(b)) => Some(*b >= 0 && *a == (b.cast_unsigned() as u8)),
-            (Value::Float(a), Value::Float(b)) => Some(a == b),
-            (Value::Char(a), Value::Char(b)) => Some(a == b),
-            (Value::String(a), Value::String(b)) => Some(unsafe { &**a } == unsafe { &**b }),
-            (Value::Enum(a), Value::Enum(b))
-            | (Value::Option(a), Value::Option(b))
-            | (Value::Result(a), Value::Result(b))
-            | (Value::Struct(a), Value::Struct(b))
-            | (Value::Tuple(a), Value::Tuple(b)) => {
-                let a = unsafe { &**a };
-                let b = unsafe { &**b };
-
-                if a.data.len() != b.data.len() {
-                    return Some(false);
-                }
-
-                for (left, right) in a.data.iter().zip(b.data.iter()) {
-                    if !eq_value(left, right).unwrap_or(false) {
-                        return Some(false);
-                    }
-                }
-
-                Some(true)
-            }
-            (Value::List(a), Value::List(b)) => {
-                let a = unsafe { &**a };
-                let b = unsafe { &**b };
-
-                if a.data.len() != b.data.len() {
-                    return Some(false);
-                }
-
-                for (left, right) in a.data.iter().zip(b.data.iter()) {
-                    if !eq_value(left, right).unwrap_or(false) {
-                        return Some(false);
-                    }
-                }
-
-                Some(true)
-            }
-            _ => None,
-        }
-    }
-
     match (left, right, op) {
         (Value::Null, right, op) | (right, Value::Null, op) => match op {
             ComparisonOperator::Equal => Ok(Value::Bool(matches!(right, Value::Null))),
@@ -162,7 +105,7 @@ pub fn comparison(op: &ComparisonOperator, left: Value, right: Value) -> Result<
                             .data
                             .iter()
                             .zip(b_ref.data.iter())
-                            .all(|(left, right)| eq_value(left, right).unwrap_or(false)),
+                            .all(|(left, right)| left == right),
                 )),
                 ComparisonOperator::NotEqual => Ok(Value::Bool(
                     a_ref.data.len() != b_ref.data.len()
@@ -170,7 +113,7 @@ pub fn comparison(op: &ComparisonOperator, left: Value, right: Value) -> Result<
                             .data
                             .iter()
                             .zip(b_ref.data.iter())
-                            .any(|(left, right)| !eq_value(left, right).unwrap_or(false)),
+                            .any(|(left, right)| left != right),
                 )),
                 _ => Err(format!(
                     "Unable to perform {op:?} on {} and {}",
@@ -259,12 +202,8 @@ pub fn comparison(op: &ComparisonOperator, left: Value, right: Value) -> Result<
             unsafe { &*x },
             unsafe { &*y },
         ))),
-        (left, right, ComparisonOperator::Equal) => {
-            Ok(Value::Bool(matches!(eq_value(&left, &right), Some(true))))
-        }
-        (left, right, ComparisonOperator::NotEqual) => {
-            Ok(Value::Bool(!matches!(eq_value(&left, &right), Some(true))))
-        }
+        (left, right, ComparisonOperator::Equal) => Ok(Value::Bool(left == right)),
+        (left, right, ComparisonOperator::NotEqual) => Ok(Value::Bool(left != right)),
         (left, right, op) => Err(format!("Unable to perform {op:?} on {left} and {right}")),
     }
 }
