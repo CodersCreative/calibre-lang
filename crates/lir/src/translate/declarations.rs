@@ -60,6 +60,9 @@ impl LirLowering for MirScopeDecl {
     #[inline(always)]
     fn lower<'a>(mut self, env: &mut LirEnvironment<'a>, span: Span) -> LirNodeType {
         if self.function_body || (!env.allow_global_hoist && !self.is_temp) {
+            let mut body = std::mem::take(&mut self.body).into_vec();
+            let last = body.pop();
+
             if let Some(label) = self.label {
                 let exit_id = env.create_block();
                 env.label_stack.push(LabelContext {
@@ -70,16 +73,27 @@ impl LirLowering for MirScopeDecl {
                 });
             }
 
-            env.lower_scope_items(self.body);
+            env.lower_scope_items(body);
 
-            if self.label.is_some() {
-                let ctx = env.label_stack.pop();
-                if let Some(ctx) = ctx {
-                    env.switch_to(ctx.exit);
+            let result = match last {
+                Some(last) => env.lower_node(last),
+                None => LirNodeType::null(),
+            };
+
+            if self.label.is_some()
+                && let Some(ctx) = env.label_stack.pop()
+            {
+                if env.current_block_open() {
+                    env.set_terminator(LirTerminator::Jump {
+                        span,
+                        target: ctx.exit,
+                    });
                 }
+
+                env.switch_to(ctx.exit);
             }
 
-            return LirNodeType::null();
+            return result;
         } else if self.is_temp {
             let body = std::mem::take(&mut self.body);
             let mut body = body.into_vec();
@@ -98,11 +112,10 @@ impl LirLowering for MirScopeDecl {
             env.lower_scope_items(body);
 
             let Some(last) = last else {
-                if self.label.is_some() {
-                    let ctx = env.label_stack.pop();
-                    if let Some(ctx) = ctx {
-                        env.switch_to(ctx.exit);
-                    }
+                if self.label.is_some()
+                    && let Some(ctx) = env.label_stack.pop()
+                {
+                    env.switch_to(ctx.exit);
                 }
 
                 return LirNodeType::null();
@@ -110,18 +123,17 @@ impl LirLowering for MirScopeDecl {
 
             let result = env.lower_node(last.clone());
 
-            if self.label.is_some() {
-                let ctx = env.label_stack.pop();
-                if let Some(ctx) = ctx {
-                    if env.current_block_open() {
-                        env.set_terminator(LirTerminator::Jump {
-                            span,
-                            target: ctx.exit,
-                        });
-                    }
-
-                    env.switch_to(ctx.exit);
+            if self.label.is_some()
+                && let Some(ctx) = env.label_stack.pop()
+            {
+                if env.current_block_open() {
+                    env.set_terminator(LirTerminator::Jump {
+                        span,
+                        target: ctx.exit,
+                    });
                 }
+
+                env.switch_to(ctx.exit);
             }
 
             return result;
@@ -222,13 +234,7 @@ impl LirLowering for MirFunction {
             (!body.is_null(), body)
         };
 
-        if sub_lowerer
-            .blocks
-            .last()
-            .map(|b| b.terminator.is_none())
-            .unwrap_or(false)
-            && has_body_value
-        {
+        if sub_lowerer.current_block_open() && has_body_value {
             sub_lowerer.emit_return_value(body_span, Some(body_val));
         }
 

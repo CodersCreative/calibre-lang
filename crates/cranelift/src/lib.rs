@@ -715,7 +715,7 @@ impl CompilerData {
             let slot = builder.create_sized_stack_slot(StackSlotData::new(
                 StackSlotKind::ExplicitSlot,
                 ((params.len() * 2).max(2) * 8) as u32,
-                8,
+                3,
             ));
 
             let buf_addr = builder.ins().stack_addr(types::I64, slot, 0);

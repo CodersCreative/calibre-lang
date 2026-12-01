@@ -308,10 +308,7 @@ impl VM {
 
             let filtered_captures: Vec<(VariableKey, RuntimeValue)> = captures
                 .iter()
-                .filter(|(name, _)| {
-                    Self::should_install_capture(name.name())
-                        && !function.param_names.contains(name)
-                })
+                .filter(|(name, _)| !function.param_names.contains(name))
                 .cloned()
                 .collect();
 

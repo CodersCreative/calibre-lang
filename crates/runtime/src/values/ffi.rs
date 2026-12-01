@@ -1,6 +1,12 @@
 use crate::{
     gc::{GcHeader, gc_header_at},
-    values::{GcObject, Value, aggregate::GcAggregate, list::GcList, string::GcString},
+    values::{
+        GcObject, Value,
+        aggregate::GcAggregate,
+        convert::{self, ptr_heap_get},
+        list::GcList,
+        string::GcString,
+    },
 };
 use libffi::{
     low::CodePtr,
@@ -420,42 +426,103 @@ pub extern "C" fn calibre_ffi_call(
                 slot
             }
             FFI::Ptr => {
-                let addr = payload.cast_unsigned() as usize;
+                let mut addr = payload.cast_unsigned() as usize;
+                let mut resolved = None;
 
-                match gc_header_at(addr).and_then(GcHeader::get_from_ptr) {
-                    Some(GcObject::String(s)) => {
-                        let data = s.data.clone();
+                for _ in 0..8 {
+                    let Some((tag, inner)) = ptr_heap_get(addr) else {
+                        break;
+                    };
 
-                        let cstr = match CString::new(data) {
-                            Ok(c) => c,
-                            Err(_) => return 0,
-                        };
-
-                        let ptr = cstr.as_ptr() as *const c_void;
-                        let mut slot = FfiSlot::pointer(kind, ptr);
-                        slot.keep.push(Box::new(cstr));
-
-                        slot
+                    match Value::from_tag(tag, inner).unbox_dyn() {
+                        Value::Ptr(id) => addr = id,
+                        value => {
+                            resolved = Some(value);
+                            break;
+                        }
                     }
-                    Some(GcObject::List(l)) => {
-                        let bytes = pack_list_bytes(std::ptr::from_ref(l).cast_mut());
-                        let ptr = bytes.as_ptr() as *const c_void;
+                }
 
-                        let mut slot = FfiSlot::pointer(kind, ptr);
-                        slot.keep.push(Box::new(bytes));
+                if let Some(value) = resolved {
+                    match value {
+                        Value::List(data) => {
+                            let bytes = pack_list_bytes(data);
+                            let ptr = bytes.as_ptr() as *const c_void;
 
-                        slot
+                            let mut slot = FfiSlot::pointer(kind, ptr);
+                            slot.keep.push(Box::new(bytes));
+
+                            slot
+                        }
+                        Value::String(data) => {
+                            let data = if data.is_null() {
+                                String::new()
+                            } else {
+                                unsafe { (*data).data.clone() }
+                            };
+
+                            let cstr = match CString::new(data) {
+                                Ok(c) => c,
+                                Err(_) => return 0,
+                            };
+
+                            let ptr = cstr.as_ptr() as *const c_void;
+                            let mut slot = FfiSlot::pointer(kind, ptr);
+                            slot.keep.push(Box::new(cstr));
+
+                            slot
+                        }
+                        Value::Struct(data)
+                        | Value::Tuple(data)
+                        | Value::Enum(data)
+                        | Value::Result(data)
+                        | Value::Option(data) => {
+                            let bytes = pack_aggregate_bytes(data);
+                            let ptr = bytes.as_ptr() as *const c_void;
+
+                            let mut slot = FfiSlot::pointer(kind, ptr);
+                            slot.keep.push(Box::new(bytes));
+
+                            slot
+                        }
+                        _ => return 0,
                     }
-                    Some(GcObject::Aggregate(a)) => {
-                        let bytes = pack_aggregate_bytes(std::ptr::from_ref(a).cast_mut());
-                        let ptr = bytes.as_ptr() as *const c_void;
+                } else {
+                    match gc_header_at(addr).and_then(GcHeader::get_from_ptr) {
+                        Some(GcObject::String(data)) => {
+                            let data = data.data.clone();
 
-                        let mut slot = FfiSlot::pointer(kind, ptr);
-                        slot.keep.push(Box::new(bytes));
+                            let cstr = match CString::new(data) {
+                                Ok(c) => c,
+                                Err(_) => return 0,
+                            };
 
-                        slot
+                            let ptr = cstr.as_ptr() as *const c_void;
+                            let mut slot = FfiSlot::pointer(kind, ptr);
+                            slot.keep.push(Box::new(cstr));
+
+                            slot
+                        }
+                        Some(GcObject::List(data)) => {
+                            let bytes = pack_list_bytes(std::ptr::from_ref(data).cast_mut());
+                            let ptr = bytes.as_ptr() as *const c_void;
+
+                            let mut slot = FfiSlot::pointer(kind, ptr);
+                            slot.keep.push(Box::new(bytes));
+
+                            slot
+                        }
+                        Some(GcObject::Aggregate(data)) => {
+                            let bytes = pack_aggregate_bytes(std::ptr::from_ref(data).cast_mut());
+                            let ptr = bytes.as_ptr() as *const c_void;
+
+                            let mut slot = FfiSlot::pointer(kind, ptr);
+                            slot.keep.push(Box::new(bytes));
+
+                            slot
+                        }
+                        _ => FfiSlot::pointer(kind, addr as *const c_void),
                     }
-                    _ => FfiSlot::pointer(kind, addr as *const c_void),
                 }
             }
             _ => FfiSlot::scalar(kind, payload),

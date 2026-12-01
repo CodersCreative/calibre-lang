@@ -286,7 +286,12 @@ impl CraneliftTranslation for LirBinary {
                 _ => translator.builder.ins().iadd(left_value, right_value),
             };
 
-            Ok(CompiledValue::new(res, data_type.unwrap_or(left.data_type)))
+            let result_type = match data_type {
+                Some(ty) if ty.is_int_or_bool() => ty,
+                _ => left.data_type,
+            };
+
+            Ok(CompiledValue::new(res, result_type))
         } else {
             data_type = Some(data_type.unwrap_or(left.data_type.clone()));
 
@@ -453,8 +458,33 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             }
             MirDataType::Bool | MirDataType::Byte => self.int_cast(self.types.bool(), value, false),
             MirDataType::Char => self.int_cast(self.types.char(), value, false),
-            _ => value,
+            data_type => value,
         }
+    }
+
+    pub(crate) fn cast_value(
+        &mut self,
+        value: CompiledValue,
+        data_type: &MirDataType,
+    ) -> Result<Value, Box<dyn Error>> {
+        let expected = self
+            .types
+            .to_cranelift_type(&data_type.clone().unwrap_ffi());
+
+        let actual = self.builder.func.dfg.value_type(value.value);
+
+        if actual == expected {
+            return Ok(value.value);
+        }
+
+        let converted = self.convert_from_i64(value.value, &value.data_type.clone().unwrap_ffi());
+        let converted_ty = self.builder.func.dfg.value_type(converted);
+
+        if converted_ty == expected {
+            return Ok(converted);
+        }
+
+        Ok(self.cast_to(expected, CompiledValue::new(converted, value.data_type)))
     }
 }
 

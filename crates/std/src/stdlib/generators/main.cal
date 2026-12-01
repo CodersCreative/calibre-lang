@@ -126,6 +126,22 @@ impl<T> gen:<T> {
 	};
 
 	@pure
+	const position := fn (mut self : Self, pred : fn (T) -> bool) -> uint? => {
+		let mut index := 0u;
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				if pred(value) => return some(index);
+				index += 1u;
+			} else => {
+				break;
+			};
+		};
+		
+		return none;
+	};
+
+	@pure
 	const count := fn (mut self : Self) -> uint => {
 		let mut n := 0u;
 		

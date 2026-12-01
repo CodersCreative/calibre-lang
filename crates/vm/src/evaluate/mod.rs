@@ -69,11 +69,6 @@ impl VM {
     }
 
     #[inline]
-    fn should_install_capture(name: &str) -> bool {
-        !(name == "true" || name == "false" || name == "null")
-    }
-
-    #[inline]
     fn restore_captures(&mut self, prev_vars: Vec<(VariableKey, CaptureRestore)>) {
         for (name, old) in prev_vars {
             match old {

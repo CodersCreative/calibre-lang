@@ -44,6 +44,10 @@ static PTR_HEAP: LazyLock<Mutex<HashMap<usize, (ValueTag, i64)>>> =
 
 static PTR_ID: AtomicUsize = AtomicUsize::new(1);
 
+pub(crate) fn ptr_heap_get(id: usize) -> Option<(ValueTag, i64)> {
+    PTR_HEAP.lock().ok()?.get(&id).copied()
+}
+
 struct TypeParser<'a> {
     input: &'a [u8],
     pos: usize,

@@ -342,6 +342,14 @@ impl Context {
                 ),
             );
 
+            let node_key = self.temp_key("gen_yield_value");
+            let yield_type = node.get_yield_type(&var_types);
+
+            head.instructions.push(LirNode::new(
+                Default::default(),
+                LirNodeType::declare(node_key.clone(), node.clone(), yield_type),
+            ));
+
             for key in live_in[resume_index]
                 .iter()
                 .filter(|v| field_of.contains_key(*v))
@@ -359,14 +367,6 @@ impl Context {
                     ),
                 ));
             }
-
-            let node_key = self.temp_key("gen_yield_value");
-            let yield_type = node.get_yield_type(&var_types);
-
-            head.instructions.push(LirNode::new(
-                Default::default(),
-                LirNodeType::declare(node_key.clone(), node.clone(), yield_type),
-            ));
 
             head.instructions.push(LirNode::new(
                 Default::default(),
@@ -592,6 +592,21 @@ impl Segment {
             tmp_def.clear();
             instr.node_type.uses(&mut tmp_use);
             instr.node_type.defs(&mut tmp_def);
+
+            for u in tmp_use.drain() {
+                if !def_set.contains(&u) {
+                    use_set.insert(u);
+                }
+            }
+
+            def_set.extend(tmp_def.iter().cloned());
+        }
+
+        if let Some((_, node)) = &self.yield_value {
+            tmp_use.clear();
+            tmp_def.clear();
+            node.uses(&mut tmp_use);
+            node.defs(&mut tmp_def);
 
             for u in tmp_use.drain() {
                 if !def_set.contains(&u) {

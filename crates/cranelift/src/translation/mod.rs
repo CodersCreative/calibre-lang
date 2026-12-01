@@ -667,6 +667,11 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             let value = self.builder.ins().call(memo_get_ref, &[hash]);
             let value = self.builder.inst_results(value)[0];
 
+            let value = self.cast_value(
+                CompiledValue::new(value, function.return_type.clone()),
+                &function.return_type,
+            )?;
+
             self.builder.ins().return_(&[value]);
             self.builder.switch_to_block(cache_miss_block);
 
@@ -766,26 +771,40 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 }
             }
             LirTerminator::Return { value, .. } => {
+                let returns_value =
+                    !self.return_type.is_null() && self.return_type != MirDataType::Never;
+
                 if let Some(value) = value {
                     let value = value.translate(self, Some(self.return_type.clone()))?;
 
-                    if let Some(hash) = self.memo_hash {
-                        let memo_set_func = *self
-                            .runtime_functions
-                            .get("calibre_memo_set")
-                            .ok_or("calibre_memo_set not found in runtime_functions")?;
-                        let memo_set_ref = self
-                            .module
-                            .declare_func_in_func(memo_set_func, self.builder.func);
-                        self.builder.ins().call(memo_set_ref, &[hash, value.value]);
-                    }
+                    if returns_value {
+                        if let Some(hash) = self.memo_hash {
+                            let payload = self.convert_to_i64(value.clone())?;
 
-                    self.builder.ins().return_(&[value.value]);
+                            let memo_set_func = *self
+                                .runtime_functions
+                                .get("calibre_memo_set")
+                                .ok_or("calibre_memo_set not found in runtime_functions")?;
+
+                            let memo_set_ref = self
+                                .module
+                                .declare_func_in_func(memo_set_func, self.builder.func);
+
+                            self.builder.ins().call(memo_set_ref, &[hash, payload]);
+                        }
+
+                        let return_type = self.return_type.clone();
+                        let ret = self.cast_value(value, &return_type)?;
+                        self.builder.ins().return_(&[ret]);
+                    } else {
+                        self.builder.ins().return_(&[]);
+                    }
                 } else {
                     self.builder.ins().return_(&[]);
                 }
             }
         }
+
         Ok(())
     }
 
