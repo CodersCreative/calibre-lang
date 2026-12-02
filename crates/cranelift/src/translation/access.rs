@@ -156,7 +156,13 @@ impl CraneliftTranslation for LirMember {
                         .module
                         .declare_func_in_func(*func_id, translator.builder.func);
 
-                    let call = translator.builder.ins().call(func_ref, &[base.value]);
+                    let base = if matches!(base.data_type, MirDataType::Mut(_)) {
+                        translator.runtime_call("calibre_deref", &[base.value])?
+                    } else {
+                        base.value
+                    };
+
+                    let call = translator.builder.ins().call(func_ref, &[base]);
                     let result = translator.builder.inst_results(call)[0];
 
                     Ok(CompiledValue::new(

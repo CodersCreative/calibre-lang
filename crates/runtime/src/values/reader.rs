@@ -38,9 +38,8 @@ pub extern "C" fn calibre_reader_next(reader: *mut GcReader) -> *mut GcAggregate
     let reader = unsafe { &mut *reader };
 
     let mut data = String::new();
-    if reader.0.read_line(&mut data).is_ok() {
-        Value::String(GcString { data }.alloc()).some()
-    } else {
-        calibre_option_none()
+    match reader.0.read_line(&mut data) {
+        Ok(0) | Err(_) => calibre_option_none(),
+        Ok(_) => Value::String(GcString { data }.alloc()).some(),
     }
 }

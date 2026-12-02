@@ -1,4 +1,3 @@
-// TODO Fix - FAILING - Jit
 import (stream_stdin, stdout) from std::console;
 
 const main := fn => {

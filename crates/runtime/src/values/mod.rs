@@ -133,7 +133,18 @@ pub extern "C" fn calibre_is_host(val: *mut Value) -> bool {
         return false;
     }
 
-    matches!(unsafe { &*val }, Value::Host(_))
+    let value = unsafe { &*val };
+
+    if matches!(value, Value::Host(_) | Value::Reader(_)) {
+        return true;
+    }
+
+    gc_header_at(i64::from(value.clone()) as usize).is_some_and(|header| {
+        matches!(
+            unsafe { &(*header).inner },
+            GcObject::Reader(_) | GcObject::Host(_)
+        )
+    })
 }
 
 // TODO Eventually remove the name param

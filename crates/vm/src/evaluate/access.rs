@@ -86,6 +86,7 @@ impl VMEvaluation for VMLoadMember {
                         let mut txt = String::new();
                         x.read_line(&mut txt)
                             .ok()
+                            .filter(|n| *n > 0)
                             .map(|_| ValueSlot::new(RuntimeValue::Str(Ustr::from(&txt))))
                     }))
                 }

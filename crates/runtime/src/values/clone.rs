@@ -1,7 +1,7 @@
 use crate::{
     gc::gc_header_at,
     values::{
-        Value, ValueTag, aggregate::calibre_aggregate_deep_clone, big::alloc_big,
+        GcObject, Value, ValueTag, aggregate::calibre_aggregate_deep_clone, big::alloc_big,
         list::calibre_list_deep_clone,
     },
 };
@@ -14,6 +14,15 @@ pub extern "C" fn calibre_deep_clone(tag: ValueTag, value: i64) -> i64 {
 
 impl Value {
     pub fn deep_clone(self) -> Self {
+        if let Some(header) = gc_header_at(i64::from(self.clone()) as usize)
+            && matches!(
+                unsafe { &(*header).inner },
+                GcObject::Reader(_)
+            )
+        {
+            return self;
+        }
+
         let old_ptr = match &self {
             Value::Enum(p) | Value::Struct(p) | Value::Tuple(p) => Some(*p as usize),
             Value::List(p) => Some(*p as usize),
