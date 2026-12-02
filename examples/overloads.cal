@@ -1,8 +1,5 @@
-// TODO Fix - FAILING - Incorrect output
 import * from std::list;
 import * from std::str;
-
-@overload("as") fn (self : int) -> null!str => ok("int");
 
 type Vec2 := struct { x y : int }
 
@@ -26,7 +23,7 @@ type Vec2 := struct { x y : int }
 
 @overload("in") fn (value : int, vec : Vec2) -> bool => return (value = vec.x) || (value = vec.y);
 
-@overload("as") fn (self : Vec2) -> null!str => return ok("Vec2");
+@overload("as") fn (self : Vec2) -> null!str => return ok("Vec2 : x = " & self.x & ", y = " & self.y);
 
 const main := fn => {
 	let mut v := Vec2 { x : 1, y : 2 };

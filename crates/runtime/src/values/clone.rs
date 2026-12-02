@@ -15,10 +15,7 @@ pub extern "C" fn calibre_deep_clone(tag: ValueTag, value: i64) -> i64 {
 impl Value {
     pub fn deep_clone(self) -> Self {
         if let Some(header) = gc_header_at(i64::from(self.clone()) as usize)
-            && matches!(
-                unsafe { &(*header).inner },
-                GcObject::Reader(_)
-            )
+            && matches!(unsafe { &(*header).inner }, GcObject::Reader(_))
         {
             return self;
         }

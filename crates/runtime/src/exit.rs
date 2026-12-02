@@ -17,7 +17,14 @@ impl ExitOutcome {
             Value::Int(x) => ExitOutcome::Code(x),
             Value::Byte(x) => ExitOutcome::Code(x as i64),
             Value::UInt(x) => ExitOutcome::Code(x as i64),
-            Value::Enum(agg) if !agg.is_null() => {
+            Value::Option(agg) if !agg.is_null() => {
+                if calibre_enum_discriminant(agg) == 0 {
+                    ExitOutcome::Continue
+                } else {
+                    ExitOutcome::Code(1)
+                }
+            }
+            Value::Result(agg) if !agg.is_null() => {
                 if calibre_enum_discriminant(agg) == 0 {
                     ExitOutcome::Continue
                 } else {
@@ -40,7 +47,7 @@ impl ExitOutcome {
             ExitOutcome::Continue => {}
             ExitOutcome::Code(code) => exit(code as i32),
             ExitOutcome::Fail(message) => {
-                eprintln!("Error : {:?}", message);
+                eprintln!("Error: {}", message);
                 exit(1);
             }
         }
@@ -89,7 +96,7 @@ pub extern "C" fn calibre_exit_flush() {
     };
 
     let had_error = if let Some(message) = error {
-        eprintln!("Error : {:?}", message);
+        eprintln!("Error: {}", message);
         true
     } else {
         false

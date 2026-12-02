@@ -140,14 +140,22 @@ impl MirLowering for AstIf {
 
                 match &comparison.node_type {
                     MiddleNodeType::Identifier(x) if x.identifier.name() == "true" => {
-                        let then = self.then.lower(env, scope, span, data_type);
+                        let then = self.then.lower(env, scope, span, data_type.clone());
                         narrowing.restore(env);
+
+                        if let Some(otherwise) = self.otherwise {
+                            otherwise.lower_or_empty(env, scope, span, data_type);
+                        }
+
                         return then;
                     }
                     MiddleNodeType::Identifier(x)
                         if x.identifier.name() == "false"
                             && let Some(otherwise) = self.otherwise =>
                     {
+                        self.then
+                            .lower_or_empty(env, scope, span, data_type.clone());
+
                         narrowing.restore(env);
                         return otherwise.lower(env, scope, span, data_type);
                     }

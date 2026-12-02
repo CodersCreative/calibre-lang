@@ -48,7 +48,7 @@ impl Repl {
                     break;
                 }
                 Err(e) => {
-                    eprintln!("Error : {}", e);
+                    eprintln!("Error: {}", e);
                     break;
                 }
             };

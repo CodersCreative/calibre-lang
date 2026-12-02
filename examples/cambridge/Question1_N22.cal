@@ -1,4 +1,3 @@
-// TODO Fix - FAILING - Invalid member access in VM
 // From 9618 w22 qp 22
 
 import stdin from std::console;
