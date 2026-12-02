@@ -203,8 +203,6 @@ pub enum MiddleErr {
     InternalInvalidDefaultVariantIndex,
     #[error("Internal error: missing default variant")]
     InternalMissingDefaultVariant,
-    #[error("Internal error: missing reference mutability")]
-    InternalMissingReferenceMutability,
     #[error("invalid integer literal {0}")]
     InvalidIntegerLiteral(String),
     #[error("invalid list repeat count")]
@@ -312,7 +310,6 @@ impl calibre_parser::CalibreError for MiddleErr {
             Self::InternalLoopBrokeMissing => "M108",
             Self::InternalInvalidDefaultVariantIndex => "M109",
             Self::InternalMissingDefaultVariant => "M110",
-            Self::InternalMissingReferenceMutability => "M111",
             Self::InvalidIntegerLiteral(_) => "M112",
             Self::InvalidListRepeatCount => "M113",
             Self::InternalExpectedVariableInImpl => "M114",

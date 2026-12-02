@@ -51,7 +51,7 @@ fn contains_active_generic_parameter(data_type: &MirDataType, env: &MiddleEnviro
         MirDataType::List(inner)
         | MirDataType::Ptr(inner)
         | MirDataType::Option(inner)
-        | MirDataType::Ref(inner, _) => contains_active_generic_parameter(inner, env),
+        | MirDataType::Mut(inner) => contains_active_generic_parameter(inner, env),
         MirDataType::Result { ok, err } => {
             contains_active_generic_parameter(ok, env)
                 || contains_active_generic_parameter(err, env)
@@ -85,7 +85,7 @@ impl MirLowering for AstStruct {
         let mut identifier = if let Some(ident) = self.identifier {
             let resolved = env.resolve_to_data_type(scope, &ident)?;
 
-            match resolved.unwrap_all_refs() {
+            match resolved.unwrap_all_muts() {
                 MirDataType::Struct {
                     identifier,
                     generic_types,
@@ -363,7 +363,7 @@ impl MirLowering for AstEnum {
             .unwrap_dollar();
 
         if self.identifier.is_none() {
-            let expected_type = data_type.as_ref().map(|t| t.unwrap_all_refs());
+            let expected_type = data_type.as_ref().map(|t| t.unwrap_all_muts());
 
             match (variant.as_str(), expected_type) {
                 ("Ok", Some(MirDataType::Result { .. })) => {

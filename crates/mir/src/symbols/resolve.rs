@@ -242,7 +242,7 @@ impl MiddleEnvironment {
         base: &MirDataType,
         member: &Ustr,
     ) -> Option<MirDataType> {
-        let out = match base.unwrap_all_refs() {
+        let out = match base.unwrap_all_muts() {
             MirDataType::Struct {
                 identifier,
                 generic_types,
@@ -291,8 +291,8 @@ impl MiddleEnvironment {
         };
 
         if let Some(out) = out {
-            if let MirDataType::Ref(_, x) = base {
-                return Some(MirDataType::Ref(Box::new(out), *x));
+            if let MirDataType::Mut(_) = base {
+                return Some(MirDataType::Mut(Box::new(out)));
             } else {
                 return Some(out);
             }
@@ -323,7 +323,7 @@ impl MiddleEnvironment {
             .clone();
 
         self.symbols.variables.get(&symbol_name).and_then(|var| {
-            if var.data_type.clone().unwrap_all_refs().is_callable() {
+            if var.data_type.clone().unwrap_all_muts().is_callable() {
                 Some(symbol_name)
             } else {
                 None
@@ -754,10 +754,11 @@ impl MiddleEnvironment {
                     params
                 },
             },
-            ParserInnerType::Ref(d_type, mutability) => MirDataType::Ref(
-                Box::new(self.resolve_data_type(scope, d_type.as_ref(), options)?),
-                *mutability,
-            ),
+            ParserInnerType::Mut(x) => MirDataType::Mut(Box::new(self.resolve_data_type(
+                scope,
+                x.as_ref(),
+                options,
+            )?)),
             ParserInnerType::Paren(x) => self.resolve_data_type(scope, x.as_ref(), options)?,
             ParserInnerType::List(x) => MirDataType::List(Box::new(self.resolve_data_type(
                 scope,

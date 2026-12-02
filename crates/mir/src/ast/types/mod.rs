@@ -3,7 +3,6 @@ use crate::{MirRenamable, MirRenameState, MirTypeKeysUsed, scoping::FullyQualifi
 use calibre_parser::{
     Span,
     ast::{
-        RefMutability,
         ffi::ParserFfiInnerType,
         idents::ParserText,
         nodes::{
@@ -86,7 +85,7 @@ impl MirDataType {
                 return_type: Box::new(return_type.substitute(subst)),
                 parameters: parameters.iter().map(|p| p.substitute(subst)).collect(),
             },
-            MirDataType::Ref(x, m) => MirDataType::Ref(Box::new(x.substitute(subst)), *m),
+            MirDataType::Mut(x) => MirDataType::Mut(Box::new(x.substitute(subst))),
             MirDataType::NativeFunction {
                 return_type,
                 parameters,
@@ -156,7 +155,7 @@ pub enum MirDataType {
         return_type: Box<MirDataType>,
         parameters: Vec<MirDataType>,
     },
-    Ref(Box<MirDataType>, RefMutability),
+    Mut(Box<MirDataType>),
     Struct {
         identifier: TypeKey,
         generic_types: Vec<MirDataType>,
@@ -232,9 +231,7 @@ impl From<MirDataType> for ParserInnerType {
             MirDataType::List(x) => ParserInnerType::List(Box::new((*x).into())),
             MirDataType::Option(x) => ParserInnerType::Option(Box::new((*x).into())),
             MirDataType::Ptr(x) => ParserInnerType::Ptr(Box::new((*x).into())),
-            MirDataType::Ref(x, mutability) => {
-                ParserInnerType::Ref(Box::new((*x).into()), mutability)
-            }
+            MirDataType::Mut(x) => ParserInnerType::Mut(Box::new((*x).into())),
             MirDataType::Result { ok, err } => ParserInnerType::Result {
                 ok: Box::new((*ok).into()),
                 err: Box::new((*err).into()),
@@ -313,7 +310,7 @@ impl From<ParserInnerType> for MirDataType {
                 return_type: Box::new((*return_type).into()),
                 parameters: parameters.into_iter().map(MirDataType::from).collect(),
             },
-            ParserInnerType::Ref(x, m) => MirDataType::Ref(Box::new((*x).into()), m),
+            ParserInnerType::Mut(x) => MirDataType::Mut(Box::new((*x).into())),
             ParserInnerType::Ptr(x) => MirDataType::Ptr(Box::new((*x).into())),
             ParserInnerType::Struct(name) => MirDataType::Struct {
                 identifier: TypeKey {
@@ -410,7 +407,7 @@ impl MirRenamable for MirDataType {
                     item.rename(state);
                 }
             }
-            MirDataType::Ref(x, _) => x.rename(state),
+            MirDataType::Mut(x) => x.rename(state),
         }
     }
 }
@@ -444,8 +441,8 @@ impl MirDataType {
         }
     }
 
-    pub fn reference(inner: Self, mutability: RefMutability) -> Self {
-        MirDataType::Ref(Box::new(inner), mutability)
+    pub fn mutable(inner: Self) -> Self {
+        MirDataType::Mut(Box::new(inner))
     }
 
     pub fn function(parameters: Vec<MirDataType>, return_type: MirDataType) -> MirDataType {
@@ -456,7 +453,7 @@ impl MirDataType {
     }
 
     pub fn signature(&self) -> (Vec<MirDataType>, MirDataType) {
-        match self.unwrap_all_refs() {
+        match self.unwrap_all_muts() {
             MirDataType::Function {
                 parameters,
                 return_type,
@@ -526,7 +523,7 @@ impl MirDataType {
                     ty.clone()
                 }
             }
-            MirDataType::Ref(_, _) => ty.clone(),
+            MirDataType::Mut(_) => ty.clone(),
             MirDataType::Ptr(inner) => {
                 if let MirDataType::Ptr(exp_inner) = self {
                     MirDataType::Ptr(Box::new(exp_inner.replace_dyn_from(inner)))
@@ -696,7 +693,7 @@ impl MirDataType {
     }
 
     pub fn get_gen(&self) -> Option<MirDataType> {
-        match self.unwrap_all_refs() {
+        match self.unwrap_all_muts() {
             MirDataType::Struct {
                 identifier,
                 generic_types,
@@ -706,7 +703,7 @@ impl MirDataType {
     }
 
     pub fn is_ffi(&self) -> bool {
-        matches!(self.unwrap_all_refs(), MirDataType::FfiType(_))
+        matches!(self.unwrap_all_muts(), MirDataType::FfiType(_))
     }
 
     pub fn unwrap_ffi(self) -> Self {
@@ -736,9 +733,7 @@ impl MirDataType {
             MirDataType::List(x) => MirDataType::List(Box::new(x.unwrap_ffi())),
             MirDataType::Ptr(x) => MirDataType::Ptr(Box::new(x.unwrap_ffi())),
             MirDataType::Option(x) => MirDataType::Option(Box::new(x.unwrap_ffi())),
-            MirDataType::Ref(x, mutability) => {
-                MirDataType::Ref(Box::new(x.unwrap_ffi()), mutability)
-            }
+            MirDataType::Mut(x) => MirDataType::Mut(Box::new(x.unwrap_ffi())),
             MirDataType::Result { ok, err } => MirDataType::Result {
                 ok: Box::new(ok.unwrap_ffi()),
                 err: Box::new(err.unwrap_ffi()),
@@ -766,14 +761,14 @@ impl MirDataType {
 
     pub fn is_int(&self) -> bool {
         matches!(
-            self.unwrap_all_refs(),
+            self.unwrap_all_muts(),
             MirDataType::Int | MirDataType::UInt | MirDataType::Byte | MirDataType::FfiType(_)
         )
     }
 
     pub fn is_int_or_bool(&self) -> bool {
         matches!(
-            self.unwrap_all_refs(),
+            self.unwrap_all_muts(),
             MirDataType::Int
                 | MirDataType::UInt
                 | MirDataType::Byte
@@ -784,18 +779,18 @@ impl MirDataType {
 
     pub fn is_unsigned(&self) -> bool {
         matches!(
-            self.unwrap_all_refs(),
+            self.unwrap_all_muts(),
             MirDataType::UInt | MirDataType::Byte | MirDataType::Bool
         )
     }
 
     pub fn is_native(&self) -> bool {
-        !matches!(self.unwrap_all_refs(), MirDataType::Struct { .. })
+        !matches!(self.unwrap_all_muts(), MirDataType::Struct { .. })
     }
 
     pub fn is_infinite(&self) -> bool {
         matches!(
-            self.unwrap_all_refs(),
+            self.unwrap_all_muts(),
             MirDataType::Int
                 | MirDataType::Str
                 | MirDataType::Float
@@ -855,9 +850,9 @@ impl MirDataType {
 }
 
 impl MirDataType {
-    pub fn unwrap_all_refs(&self) -> &Self {
+    pub fn unwrap_all_muts(&self) -> &Self {
         match self {
-            Self::Ref(x, _) => x.unwrap_all_refs(),
+            Self::Mut(x) => x.unwrap_all_muts(),
             _ => self,
         }
     }
@@ -878,13 +873,13 @@ impl MirDataType {
 
     pub fn is_callable(&self) -> bool {
         matches!(
-            self.unwrap_all_refs(),
+            self.unwrap_all_muts(),
             MirDataType::Function { .. } | MirDataType::NativeFunction { .. }
         )
     }
 
     pub fn key(&self) -> MirDataType {
-        match self.unwrap_all_refs() {
+        match self.unwrap_all_muts() {
             MirDataType::Struct { identifier, .. } => MirDataType::Struct {
                 identifier: identifier.clone(),
                 generic_types: Vec::new(),
@@ -914,8 +909,8 @@ impl MirDataType {
         matches!(self, Self::Option(_))
     }
 
-    pub fn is_ref(&self) -> bool {
-        matches!(self, Self::Ref(_, _))
+    pub fn is_mut(&self) -> bool {
+        matches!(self, Self::Mut(_))
     }
 
     pub fn is_bool(&self) -> bool {
@@ -977,6 +972,9 @@ impl MirDataType {
                     || USUAL_GENERICS.contains(&xn.as_str())
                     || USUAL_GENERICS.contains(&yn.as_str())
             }
+            (MirDataType::Mut(a), MirDataType::Mut(b)) => a.loose_eq(b),
+            (MirDataType::Mut(a), b) => a.loose_eq(b),
+            (a, MirDataType::Mut(b)) => a.loose_eq(b),
             (MirDataType::Struct { identifier: x, .. }, _) => {
                 USUAL_GENERICS.contains(&x.name().as_str())
             }
@@ -989,9 +987,6 @@ impl MirDataType {
                 ao.loose_eq(bo) && ae.loose_eq(be)
             }
             (MirDataType::Ptr(a), MirDataType::Ptr(b)) => a.loose_eq(b),
-            (MirDataType::Ref(a, _), MirDataType::Ref(b, _)) => a.loose_eq(b),
-            (MirDataType::Ref(a, _), b) => a.loose_eq(b),
-            (a, MirDataType::Ref(b, _)) => a.loose_eq(b),
             (MirDataType::FfiType(a), b) => MirDataType::from(a).loose_eq(b),
             (a, MirDataType::FfiType(b)) => a.loose_eq(&MirDataType::from(b)),
             (MirDataType::Tuple(a), MirDataType::Tuple(b)) => {
@@ -1038,7 +1033,7 @@ impl MirDataType {
                 parameters,
                 ..
             } => return_type.contains_auto() || parameters.iter().any(|x| x.contains_auto()),
-            MirDataType::Ref(x, _) => x.contains_auto(),
+            MirDataType::Mut(x) => x.contains_auto(),
             MirDataType::Struct { generic_types, .. } => {
                 generic_types.iter().any(|x| x.contains_auto())
             }
@@ -1138,11 +1133,11 @@ impl MirDataType {
                 ao.matches(bo, generic_params) && ae.matches(be, generic_params)
             }
             (MirDataType::Ptr(a), MirDataType::Ptr(b)) => a.matches(b, generic_params),
-            (MirDataType::Ref(a, _), MirDataType::Ref(b, _)) => a.matches(b, generic_params),
-            (MirDataType::Ref(a, _), b) => a.matches(b, generic_params),
+            (MirDataType::Mut(a), MirDataType::Mut(b)) => a.matches(b, generic_params),
+            (MirDataType::Mut(a), b) => a.matches(b, generic_params),
             (MirDataType::FfiType(a), b) => MirDataType::from(a).matches(b, generic_params),
             (a, MirDataType::FfiType(b)) => a.matches(&MirDataType::from(b), generic_params),
-            (a, MirDataType::Ref(b, _)) => a.matches(b, generic_params),
+            (a, MirDataType::Mut(b)) => a.matches(b, generic_params),
             (
                 MirDataType::Function {
                     return_type: ret_a,
@@ -1213,7 +1208,7 @@ impl MirDataType {
             MirDataType::List(inner)
             | MirDataType::Ptr(inner)
             | MirDataType::Option(inner)
-            | MirDataType::Ref(inner, _) => inner.is_definite_type(generics),
+            | MirDataType::Mut(inner) => inner.is_definite_type(generics),
             MirDataType::Result { ok, err } => {
                 ok.is_definite_type(generics) && err.is_definite_type(generics)
             }

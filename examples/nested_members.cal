@@ -5,7 +5,7 @@ type Stack := struct {
 };
 
 impl Stack {
-  const push := fn(self : &mut Self, value : int) -> bool => {
+  const push := fn(self : Self.mut, value : int) -> bool => {
     // if self.top_of_stack > 29 => return false;
 
     self.top_of_stack += 1;

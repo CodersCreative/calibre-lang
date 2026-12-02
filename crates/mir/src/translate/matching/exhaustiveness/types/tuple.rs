@@ -21,7 +21,7 @@ impl ExhaustivenessChecker for TupleExhaustivenessChecker {
         patterns: &[MatchArmType],
         data_type: &MirDataType,
     ) -> Result<ExhaustivenessReport, MiddleErr> {
-        let tuple_types = match data_type.unwrap_all_refs() {
+        let tuple_types = match data_type.unwrap_all_muts() {
             MirDataType::Tuple(types) => types,
             _ => {
                 return Ok(ExhaustivenessReport::exhaustive());
@@ -33,7 +33,7 @@ impl ExhaustivenessChecker for TupleExhaustivenessChecker {
         }
 
         let has_infinite = tuple_types.iter().any(|t| {
-            let t = t.unwrap_all_refs();
+            let t = t.unwrap_all_muts();
             t.is_infinite()
         });
 
@@ -84,7 +84,7 @@ impl ExhaustivenessChecker for TupleExhaustivenessChecker {
 
 // TODO Include more types
 fn compute_domain(env: &MiddleEnvironment, data_type: &MirDataType) -> Vec<String> {
-    match data_type.unwrap_all_refs() {
+    match data_type.unwrap_all_muts() {
         MirDataType::Bool => vec!["true".to_string(), "false".to_string()],
         MirDataType::Struct { identifier, .. } => {
             if let Some(obj) = env.typing.objects.get(identifier)

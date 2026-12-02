@@ -16,13 +16,13 @@ impl Path {
 	const new := fn (path : str) -> Path => return Path { inner : path_new(path) };
 
 	@pure
-	const as_str := fn (self : &Path) -> str => return path_as_str(self.inner);
+	const as_str := fn (self : Path) -> str => return path_as_str(self.inner);
 
-	const exists := fn (self : &Path) -> bool => return path_exists(self.inner);
+	const exists := fn (self : Path) -> bool => return path_exists(self.inner);
 
-	const file_type := fn (self : &Path) -> FileType => return path_file_type(self.inner);
+	const file_type := fn (self : Path) -> FileType => return path_file_type(self.inner);
 
-	const canonicalize := fn (self : &Path) -> str!Path => {
+	const canonicalize := fn (self : Path) -> str!Path => {
 		match path_canonicalize(self.inner) {
 			.Ok : let p => return ok(Path { inner : p }),
 			.Err : let e => return err(e)
@@ -30,35 +30,35 @@ impl Path {
 	};
 
 	@pure
-	const parent := fn (self : &Path) -> Path? => {
+	const parent := fn (self : Path) -> Path? => {
 		let p : str = try path_parent(self.inner);
 		return some(Path.new(p));
 	};
 
 	@pure
-	const file_name := fn (self : &Path) -> str? => {
+	const file_name := fn (self : Path) -> str? => {
 		return path_file_name(self.inner);
 	};
 
 	@pure
-	const extension := fn (self : &Path) -> str? => {
+	const extension := fn (self : Path) -> str? => {
 		return path_extension(self.inner);
 	};
 
 	@pure
-	const stem := fn (self : &Path) -> str? => {
+	const stem := fn (self : Path) -> str? => {
 		return path_stem(self.inner);
 	};
 
-	const join := fn (self : &mut Path, other : str) => path_join(self.inner, other);
+	const join := fn (self : Path.mut, other : str) => path_join(self.inner, other);
 
 	@pure
-	const with_extension := fn (self : &Path, extension : str) -> Path => return Path { inner : path_with_extension(self.inner, extension) };
+	const with_extension := fn (self : Path, extension : str) -> Path => return Path { inner : path_with_extension(self.inner, extension) };
 
 	@pure
-	const with_file_name := fn (self : &Path, file_name : str) -> Path => return Path { inner : path_with_file_name(self.inner, file_name) };
+	const with_file_name := fn (self : Path, file_name : str) -> Path => return Path { inner : path_with_file_name(self.inner, file_name) };
 
-	const read_dir := fn (self : &Path) -> str!list:<DirEntry> => {
+	const read_dir := fn (self : Path) -> str!list:<DirEntry> => {
 		let entries : list:<host> = try path_read_dir(self.inner);
 		return ok(list:<DirEntry>[DirEntry { inner : try entries[i] => null } for i in len(entries)]);
 	};
@@ -76,28 +76,28 @@ impl File {
 
 	const open_append := fn (path : Path) -> str!File => return File.open(path, "a");
 
-	const close := fn (self : &File) -> str!null => {
+	const close := fn (self : File) -> str!null => {
 		match file_close(self.inner) {
 			.Ok : _ => return ok(null),
 			.Err : let e => return err(e)
 		};
 	};
 
-	const flush := fn (self : &File) -> str!null => {
+	const flush := fn (self : File) -> str!null => {
 		match file_flush(self.inner) {
 			.Ok : _ => return ok(null),
 			.Err : let e => return err(e)
 		};
 	};
 
-	const write := fn (self : &File, content : dyn) -> str!null => {
+	const write := fn (self : File, content : dyn) -> str!null => {
 		match file_write(self.inner, "" & content) {
 			.Ok : _ => return ok(null),
 			.Err : let e => return err(e)
 		};
 	};
 
-	const write_line := fn (self : &File, content : dyn) -> str!null => {
+	const write_line := fn (self : File, content : dyn) -> str!null => {
 		match file_write_line(self.inner, "" & content) {
 			.Ok : _ => return ok(null),
 			.Err : let e => return err(e)
@@ -106,17 +106,17 @@ impl File {
 
 	@ignore_invalid_return
 	@returns_gen
-	const stream_lines := fn(self : &Self) -> gen:<str> =>
+	const stream_lines := fn(self : Self) -> gen:<str> =>
 		return file_stream_lines(self.inner);
 
-	const read_all := fn (self : &File) -> str!str => {
+	const read_all := fn (self : File) -> str!str => {
 		match file_read_all(self.inner) {
 			.Ok : let content => return ok(content),
 			.Err : let e => return err(e)
 		};
 	};
 
-	const read_lines := fn (self : &File) -> str!list:<str> => {
+	const read_lines := fn (self : File) -> str!list:<str> => {
 		let result : str!str = self.read_all();
 		match result {
 			.Ok : let content => {
@@ -131,18 +131,18 @@ impl File {
 };
 
 impl DirEntry {
-	const path := fn (self : &DirEntry) -> Path => return Path { inner : direntry_path(self.inner) };
+	const path := fn (self : DirEntry) -> Path => return Path { inner : direntry_path(self.inner) };
 
-	const file_name := fn (self : &DirEntry) -> str => return direntry_file_name(self.inner);
+	const file_name := fn (self : DirEntry) -> str => return direntry_file_name(self.inner);
 
-	const file_type := fn (self : &DirEntry) -> str!FileType => {
+	const file_type := fn (self : DirEntry) -> str!FileType => {
 		match direntry_file_type(self.inner) {
 			.Ok : let ft => return ok(ft),
 			.Err : let e => return err(e)
 		};
 	};
 
-	const metadata := fn (self : &DirEntry) -> str!Metadata => {
+	const metadata := fn (self : DirEntry) -> str!Metadata => {
 		match direntry_metadata(self.inner) {
 			.Ok : let meta => return ok(Metadata { inner : meta }),
 			.Err : let e => return err(e)
@@ -152,14 +152,14 @@ impl DirEntry {
 
 impl Metadata {
 	@pure
-	const file_type := fn (self : &Metadata) -> FileType => return metadata_file_type(self.inner);
+	const file_type := fn (self : Metadata) -> FileType => return metadata_file_type(self.inner);
 
 	@pure
-	const len := fn (self : &Metadata) -> uint => return metadata_len(self.inner);
+	const len := fn (self : Metadata) -> uint => return metadata_len(self.inner);
 
 	// TODO Make a DateTime struct
 	@pure
-	const modified := fn (self : &Metadata) -> str!uint => {
+	const modified := fn (self : Metadata) -> str!uint => {
 		match metadata_modified(self.inner) {
 			.Ok : let time => return ok(time),
 			.Err : let e => return err(e)
@@ -167,7 +167,7 @@ impl Metadata {
 	};
 
 	@pure
-	const created := fn (self : &Metadata) -> str!uint => {
+	const created := fn (self : Metadata) -> str!uint => {
 		match metadata_created(self.inner) {
 			.Ok : let time => return ok(time),
 			.Err : let e => return err(e)
@@ -175,7 +175,7 @@ impl Metadata {
 	};
 
 	@pure
-	const accessed := fn (self : &Metadata) -> str!uint => {
+	const accessed := fn (self : Metadata) -> str!uint => {
 		match metadata_accessed(self.inner) {
 			.Ok : let time => return ok(time),
 			.Err : let e => return err(e)
@@ -183,7 +183,7 @@ impl Metadata {
 	};
 
 	@pure
-	const is_readonly := fn (self : &Metadata) -> bool => return metadata_is_readonly(self.inner);
+	const is_readonly := fn (self : Metadata) -> bool => return metadata_is_readonly(self.inner);
 };
 
 impl Dir {
@@ -193,9 +193,9 @@ impl Dir {
 	@pure
 	const new_path := fn (path : Path) -> Dir => return Dir { path };
 
-	const exists := fn (self : &Dir) -> bool => return self.path.exists();
+	const exists := fn (self : Dir) -> bool => return self.path.exists();
 
-	const create := fn (self : &Dir) -> str!null => {
+	const create := fn (self : Dir) -> str!null => {
 		match dir_create(self.path.as_str()) {
 			.Ok : _ => return ok(null),
 			.Err : let e => {
@@ -204,39 +204,39 @@ impl Dir {
 		};
 	};
 
-	const create_all := fn (self : &Dir) -> str!null => {
+	const create_all := fn (self : Dir) -> str!null => {
 		match dir_create_all(self.path.as_str()) {
 			.Ok : _ => return ok(null),
 			.Err : let e => return err("failed to create directory: " & e)
 		};
 	};
 
-	const remove := fn (self : &Dir) -> str!null => {
+	const remove := fn (self : Dir) -> str!null => {
 		match dir_remove(self.path.as_str()) {
 			.Ok : _ => return ok(null),
 			.Err : let e => return err("failed to remove directory: " & e)
 		};
 	};
 
-	const remove_all := fn (self : &Dir) -> str!null => {
+	const remove_all := fn (self : Dir) -> str!null => {
 		match dir_remove_all(self.path.as_str()) {
 			.Ok : _ => return ok(null),
 			.Err : let e => return err("failed to remove directory: " & e)
 		};
 	};
 
-	const ensure := fn (self : &Dir) -> str!null => if self.exists() => return ok(null) else => return self.create_all();
+	const ensure := fn (self : Dir) -> str!null => if self.exists() => return ok(null) else => return self.create_all();
 
-	const scan := fn (self : &Dir) -> str!list:<DirEntry> => return self.path.read_dir();
+	const scan := fn (self : Dir) -> str!list:<DirEntry> => return self.path.read_dir();
 
-	const scan_paths := fn (self : &Dir) -> str!list:<Path> => {
+	const scan_paths := fn (self : Dir) -> str!list:<Path> => {
 		let entries := try self.scan();
 		let mut out := list:<Path>[];
 		for entry in entries => out <<= entry.path();
 		return ok(out);
 	};
 
-	const scan_names := fn (self : &Dir) -> str!list:<str> => {
+	const scan_names := fn (self : Dir) -> str!list:<str> => {
 		let entries := try self.scan();
 		let mut out := list:<str>[];
 		for entry in entries => out <<= entry.file_name();

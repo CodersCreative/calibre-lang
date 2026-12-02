@@ -2,9 +2,8 @@ use crate::{
     MiddleNode, MiddleNodeType, MirRenamable, MirRenameState,
     ast::{
         MirAggregate, MirAs, MirAssignment, MirBinary, MirBoolean, MirCall, MirComparison,
-        MirConditional, MirDeref, MirDrop, MirEnum, MirField, MirFunction, MirIdentifier, MirIndex,
-        MirIs, MirList, MirLoop, MirMove, MirNeg, MirRange, MirRef, MirReturn, MirScopeDecl,
-        MirVarDecl,
+        MirConditional, MirDrop, MirEnum, MirField, MirFunction, MirIdentifier, MirIndex, MirIs,
+        MirList, MirLoop, MirMove, MirMut, MirNeg, MirRange, MirReturn, MirScopeDecl, MirVarDecl,
     },
     scoping::FullyQualifiedPath,
     symbols::{MiddleOverload, MiddleVariable, VariableKey},
@@ -40,11 +39,7 @@ impl MirRenamable for MiddleNodeType {
             MiddleNodeType::Emit(value) => value.value.rename(state),
             MiddleNodeType::Spawn(value) => value.value.rename(state),
             MiddleNodeType::Clone(value) => value.value.rename(state),
-            MiddleNodeType::RefStatement(MirRef {
-                mutability: _,
-                value,
-            }) => value.rename(state),
-            MiddleNodeType::DerefStatement(MirDeref { value }) => value.rename(state),
+            MiddleNodeType::Mut(MirMut { value }) => value.rename(state),
             MiddleNodeType::Drop(MirDrop { identifier }) => {
                 *identifier = state.mapped_variable_or_original(identifier.clone());
             }

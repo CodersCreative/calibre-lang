@@ -3,7 +3,7 @@ use calibre_parser::ast::ffi::ParserFfiInnerType;
 use calibre_runtime::values::ffi::FFI;
 
 pub fn ffi_kind(data_type: &MirDataType) -> FFI {
-    match data_type.unwrap_all_refs() {
+    match data_type.unwrap_all_muts() {
         MirDataType::FfiType(inner) => match inner {
             ParserFfiInnerType::F32 => FFI::F32,
             ParserFfiInnerType::F64 | ParserFfiInnerType::LongDouble => FFI::F64,

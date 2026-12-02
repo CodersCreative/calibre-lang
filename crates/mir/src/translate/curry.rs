@@ -178,7 +178,7 @@ impl MiddleEnvironment {
             _ => Rc::default(),
         };
 
-        match ty.unwrap_all_refs() {
+        match ty.unwrap_all_muts() {
             MirDataType::Function {
                 return_type,
                 parameters,

@@ -1,8 +1,5 @@
 use crate::{
-    ast::{
-        MiddleNode, MiddleNodeType, MirClone, MirDeref, MirDrop, MirMove, MirRef,
-        types::MirDataType,
-    },
+    ast::{MiddleNode, MiddleNodeType, MirClone, MirDrop, MirMove, MirMut, types::MirDataType},
     environment::MiddleEnvironment,
     errors::MiddleErr,
     scoping::ScopeId,
@@ -12,20 +9,19 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
-        RefMutability,
         idents::{PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
             AstNode, AstNodeType, VarType,
             access::{AstField, AstIdentifier, AstIndex, AstScope},
             declaration::AstDeclaration,
-            memory::{AstClone, AstDeref, AstDrop, AstMove, AstRef},
+            memory::{AstClone, AstDrop, AstMove, AstMut},
         },
         types::ParserDataType,
     },
 };
 use tracing::instrument;
 
-impl MirLowering for AstRef {
+impl MirLowering for AstMut {
     #[instrument(skip_all)]
     fn lower(
         self,
@@ -34,9 +30,7 @@ impl MirLowering for AstRef {
         span: Span,
         data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
-        if self.mutability == RefMutability::MutRef
-            && env.check_if_mutable(scope, &self.value).is_some_and(|x| !x)
-        {
+        if env.check_if_mutable(scope, &self.value).is_some_and(|x| !x) {
             return Err(env.context.err_at_span(
                 self.value.span,
                 MiddleErr::InvalidMutation(self.value.to_string()),
@@ -44,13 +38,12 @@ impl MirLowering for AstRef {
         }
 
         Ok(MiddleNode {
-            node_type: MiddleNodeType::RefStatement(MirRef {
-                mutability: self.mutability,
+            node_type: MiddleNodeType::Mut(MirMut {
                 value: Box::new(self.value.lower(
                     env,
                     scope,
                     span,
-                    data_type.map(|x| x.unwrap_all_refs().clone()),
+                    data_type.map(|x| x.unwrap_all_muts().clone()),
                 )?),
             }),
             span,
@@ -63,55 +56,12 @@ impl MirLowering for AstRef {
         scope: ScopeId,
         span: Span,
     ) -> Option<MirDataType> {
-        Some(MirDataType::Ref(
-            Box::new(
-                self.value
-                    .type_of(env, scope, span)?
-                    .unwrap_all_refs()
-                    .clone(),
-            ),
-            self.mutability,
-        ))
-    }
-}
-
-impl MirLowering for AstDeref {
-    #[instrument(skip_all)]
-    fn lower(
-        self,
-        env: &mut MiddleEnvironment,
-        scope: ScopeId,
-        span: Span,
-        data_type: Option<MirDataType>,
-    ) -> Result<MiddleNode, MiddleErr> {
-        Ok(MiddleNode {
-            node_type: MiddleNodeType::DerefStatement(MirDeref {
-                value: Box::new(self.value.lower(
-                    env,
-                    scope,
-                    span,
-                    data_type.map(|x| {
-                        if x.is_ref() {
-                            x
-                        } else {
-                            MirDataType::Ref(Box::new(x), RefMutability::Ref)
-                        }
-                    }),
-                )?),
-            }),
-            span,
-        })
-    }
-
-    fn type_of(
-        &self,
-        env: &mut MiddleEnvironment,
-        scope: ScopeId,
-        span: Span,
-    ) -> Option<MirDataType> {
-        self.value
-            .type_of(env, scope, span)
-            .map(|x| x.unwrap_all_refs().clone())
+        Some(MirDataType::Mut(Box::new(
+            self.value
+                .type_of(env, scope, span)?
+                .unwrap_all_muts()
+                .clone(),
+        )))
     }
 }
 
@@ -263,7 +213,7 @@ impl MirLowering for AstMove {
     ) -> Option<MirDataType> {
         self.value
             .type_of(env, scope, span)
-            .map(|x| x.unwrap_all_refs().clone())
+            .map(|x| x.unwrap_all_muts().clone())
     }
 }
 
@@ -291,7 +241,7 @@ impl MirLowering for AstClone {
     ) -> Option<MirDataType> {
         self.value
             .type_of(env, scope, span)
-            .map(|x| x.unwrap_all_refs().clone())
+            .map(|x| x.unwrap_all_muts().clone())
     }
 }
 

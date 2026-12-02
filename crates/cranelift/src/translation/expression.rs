@@ -157,8 +157,8 @@ impl CraneliftTranslation for LirComparison {
                 .module
                 .declare_func_in_func(*func_id, translator.builder.func);
 
-            let (left_ty, left_payload) = if left.data_type.is_ref() {
-                let pointee = left.data_type.unwrap_all_refs().clone();
+            let (left_ty, left_payload) = if left.data_type.is_mut() {
+                let pointee = left.data_type.unwrap_all_muts().clone();
                 let payload = translator.runtime_call("calibre_deref", &[left.value])?;
                 (pointee, payload)
             } else {
@@ -171,8 +171,8 @@ impl CraneliftTranslation for LirComparison {
                 .ins()
                 .iconst(translator.types.int(), left_tag);
 
-            let (right_ty, right_payload) = if right.data_type.is_ref() {
-                let pointee = right.data_type.unwrap_all_refs().clone();
+            let (right_ty, right_payload) = if right.data_type.is_mut() {
+                let pointee = right.data_type.unwrap_all_muts().clone();
                 let payload = translator.runtime_call("calibre_deref", &[right.value])?;
                 (pointee, payload)
             } else {
@@ -211,7 +211,7 @@ impl CraneliftTranslation for LirBinary {
     ) -> Result<CompiledValue, Box<dyn Error>> {
         let left = self.left.translate(translator, None)?;
 
-        let left_data_type = match (self.operator, left.data_type.unwrap_all_refs()) {
+        let left_data_type = match (self.operator, left.data_type.unwrap_all_muts()) {
             (BinaryOperator::Shl, MirDataType::List(inner)) => Some((**inner).clone()),
             (BinaryOperator::Shl, MirDataType::Tuple(_)) => None,
             _ => Some(left.data_type.clone()),
@@ -316,8 +316,8 @@ impl CraneliftTranslation for LirBinary {
                 .module
                 .declare_func_in_func(*func_id, translator.builder.func);
 
-            let (left_ty, left_payload) = if left.data_type.is_ref() {
-                let pointee = left.data_type.unwrap_all_refs().clone();
+            let (left_ty, left_payload) = if left.data_type.is_mut() {
+                let pointee = left.data_type.unwrap_all_muts().clone();
                 let payload = translator.runtime_call("calibre_deref", &[left.value])?;
                 (pointee, payload)
             } else {
@@ -330,8 +330,8 @@ impl CraneliftTranslation for LirBinary {
                 .ins()
                 .iconst(translator.types.int(), left_tag);
 
-            let (right_ty, right_payload) = if right.data_type.is_ref() {
-                let pointee = right.data_type.unwrap_all_refs().clone();
+            let (right_ty, right_payload) = if right.data_type.is_mut() {
+                let pointee = right.data_type.unwrap_all_muts().clone();
                 let payload = translator.runtime_call("calibre_deref", &[right.value])?;
                 (pointee, payload)
             } else {
@@ -538,8 +538,8 @@ impl CraneliftTranslation for LirIs {
     ) -> Result<CompiledValue, Box<dyn Error>> {
         let mut value = self.value.translate(translator, None)?;
 
-        if value.data_type.unwrap_all_refs().is_dyn() {
-            if matches!(value.data_type, MirDataType::Ref(_, _)) {
+        if value.data_type.unwrap_all_muts().is_dyn() {
+            if matches!(value.data_type, MirDataType::Mut(_)) {
                 value.value = translator.runtime_call("calibre_deref", &[value.value])?;
             }
 
@@ -555,10 +555,10 @@ impl CraneliftTranslation for LirIs {
         // TODO Remove just temporary to get generators working
         if self.data_type.is_host() {
             let result = match value.data_type {
-                MirDataType::Ref(_, _) => {
+                MirDataType::Mut(_) => {
                     translator.runtime_call("calibre_is_host", &[value.value])?
                 }
-                t if t.unwrap_all_refs().is_host() => {
+                t if t.unwrap_all_muts().is_host() => {
                     translator.builder.ins().iconst(types::I64, 1)
                 }
                 _ => translator.builder.ins().iconst(types::I64, 0),

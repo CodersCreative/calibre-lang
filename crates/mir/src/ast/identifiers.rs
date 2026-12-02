@@ -2,9 +2,9 @@ use crate::{
     MirVarKeysUsed,
     ast::{
         MiddleNode, MiddleNodeType, MirAggregate, MirAs, MirAssignment, MirBinary, MirBoolean,
-        MirCall, MirClone, MirComparison, MirConditional, MirDeref, MirDiscriminant, MirDrop,
-        MirEmit, MirEnum, MirField, MirFunction, MirIdentifier, MirIndex, MirIs, MirList, MirLoop,
-        MirMove, MirNeg, MirRange, MirRef, MirReturn, MirScopeDecl, MirSpawn, MirVarDecl,
+        MirCall, MirClone, MirComparison, MirConditional, MirDiscriminant, MirDrop, MirEmit,
+        MirEnum, MirField, MirFunction, MirIdentifier, MirIndex, MirIs, MirList, MirLoop, MirMove,
+        MirMut, MirNeg, MirRange, MirReturn, MirScopeDecl, MirSpawn, MirVarDecl,
     },
     symbols::VariableKey,
 };
@@ -34,11 +34,7 @@ impl MirVarKeysUsed for MiddleNode {
             | MiddleNodeType::Move(MirMove { identifier }) => {
                 vec![identifier]
             }
-            MiddleNodeType::RefStatement(MirRef {
-                mutability: _,
-                value,
-            })
-            | MiddleNodeType::DerefStatement(MirDeref { value })
+            MiddleNodeType::Mut(MirMut { value })
             | MiddleNodeType::Spawn(MirSpawn { value })
             | MiddleNodeType::VariableDeclaration(MirVarDecl {
                 var_type: _,
@@ -194,12 +190,8 @@ impl MiddleNode {
             | MiddleNodeType::Identifier(_)
             | MiddleNodeType::Drop(_)
             | MiddleNodeType::Move(_) => FxHashSet::default(),
-            MiddleNodeType::RefStatement(MirRef {
-                mutability: _,
-                value,
-            })
+            MiddleNodeType::Mut(MirMut { value })
             | MiddleNodeType::FieldAccess(MirField { base: value, .. })
-            | MiddleNodeType::DerefStatement(MirDeref { value })
             | MiddleNodeType::NegExpression(MirNeg { value, .. })
             | MiddleNodeType::Spawn(MirSpawn { value })
             | MiddleNodeType::Discriminant(MirDiscriminant { value })
@@ -360,12 +352,10 @@ impl MiddleNode {
             | MiddleNodeType::Drop(_)
             | MiddleNodeType::Move(_) => FxHashSet::default(),
 
-            MiddleNodeType::RefStatement(MirRef {
-                mutability: _,
-                value,
-            }) => value.identifiers_referenced(include_functions, true),
+            MiddleNodeType::Mut(MirMut { value }) => {
+                value.identifiers_referenced(include_functions, true)
+            }
             MiddleNodeType::FieldAccess(MirField { base: value, .. })
-            | MiddleNodeType::DerefStatement(MirDeref { value })
             | MiddleNodeType::NegExpression(MirNeg { value, .. })
             | MiddleNodeType::Spawn(MirSpawn { value })
             | MiddleNodeType::Discriminant(MirDiscriminant { value })

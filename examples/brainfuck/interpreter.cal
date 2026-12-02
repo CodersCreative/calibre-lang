@@ -7,11 +7,11 @@ type BrainFuck := struct { pointer : uint, memory : list:<byte>, capacity : uint
 impl BrainFuck {
 	const new := fn -> BrainFuck => return BrainFuck { pointer : 0u, memory : list:<byte>[], capacity : 65535u };
 
-	const ensure_cell := fn (self : &mut Self) => {
+	const ensure_cell := fn (self : Self.mut) => {
 		for self.pointer >= len(self.memory) => self.memory <<= 0b;
 	};
 
-	const interpret := fn (self : &mut Self, s : str) => {
+	const interpret := fn (self : Self.mut, s : str) => {
 		let mut c := 0;
 		let mut i := 0;
 		

@@ -6,12 +6,12 @@ import (File, Path) from std::fs;
 
 const main := fn => {
   let mut data_array := list:<int?>[none for 100];
-  read_file(data_array.&mut);
-  print("The number was found : " & find_values(data_array.&) & " times.");
-  bubble_sort(data_array.&mut)
+  read_file(data_array.mut);
+  print("The number was found : " & find_values(data_array) & " times.");
+  bubble_sort(data_array.mut)
 }
 
-const find_values := fn(data_array : &list:<int?>) -> uint => {
+const find_values := fn(data_array : list:<int?>) -> uint => {
   let mut number := stdin("Enter number : ") as int;
 
   for let .Err : let e <- number => {
@@ -34,7 +34,7 @@ const find_values := fn(data_array : &list:<int?>) -> uint => {
   return out;
 }
 
-@current_context const read_file := fn(data_array : &mut list:<int?>) => {
+@current_context const read_file := fn(data_array : list:<int?>.mut) => {
   let file : File = try File.open_read(Path.new(current_context.path.replace("Question1_N22.cal", "IntegerData.txt"))) : e => {
     print(e);
     return
@@ -46,7 +46,7 @@ const find_values := fn(data_array : &list:<int?>) -> uint => {
     data_array[i] := lines[i]! as? int
 }
 
-const bubble_sort := fn(data_array : &mut list:<int?>) => {
+const bubble_sort := fn(data_array : list:<int?>.mut) => {
   let n := len(data_array);
 
   for i in n => {

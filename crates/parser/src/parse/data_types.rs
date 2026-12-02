@@ -1,14 +1,13 @@
 use crate::{
     Span,
     ast::{
-        RefMutability,
         ffi::{ParserFfiDataType, ParserFfiInnerType},
         types::{GenericTypes, ParserDataType, ParserInnerType},
     },
     lexer::Token,
     parse::{AstParser, AstParserErr, MapWithSpanExt, StatementData, potential_new_line},
 };
-use chumsky::pratt::{infix, left, postfix, prefix};
+use chumsky::pratt::{infix, left, postfix};
 use chumsky::prelude::*;
 use chumsky::{Parser, select};
 use chumsky::{error::Rich, input::ValueInput};
@@ -245,16 +244,6 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
 
                 choice((
                 atom.clone().pratt((
-                    prefix(20, select! {
-                        Token::BitAnd => RefMutability::Ref,
-                        Token::Mut => RefMutability::MutValue,
-                        Token::MutRef => RefMutability::MutRef,
-                    }, |mutability: RefMutability, inner: ParserDataType, _| {
-                        ParserDataType::new(
-                            inner.span,
-                            ParserInnerType::Ref(Box::new(inner), mutability),
-                        )
-                    }),
                     infix(left(30), select! { Token::Not => () }, |err: ParserDataType, _, ok: ParserDataType, _| {
                         ParserDataType::new(
                             Span::new_from_spans(err.span, ok.span),
@@ -286,6 +275,12 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                             ParserInnerType::Option(Box::new(inner)),
                         )
                     }),
+                    postfix(100, just(Token::Dot).ignore_then(just(Token::Mut)), |inner : ParserDataType, _, _| {
+                        ParserDataType::new(
+                            inner.span,
+                            ParserInnerType::Mut(Box::new(inner)),
+                        )
+                    })
                 )), atom,
                 )).boxed()
             },

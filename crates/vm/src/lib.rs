@@ -12,13 +12,7 @@ use crate::{
 use astro_float::Consts;
 use calibre_bytecode::{Reg, VMBlock, VMFunction, VMFunctionCapture, VMRegistry};
 use calibre_lir::{VariableKey, ast::BlockId};
-use calibre_parser::{
-    Span,
-    ast::{
-        RefMutability,
-        types::{ParserDataType, ParserInnerType},
-    },
-};
+use calibre_parser::ast::types::{ParserDataType, ParserInnerType};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
     cell::RefCell,
@@ -55,6 +49,7 @@ pub struct VMFrame {
     pub func_name: Option<VariableKey>,
     pub var_map: Arc<FxHashMap<VariableKey, Reg>>,
     pub alias_slots: Vec<Reg>,
+    pub mut_slots: Arc<FxHashSet<Reg>>,
     profiler_call_id: Option<u64>,
 }
 
@@ -364,6 +359,7 @@ impl VM {
             frame.func_ptr = function as *const VMFunction as usize;
             frame.func_name = Some(function.name.clone());
             frame.var_map = Arc::clone(&function.var_map);
+            frame.mut_slots = Arc::clone(&function.mut_regs);
             frame.alias_slots.clear();
             frame.profiler_call_id = profiler_call_id;
             self.frames.push(frame);
@@ -376,6 +372,7 @@ impl VM {
                 func_name: Some(function.name.clone()),
                 var_map: Arc::clone(&function.var_map),
                 alias_slots: Vec::new(),
+                mut_slots: Arc::clone(&function.mut_regs),
                 profiler_call_id,
             });
         }
@@ -685,12 +682,9 @@ impl VM {
             Some(SlotOrRuntimeValueMut::Slot(x)) => func(&mut x.get()),
             _ => Err(RuntimeError::UnexpectedTypeInConversion {
                 value: Box::new(value.clone()),
-                target_type: ParserInnerType::Ref(
-                    Box::new(ParserDataType::from(ParserInnerType::List(Box::new(
-                        ParserDataType::auto(Span::default()),
-                    )))),
-                    RefMutability::MutRef,
-                ),
+                target_type: ParserInnerType::Mut(Box::new(ParserDataType::from(
+                    ParserInnerType::Dynamic,
+                ))),
             }),
         }
     }

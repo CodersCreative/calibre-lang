@@ -13,7 +13,7 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
-        RefMutability, Substitutable,
+        Substitutable,
         idents::{PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
             AstNode, AstNodeType, VarType,
@@ -324,10 +324,8 @@ impl MiddleEnvironment {
                     self.unify_types(_scope, err, concrete_err, generic_params, subst)?;
                 }
             }
-            MirDataType::Ref(inner, mutability) => {
-                if let MirDataType::Ref(concrete_inner, concrete_mut) = concrete
-                    && mutability == concrete_mut
-                {
+            MirDataType::Mut(inner) => {
+                if let MirDataType::Mut(concrete_inner) = concrete {
                     self.unify_types(_scope, inner, concrete_inner, generic_params, subst)?;
                 }
             }
@@ -885,7 +883,7 @@ impl FromStr for GenericNativeSpec {
             "list.raw_remove" => function(
                 &["T"],
                 vec![
-                    MirDataType::reference(MirDataType::list(generic("T")), RefMutability::MutRef),
+                    MirDataType::mutable(MirDataType::list(generic("T"))),
                     MirDataType::UInt,
                 ],
                 MirDataType::option(generic("T")),
@@ -893,7 +891,7 @@ impl FromStr for GenericNativeSpec {
             "list.raw_insert" => function(
                 &["T"],
                 vec![
-                    MirDataType::reference(MirDataType::list(generic("T")), RefMutability::MutRef),
+                    MirDataType::mutable(MirDataType::list(generic("T"))),
                     MirDataType::Int,
                     generic("T"),
                 ],
@@ -901,10 +899,7 @@ impl FromStr for GenericNativeSpec {
             ),
             "list.binary_search_by" => function(
                 &["T"],
-                vec![MirDataType::reference(
-                    MirDataType::list(generic("T")),
-                    RefMutability::Ref,
-                )],
+                vec![MirDataType::list(generic("T"))],
                 MirDataType::option(MirDataType::Int),
             ),
 

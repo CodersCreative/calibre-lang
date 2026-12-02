@@ -92,8 +92,13 @@ impl VMEvaluation for VMStoreVar {
         if let Some(reg) = vm.current_var_slot(&name) {
             let current = vm.get_reg_value(reg).clone();
 
-            let is_alias = vm.current_frame().alias_slots.contains(&reg)
-                && matches!(current, RuntimeValue::RegRef { .. } | RuntimeValue::Ref(_));
+            let frame = vm.current_frame();
+
+            let is_alias = (frame.alias_slots.contains(&reg) || frame.mut_slots.contains(&reg))
+                && matches!(
+                    current,
+                    RuntimeValue::RegRef { .. } | RuntimeValue::Ref(_) | RuntimeValue::GcRef(_)
+                );
 
             let old = if is_alias {
                 vm.write_alias_target(&current, stored)

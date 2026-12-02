@@ -42,7 +42,6 @@ impl VMEvaluation for VMInstruction {
             VMInstruction::LoadVarRef(x) => x.run(vm, block, ip, prev_block),
 
             // Registers
-            VMInstruction::LoadRegRef(x) => x.run(vm, block, ip, prev_block),
             VMInstruction::Copy(x) => x.run(vm, block, ip, prev_block),
 
             // Binary

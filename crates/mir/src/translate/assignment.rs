@@ -10,7 +10,6 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
-        RefMutability,
         idents::PotentialDollarIdentifier,
         nodes::{
             AstNode, AstNodeType, DestructurePattern, VarType,
@@ -18,7 +17,7 @@ use calibre_parser::{
             assignment::{AstAssignDestructure, AstAssignment},
             conditionals::{AstIf, AstTernary, IfComparisonType, TernaryType},
             declaration::AstDeclaration,
-            memory::{AstDeref, AstRef},
+            memory::AstMut,
         },
         types::ParserDataType,
     },
@@ -42,10 +41,7 @@ impl MiddleEnvironment {
                     .unwrap_or(true)
                     && y
             })?,
-            AstNodeType::DerefStatement(AstDeref { value })
-            | AstNodeType::RefStatement(AstRef { value, .. }) => {
-                self.check_if_mutable(scope, value)?
-            }
+            AstNodeType::Mut(AstMut { value, .. }) => self.check_if_mutable(scope, value)?,
             AstNodeType::FieldAccess(AstField { base, .. })
             | AstNodeType::IndexAccess(AstIndex { base, .. })
             | AstNodeType::ScopeAccess(AstScope { base, .. }) => {
@@ -58,7 +54,7 @@ impl MiddleEnvironment {
             Some(is_mutable)
         } else {
             let ty = node.type_of(self, scope, node.span);
-            Some(ty.is_some_and(|x| matches!(x, MirDataType::Ref(_, RefMutability::MutRef))))
+            Some(ty.is_some_and(|x| matches!(x, MirDataType::Mut(_))))
         }
     }
 }
@@ -177,24 +173,6 @@ impl MirLowering for AstAssignment {
                 }
                 .lower(env, scope, span, None);
             }
-            AstNodeType::DerefStatement(AstDeref {
-                value: deref_target,
-            }) => MirAssignment {
-                identifier: Box::new(
-                    AstNode::new(
-                        span,
-                        AstNodeType::DerefStatement(AstDeref {
-                            value: deref_target,
-                        }),
-                    )
-                    .lower_or_empty(env, scope, span, data_type.clone()),
-                ),
-                value: Box::new(
-                    self.value
-                        .lower_or_empty(env, scope, span, data_type.clone()),
-                ),
-                data_type: MirDataType::Dynamic,
-            },
             AstNodeType::FieldAccess(AstField { base, field }) => MirAssignment {
                 identifier: Box::new(
                     AstNode::new(span, AstNodeType::FieldAccess(AstField { base, field }))

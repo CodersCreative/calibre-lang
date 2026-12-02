@@ -1,8 +1,5 @@
 use crate::{
-    ast::{
-        MirClone, MirDeref, MirDrop, MirMove, MirRef, MirSpawn, types::MirDataType,
-        typing::MirTypable,
-    },
+    ast::{MirClone, MirDrop, MirMove, MirMut, MirSpawn, types::MirDataType, typing::MirTypable},
     environment::MiddleEnvironment,
     scoping::ScopeId,
     symbols::resolve::ResolutionOptions,
@@ -19,7 +16,7 @@ impl MirTypable for MirMove {
         env.symbols
             .variables
             .get(&self.identifier)
-            .map(|x| x.data_type.unwrap_all_refs().clone())
+            .map(|x| x.data_type.unwrap_all_muts().clone())
     }
 }
 
@@ -33,7 +30,7 @@ impl MirTypable for MirClone {
         Some(
             self.value
                 .mir_type_of(env, scope, span)?
-                .unwrap_all_refs()
+                .unwrap_all_muts()
                 .clone(),
         )
     }
@@ -56,35 +53,19 @@ impl MirTypable for MirSpawn {
     }
 }
 
-impl MirTypable for MirDeref {
+impl MirTypable for MirMut {
     fn mir_type_of(
         &self,
         env: &mut MiddleEnvironment,
         scope: ScopeId,
         span: Span,
     ) -> Option<MirDataType> {
-        self.value
-            .mir_type_of(env, scope, span)
-            .map(|x| x.unwrap_all_refs().clone())
-    }
-}
-
-impl MirTypable for MirRef {
-    fn mir_type_of(
-        &self,
-        env: &mut MiddleEnvironment,
-        scope: ScopeId,
-        span: Span,
-    ) -> Option<MirDataType> {
-        Some(MirDataType::Ref(
-            Box::new(
-                self.value
-                    .mir_type_of(env, scope, span)?
-                    .unwrap_all_refs()
-                    .clone(),
-            ),
-            self.mutability,
-        ))
+        Some(MirDataType::Mut(Box::new(
+            self.value
+                .mir_type_of(env, scope, span)?
+                .unwrap_all_muts()
+                .clone(),
+        )))
     }
 }
 

@@ -3,7 +3,7 @@ type Vector2 := struct {
 };
 
 impl Vector2 {
-    const add := fn(self : &mut Self, amount : int = 10) => {
+    const add := fn(self : Self.mut, amount : int = 10) => {
         self.x += amount;
         self.y += amount;
     }

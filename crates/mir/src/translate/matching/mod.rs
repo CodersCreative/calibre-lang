@@ -59,7 +59,7 @@ impl MiddleEnvironment {
     }
 
     fn enum_key_from_data_type(data_type: &MirDataType) -> Option<TypeKey> {
-        match data_type.clone().unwrap_all_refs() {
+        match data_type.clone().unwrap_all_muts() {
             MirDataType::Struct { identifier, .. } => Some(identifier.clone()),
             _ => None,
         }
@@ -126,7 +126,7 @@ impl MiddleEnvironment {
         variant_name: &Ustr,
     ) -> Option<usize> {
         if let Some(dt) = self.resolve_type_from_node(scope, value_node) {
-            return self.enum_variant_index_from_data_type(dt.unwrap_all_refs(), variant_name);
+            return self.enum_variant_index_from_data_type(dt.unwrap_all_muts(), variant_name);
         }
         Self::builtin_enum_variant_index(variant_name)
     }

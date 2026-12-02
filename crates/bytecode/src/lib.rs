@@ -1,8 +1,4 @@
-use crate::instructions::{
-    VMInstruction,
-    registers::VMCopy,
-    variables::{VMDropVar, VMLoadVar, VMLoadVarRef, VMMoveVar, VMStoreVar},
-};
+use crate::instructions::{VMInstruction, registers::VMCopy};
 use calibre_lir::{
     Key, MirDataType, TypeKey, VariableKey,
     ast::{BlockId, LirLiteral},
@@ -119,7 +115,7 @@ impl From<LirFunctionParam> for VMFunctionParam {
     fn from(value: LirFunctionParam) -> Self {
         Self {
             var_type: value.var_type,
-            is_ref: value.data_type.is_ref(),
+            is_ref: value.data_type.is_mut(),
             identifier: value.identifier,
         }
     }
@@ -140,7 +136,6 @@ pub struct VMFunction {
     pub captures: Box<[VMFunctionCapture]>,
     pub returns_value: bool,
     pub blocks: Box<[Option<VMBlock>]>,
-    pub renamed: UstrMap<Ustr>,
     pub reg_count: Reg,
     pub param_regs: Vec<Reg>,
     pub ret_reg: Reg,
@@ -153,85 +148,8 @@ pub struct VMFunction {
     #[serde(default)]
     pub captured_params: usize,
     pub var_map: Arc<FxHashMap<VariableKey, Reg>>,
-}
-
-impl VMFunction {
-    pub fn rename(mut self, mut declared: UstrMap<Ustr>) -> Self {
-        for param in self.params.iter_mut() {
-            let param_name = *param.identifier.name();
-            let new_name = Ustr::from(&format!("{}->{}", param_name, fastrand::u32(0..u32::MAX)));
-            declared.insert(param_name, new_name);
-            let mut new_path = (*param.identifier.fully_qualified_path).clone();
-            new_path.name = Some(new_name);
-            let new_key = VariableKey {
-                fully_qualified_path: Arc::new(new_path),
-                shadow_counter: param.identifier.shadow_counter,
-            };
-
-            param.identifier = new_key;
-        }
-
-        for block in self.blocks.iter_mut().flatten() {
-            for instruction in block.instructions.iter() {
-                match instruction {
-                    VMInstruction::StoreVar(VMStoreVar { name, .. })
-                    | VMInstruction::DropVar(VMDropVar { name })
-                    | VMInstruction::LoadVar(VMLoadVar { name, .. })
-                    | VMInstruction::MoveVar(VMMoveVar { name, .. })
-                    | VMInstruction::LoadVarRef(VMLoadVarRef { name, .. }) => {
-                        if let Some(dest) = block.local_variables.get(*name as usize)
-                            && !declared.contains_key(dest.name())
-                        {
-                            let dest_name = *dest.name();
-                            let new_name = Ustr::from(&format!(
-                                "{}->{}",
-                                dest_name,
-                                fastrand::u32(0..u32::MAX)
-                            ));
-                            declared.insert(dest_name, new_name);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-
-            for var in block.local_variables.iter_mut() {
-                if let Some(new_name) = declared.get(var.name()) {
-                    let mut new_path = (*var.fully_qualified_path).clone();
-                    new_path.name = Some(*new_name);
-                    let new_key = VariableKey {
-                        fully_qualified_path: Arc::new(new_path),
-                        shadow_counter: var.shadow_counter,
-                    };
-                    *var = new_key;
-                }
-            }
-
-            for literal in block.local_literals.iter_mut() {
-                if let VMLiteral::Closure { label, captures: _ } = literal
-                    && let Some(new_name) = declared.get(label.name())
-                {
-                    let mut new_path = (*label.fully_qualified_path).clone();
-                    new_path.name = Some(*new_name);
-                    let new_key = VariableKey {
-                        fully_qualified_path: Arc::new(new_path),
-                        shadow_counter: label.shadow_counter,
-                    };
-                    *label = new_key;
-                }
-            }
-        }
-
-        self.var_map = Arc::new(
-            self.var_map
-                .iter()
-                .map(|(key, reg)| (key.remap(&declared), *reg))
-                .collect(),
-        );
-
-        self.renamed = declared;
-        self
-    }
+    #[serde(default)]
+    pub mut_regs: Arc<FxHashSet<Reg>>,
 }
 
 impl Display for VMFunction {

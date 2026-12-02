@@ -6,15 +6,15 @@ type GenericAnimal := struct {
 impl GenericAnimal {
 	const new := fn (Name Sound : str, Size Intelligence : int) -> Self => return GenericAnimal {Name, Sound, Size, Intelligence};
 	
-	const name := fn (self : &Self) -> str => return self.Name;
+	const name := fn (self : Self) -> str => return self.Name;
 	
-	const sound := fn (self : &Self) -> str => return self.Sound;
+	const sound := fn (self : Self) -> str => return self.Sound;
 	
-	const size := fn (self : &Self) -> int => return self.Size;
+	const size := fn (self : Self) -> int => return self.Size;
 	
-	const intelligence := fn (self : &Self) -> int => return self.Intelligence;
+	const intelligence := fn (self : Self) -> int => return self.Intelligence;
 	
-	const description := fn (self : &Self) -> str => {
+	const description := fn (self : Self) -> str => {
 		return "The animal's name is " & self.name() & ", it makes a " & self.sound() & ", its size is " & self.size() & " and its intelligence level is " & self.intelligence();
 	};
 };
@@ -34,17 +34,17 @@ impl Parrot {
 		NumberWords: int
 	) -> Self => return Parrot {Name, Sound, Size, Intelligence, WingSpan, NumberWords};
 	
-	const name := fn (self : &Self) -> str => return self.Name;
+	const name := fn (self : Self) -> str => return self.Name;
 	
-	const sound := fn (self : &Self) -> str => return self.Sound;
+	const sound := fn (self : Self) -> str => return self.Sound;
 	
-	const size := fn (self : &Self) -> int => return self.Size;
+	const size := fn (self : Self) -> int => return self.Size;
 	
-	const intelligence := fn (self : &Self) -> int => return self.Intelligence;
+	const intelligence := fn (self : Self) -> int => return self.Intelligence;
 	
-	const ChangeNumberWords := fn (self : &mut Self, words : int) => self.NumberWords += words;
+	const ChangeNumberWords := fn (self : Self.mut, words : int) => self.NumberWords += words;
 	
-	const description := fn (self : &Self) -> str => {
+	const description := fn (self : Self) -> str => {
 		return "The animal's name is " & self.Name & ", it makes a " & self.Sound & ", its size is " & self.Size & " and its intelligence level is " & self.Intelligence & ". Its has a wingspan of " & self.WingSpan & " cm and can say " & self.NumberWords & " words.";
 	};
 };
@@ -57,17 +57,17 @@ type Wolf := struct {
 impl Wolf {
 	const new := fn (Name Sound : str, Size Intelligence TerritorySize : int) -> Self => return Wolf {Name, Sound, Size, Intelligence, TerritorySize};
 	
-	const name := fn (self : &Self) -> str => return self.Name;
+	const name := fn (self : Self) -> str => return self.Name;
 	
-	const sound := fn (self : &Self) -> str => return self.Sound;
+	const sound := fn (self : Self) -> str => return self.Sound;
 	
-	const size := fn (self : &Self) -> int => return self.Size;
+	const size := fn (self : Self) -> int => return self.Size;
 	
-	const intelligence := fn (self : &Self) -> int => return self.Intelligence;
+	const intelligence := fn (self : Self) -> int => return self.Intelligence;
 	
-	const SetTerritorySize := fn (self : &mut Self, size : int) => self.TerritorySize := size;
+	const SetTerritorySize := fn (self : Self.mut, size : int) => self.TerritorySize := size;
 	
-	const description := fn (self : &Self) -> str => {
+	const description := fn (self : Self) -> str => {
 		return "The animal's name is " & self.Name & ", it makes a " & self.Sound & ", its size is " & self.Size & " and its intelligence level is " & self.Intelligence & ". Its territory is " & self.TerritorySize & " square miles.";
 	};
 };

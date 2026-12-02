@@ -6,7 +6,7 @@ import * from importshouldntfail;
 @default type Stack := struct { values : list:<int> };
 
 impl Stack {
-	@current_context const smth := fn (self : &Self) => {
+	@current_context const smth := fn (self : Self) => {
 		print(current_context);
 		print(self);
 	};
@@ -31,7 +31,7 @@ type StackList := struct (list:<Stack2>);
 	stacks.0[0].0.values[2] := 80;
 	print("stacks.0[0].0.values[2] = " & stacks.0[0]!.0.values[2]);
 	let mut hashmap : HashMap:<str, str> = HashMap:<str, str>.new(("hello", "world"), ("world", "hello"));
-	if let .Some : let x <- HashMap:<str, str>.get(hashmap.&, "hello") => print(x);
+	if let .Some : let x <- HashMap:<str, str>.get(hashmap, "hello") => print(x);
 	if let .Some : let x <- hashmap.get("world") => print(x);
 	if let .None <- hashmap.get("") => print("none");
 };

@@ -23,7 +23,7 @@ impl ExhaustivenessChecker for EnumExhaustivenessChecker {
         patterns: &[MatchArmType],
         data_type: &MirDataType,
     ) -> Result<ExhaustivenessReport, MiddleErr> {
-        let unwrapped_type = data_type.unwrap_all_refs();
+        let unwrapped_type = data_type.unwrap_all_muts();
 
         let enum_key = match &unwrapped_type {
             MirDataType::Struct { identifier, .. } => identifier,
@@ -99,7 +99,7 @@ impl ExhaustivenessChecker for StructExhaustivenessChecker {
         patterns: &[MatchArmType],
         data_type: &MirDataType,
     ) -> Result<ExhaustivenessReport, MiddleErr> {
-        let unwrapped_type = data_type.unwrap_all_refs();
+        let unwrapped_type = data_type.unwrap_all_muts();
 
         let struct_key = match &unwrapped_type {
             MirDataType::Struct { identifier, .. } => identifier,

@@ -285,8 +285,7 @@ impl AstFormatting for AstNode {
 
             // Memory
             AstNodeType::Drop(x) => x.format(formatter),
-            AstNodeType::RefStatement(x) => x.format(formatter),
-            AstNodeType::DerefStatement(x) => x.format(formatter),
+            AstNodeType::Mut(x) => x.format(formatter),
             AstNodeType::MoveExpression(x) => x.format(formatter),
             AstNodeType::CloneExpression(x) => x.format(formatter),
 

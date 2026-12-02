@@ -1,7 +1,6 @@
 use crate::{
     AlphaRenamable, IdentifiersUsed, ParserError, Span, UstrAlphaRenameState,
     ast::{
-        RefMutability,
         ffi::ParserFfiInnerType,
         idents::ParserText,
         nodes::{
@@ -112,7 +111,7 @@ impl ParserDataType {
                     .map(|p| p.substitute(subst))
                     .collect(),
             },
-            ParserInnerType::Ref(x, m) => ParserInnerType::Ref(Box::new(x.substitute(subst)), m),
+            ParserInnerType::Mut(x) => ParserInnerType::Mut(Box::new(x.substitute(subst))),
             ParserInnerType::StructWithGenerics {
                 identifier,
                 generic_types,
@@ -200,7 +199,7 @@ pub enum ParserInnerType {
         return_type: Box<ParserDataType>,
         parameters: Vec<ParserDataType>,
     },
-    Ref(Box<ParserDataType>, RefMutability),
+    Mut(Box<ParserDataType>),
     Struct(String),
     StructWithGenerics {
         identifier: String,
@@ -277,7 +276,7 @@ impl AlphaRenamable for ParserInnerType {
                     item.rename(state);
                 }
             }
-            ParserInnerType::Ref(x, _) => x.rename(state),
+            ParserInnerType::Mut(x) => x.rename(state),
             // TODO Implement
             ParserInnerType::Scope(_) => {}
         }
@@ -306,12 +305,8 @@ impl ParserDataType {
         }
     }
 
-    pub fn reference(
-        span: Span,
-        inner: ParserDataType,
-        mutability: RefMutability,
-    ) -> ParserDataType {
-        ParserDataType::new(span, ParserInnerType::Ref(Box::new(inner), mutability))
+    pub fn mutable(span: Span, inner: ParserDataType) -> ParserDataType {
+        ParserDataType::new(span, ParserInnerType::Mut(Box::new(inner)))
     }
 
     pub fn function(
@@ -328,9 +323,9 @@ impl ParserDataType {
         )
     }
 
-    pub fn unwrap_all_refs(self) -> Self {
+    pub fn unwrap_all_muts(self) -> Self {
         Self {
-            data_type: self.data_type.unwrap_all_refs().clone(),
+            data_type: self.data_type.unwrap_all_muts().clone(),
             span: self.span,
         }
     }
@@ -340,7 +335,7 @@ impl ParserDataType {
     }
 
     pub fn get_gen(self) -> Option<ParserDataType> {
-        match self.unwrap_all_refs().data_type {
+        match self.unwrap_all_muts().data_type {
             ParserInnerType::StructWithGenerics {
                 identifier,
                 generic_types,
@@ -351,7 +346,7 @@ impl ParserDataType {
 
     pub fn is_int(self) -> bool {
         matches!(
-            self.unwrap_all_refs().data_type,
+            self.unwrap_all_muts().data_type,
             ParserInnerType::Int
                 | ParserInnerType::UInt
                 | ParserInnerType::Byte
@@ -361,7 +356,7 @@ impl ParserDataType {
 
     pub fn is_native(self) -> bool {
         !matches!(
-            self.unwrap_all_refs().data_type,
+            self.unwrap_all_muts().data_type,
             ParserInnerType::Struct(_) | ParserInnerType::StructWithGenerics { .. }
         )
     }
@@ -455,9 +450,9 @@ impl FromStr for ParserInnerType {
 }
 
 impl ParserInnerType {
-    pub fn unwrap_all_refs(&self) -> &Self {
+    pub fn unwrap_all_muts(&self) -> &Self {
         match self {
-            Self::Ref(x, _) => x.data_type.unwrap_all_refs(),
+            Self::Mut(x) => x.data_type.unwrap_all_muts(),
             _ => self,
         }
     }
@@ -471,13 +466,13 @@ impl ParserInnerType {
 
     pub fn is_callable(&self) -> bool {
         matches!(
-            self.unwrap_all_refs(),
+            self.unwrap_all_muts(),
             ParserInnerType::Function { .. } | ParserInnerType::NativeFunction { .. }
         )
     }
 
     pub fn key(&self) -> ParserInnerType {
-        match self.unwrap_all_refs().clone() {
+        match self.unwrap_all_muts().clone() {
             ParserInnerType::StructWithGenerics {
                 identifier,
                 generic_types: _,
@@ -514,8 +509,8 @@ impl ParserInnerType {
         matches!(self, Self::Option(_))
     }
 
-    pub fn is_ref(&self) -> bool {
-        matches!(self, Self::Ref(_, _))
+    pub fn is_mut(&self) -> bool {
+        matches!(self, Self::Mut(_))
     }
 
     pub fn is_never(&self) -> bool {
@@ -584,8 +579,8 @@ impl Display for ParserInnerType {
             Self::Range => write!(f, "range"),
             Self::Auto(_) => write!(f, "auto"),
             Self::DollarIdentifier(x) => write!(f, "${}", x),
-            Self::Ref(typ, mutability) => {
-                write!(f, "{}", mutability.fmt_with_val(&typ.to_string()))
+            Self::Mut(x) => {
+                write!(f, "{}.mut", x)
             }
             Self::Result { err, ok } => write!(f, "{}!{}", err, ok),
             Self::Paren(x) => write!(f, "<{}>", x),

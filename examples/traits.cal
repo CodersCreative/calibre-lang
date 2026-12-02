@@ -4,10 +4,10 @@ type Person := struct {
 }
 
 impl Person {
-	const get_name := fn(self : &Self) -> str => 
+	const get_name := fn(self : Self) -> str => 
 		return self.name;
 
-	const greeting := fn(self : &Self) -> str => 
+	const greeting := fn(self : Self) -> str => 
 		return "Hello " & self.get_name();
 }
 

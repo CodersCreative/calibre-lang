@@ -1,9 +1,9 @@
 import File from std::fs;
 
 trait Person {
-	const get_name : fn (&Self) -> str;
+	const get_name : fn (Self) -> str;
 
-	const greeting := fn (self : &Self) -> str => {
+	const greeting := fn (self : Self) -> str => {
 		return "Hello " & self.get_name();
 	};
 };
@@ -11,7 +11,7 @@ trait Person {
 type User := struct { name : str };
 
 impl Person for User {
-	const get_name := fn (self : &User) -> str => return self.name;
+	const get_name := fn (self : User) -> str => return self.name;
 };
 
 trait Human {

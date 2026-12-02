@@ -9,7 +9,7 @@ use calibre_mir::{
     ast::types::MirDataType,
     symbols::{TypeKey, VariableKey, resolve::Key},
 };
-use calibre_parser::ast::{ObjectMap, RefMutability, comparison::ComparisonOperator};
+use calibre_parser::ast::{ObjectMap, comparison::ComparisonOperator};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Display;
 use ustr::Ustr;
@@ -174,7 +174,7 @@ impl Context {
     ) -> Option<(TypeKey, usize)> {
         let func = registry.functions.get_mut(func_key)?;
 
-        if func.params.is_empty() || !func.params[0].data_type.is_ref() {
+        if func.params.is_empty() || !func.params[0].data_type.is_mut() {
             return None;
         }
 
@@ -540,7 +540,7 @@ impl Context {
         }
 
         if let Some(p) = func.params.first_mut() {
-            p.data_type = MirDataType::Ref(Box::new(state_mir_ty), RefMutability::MutRef);
+            p.data_type = MirDataType::Mut(Box::new(state_mir_ty));
         }
 
         func.referenced_params |= 1;

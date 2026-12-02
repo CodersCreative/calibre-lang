@@ -5,7 +5,7 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
-        ObjectType, RefMutability,
+        ObjectType,
         comparison::ComparisonOperator,
         idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
@@ -16,7 +16,7 @@ use calibre_parser::{
             declaration::AstDeclaration,
             functions::{AstFunction, CallArg, FunctionHeader, FunctionParam},
             literals::AstStruct,
-            memory::AstRef,
+            memory::AstMut,
             misc::StandaloneTag,
             types::AstImpl,
         },
@@ -25,19 +25,19 @@ use calibre_parser::{
 };
 use ustr::Ustr;
 
-fn self_param(span: Span, type_name: &str, mutability: RefMutability) -> FunctionParam {
+fn self_param(span: Span, type_name: &str, is_mutable: bool) -> FunctionParam {
     FunctionParam {
-        var_type: if mutability == RefMutability::MutRef {
+        var_type: if is_mutable {
             VarType::Mutable
         } else {
             VarType::Immutable
         },
         identifier: PotentialDollarIdentifier::new(span, "self"),
-        data_type: Some(ParserDataType::reference(
-            span,
-            ParserDataType::object(span, type_name),
-            mutability,
-        )),
+        data_type: Some(if is_mutable {
+            ParserDataType::mutable(span, ParserDataType::object(span, type_name))
+        } else {
+            ParserDataType::object(span, type_name)
+        }),
         default: None,
     }
 }
@@ -105,7 +105,7 @@ impl MiddleEnvironment {
                         let method = method(
                             span,
                             format!("get_{field}"),
-                            vec![self_param(span, &name, RefMutability::Ref)],
+                            vec![self_param(span, &name, false)],
                             ty.clone(),
                             AstNode::ret(self_member(span, *field)),
                         );
@@ -116,10 +116,7 @@ impl MiddleEnvironment {
                         let method = method(
                             span,
                             format!("set_{field}"),
-                            vec![
-                                self_param(span, &name, RefMutability::MutRef),
-                                value_param(span, ty),
-                            ],
+                            vec![self_param(span, &name, true), value_param(span, ty)],
                             ty.clone(),
                             AstNode::ret(AstNode::new(
                                 span,
@@ -150,10 +147,7 @@ impl MiddleEnvironment {
                         let method = method(
                             span,
                             format!("with_{field}"),
-                            vec![
-                                self_param(span, &name, RefMutability::Ref),
-                                value_param(span, ty),
-                            ],
+                            vec![self_param(span, &name, false), value_param(span, ty)],
                             ParserDataType::object(span, &name),
                             AstNode::ret(AstNode::new(
                                 span,
@@ -168,33 +162,15 @@ impl MiddleEnvironment {
 
                         methods.push(method);
                     }
-                    "get_ref" => {
-                        let method = method(
-                            span,
-                            format!("get_{field}_ref"),
-                            vec![self_param(span, &name, RefMutability::Ref)],
-                            ParserDataType::reference(span, ty.clone(), RefMutability::Ref),
-                            AstNode::ret(AstNode::new(
-                                span,
-                                AstNodeType::RefStatement(AstRef {
-                                    mutability: RefMutability::Ref,
-                                    value: Box::new(self_member(span, *field)),
-                                }),
-                            )),
-                        );
-
-                        methods.push(method);
-                    }
                     "get_mut" => {
                         let method = method(
                             span,
                             format!("get_{field}_mut"),
-                            vec![self_param(span, &name, RefMutability::MutRef)],
-                            ParserDataType::reference(span, ty.clone(), RefMutability::MutRef),
+                            vec![self_param(span, &name, true)],
+                            ParserDataType::mutable(span, ty.clone()),
                             AstNode::ret(AstNode::new(
                                 span,
-                                AstNodeType::RefStatement(AstRef {
-                                    mutability: RefMutability::MutRef,
+                                AstNodeType::Mut(AstMut {
                                     value: Box::new(self_member(span, *field)),
                                 }),
                             )),
@@ -238,45 +214,25 @@ impl MiddleEnvironment {
             for tag in tags {
                 let tag_name = tag.tag.text.as_str();
 
-                let (suffix, mutability, payload_type, payload_value) = match tag_name {
+                let (suffix, is_mutable, payload_type, payload_value) = match tag_name {
                     "get" => (
                         String::new(),
-                        RefMutability::Ref,
+                        false,
                         payload
                             .clone()
                             .unwrap_or_else(|| ParserDataType::new(span, ParserInnerType::Bool)),
                         self_member(span, *variant),
                     ),
-                    "get_ref" => (
-                        String::from("_ref"),
-                        RefMutability::Ref,
-                        match payload {
-                            Some(ty) => {
-                                ParserDataType::reference(span, ty.clone(), RefMutability::Ref)
-                            }
-                            None => ParserDataType::new(span, ParserInnerType::Bool),
-                        },
-                        AstNode::new(
-                            span,
-                            AstNodeType::RefStatement(AstRef {
-                                mutability: RefMutability::Ref,
-                                value: Box::new(self_member(span, *variant)),
-                            }),
-                        ),
-                    ),
                     "get_mut" => (
                         String::from("_mut"),
-                        RefMutability::MutRef,
+                        true,
                         match payload {
-                            Some(ty) => {
-                                ParserDataType::reference(span, ty.clone(), RefMutability::MutRef)
-                            }
+                            Some(ty) => ParserDataType::mutable(span, ty.clone()),
                             None => ParserDataType::new(span, ParserInnerType::Bool),
                         },
                         AstNode::new(
                             span,
-                            AstNodeType::RefStatement(AstRef {
-                                mutability: RefMutability::MutRef,
+                            AstNodeType::Mut(AstMut {
                                 value: Box::new(self_member(span, *variant)),
                             }),
                         ),
@@ -322,7 +278,7 @@ impl MiddleEnvironment {
                 let method = method(
                     span,
                     format!("get_{variant}{suffix}"),
-                    vec![self_param(span, &name, mutability)],
+                    vec![self_param(span, &name, is_mutable)],
                     return_type,
                     body,
                 );

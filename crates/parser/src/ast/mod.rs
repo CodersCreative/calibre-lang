@@ -69,37 +69,6 @@ impl FromStr for Operator {
     }
 }
 
-#[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum RefMutability {
-    Value,
-    Ref,
-    MutRef,
-    MutValue,
-}
-
-impl RefMutability {
-    pub fn fmt_with_val(&self, val: &str) -> String {
-        match self {
-            Self::MutRef | Self::MutValue => {
-                format!("{} {}", self, val)
-            }
-            _ => format!("{}{}", self, val),
-        }
-    }
-}
-
-impl Display for RefMutability {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Value => write!(f, ""),
-            Self::Ref => write!(f, "&"),
-            Self::MutRef => write!(f, "&mut"),
-            Self::MutValue => write!(f, "mut"),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ObjectType<T> {
     Map(Vec<(Ustr, T)>),

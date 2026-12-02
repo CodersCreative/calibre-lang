@@ -46,8 +46,6 @@ pub enum Token<'a> {
     Face,
     #[token(":<")]
     Vampire,
-    #[token("&mut")]
-    MutRef,
     #[token("::")]
     Scope,
     #[token("@")]
@@ -320,7 +318,6 @@ impl FromStr for Token<'static> {
             "Walrus" => Ok(Token::Walrus),
             "Face" => Ok(Token::Face),
             "Vampire" => Ok(Token::Vampire),
-            "MutRef" => Ok(Token::MutRef),
             "Scope" => Ok(Token::Scope),
             "At" => Ok(Token::At),
             "Dollar" => Ok(Token::Dollar),
@@ -464,7 +461,6 @@ impl<'a> Token<'a> {
             Token::Walrus => "Walrus",
             Token::Face => "Face",
             Token::Vampire => "Vampire",
-            Token::MutRef => "MutRef",
             Token::Scope => "Scope",
             Token::At => "At",
             Token::Dollar => "Dollar",

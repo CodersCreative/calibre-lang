@@ -14,7 +14,7 @@ use crate::ast::{
         literals::{AstDataType, AstEnum, AstRange, AstStruct, AstTuple},
         loops::{AstIter, AstLoop, LoopType},
         matching::{AstFnMatch, AstMatch, MatchBody},
-        memory::{AstClone, AstDeref, AstMove, AstRef},
+        memory::{AstClone, AstMove, AstMut},
         misc::{AstImport, AstParen, AstTag, AstTest},
         scopes::AstScopeDef,
         spawn::{AstSelect, AstSpawn},
@@ -175,11 +175,6 @@ pub trait NodeVisitor {
                     values: values.into_iter().map(|n| self.visit(n)).collect(),
                 })
             }
-            AstNodeType::DerefStatement(AstDeref { value }) => {
-                AstNodeType::DerefStatement(AstDeref {
-                    value: Box::new(self.visit(*value)),
-                })
-            }
             AstNodeType::VariableDeclaration(AstDeclaration {
                 var_type,
                 identifier,
@@ -334,12 +329,9 @@ pub trait NodeVisitor {
                 AstNodeType::SelectStatement(AstSelect { arms })
             }
             AstNodeType::Emit(emit_type) => AstNodeType::Emit(emit_type),
-            AstNodeType::RefStatement(AstRef { mutability, value }) => {
-                AstNodeType::RefStatement(AstRef {
-                    mutability,
-                    value: Box::new(self.visit(*value)),
-                })
-            }
+            AstNodeType::Mut(AstMut { value }) => AstNodeType::Mut(AstMut {
+                value: Box::new(self.visit(*value)),
+            }),
             AstNodeType::DataType(AstDataType { data_type }) => {
                 AstNodeType::DataType(AstDataType { data_type })
             }
@@ -546,7 +538,6 @@ pub trait NodeAnalyzer {
             | AstNodeType::IsExpression(AstIs { value, .. })
             | AstNodeType::FieldAccess(AstField { base: value, .. })
             | AstNodeType::ScopeAccess(AstScope { base: value, .. })
-            | AstNodeType::DerefStatement(AstDeref { value })
             | AstNodeType::DestructureDeclaration(AstDeclareDestructure { value, .. })
             | AstNodeType::DestructureAssignment(AstAssignDestructure { value, .. })
             | AstNodeType::MoveExpression(AstMove { value })

@@ -47,7 +47,6 @@ impl VMFunction {
             captures: Vec::new().into_boxed_slice(),
             returns_value: false,
             blocks: lower.blocks,
-            renamed: UstrMap::default(),
             reg_count: lower.reg_count,
             param_regs: lower.param_regs,
             ret_reg: lower.ret_reg,
@@ -60,6 +59,7 @@ impl VMFunction {
             referenced_params: 0,
             captured_params: 0,
             var_map: lower.var_map,
+            mut_regs: lower.mut_regs,
         }
     }
 }
@@ -84,6 +84,7 @@ pub(crate) struct FunctionLowering {
     is_global: bool,
     referenced_variables: FxHashSet<VariableKey>,
     var_map: Arc<FxHashMap<VariableKey, Reg>>,
+    mut_regs: Arc<FxHashSet<Reg>>,
 }
 
 impl FunctionLowering {
@@ -128,7 +129,6 @@ impl FunctionLowering {
                 .into_boxed_slice(),
             returns_value: !lower.func.return_type.is_null(),
             blocks: lower.blocks,
-            renamed: UstrMap::default(),
             reg_count: lower.reg_count,
             param_regs: lower.param_regs,
             ret_reg: lower.ret_reg,
@@ -141,6 +141,7 @@ impl FunctionLowering {
             referenced_params: lower.func.referenced_params,
             captured_params: lower.func.captured_params,
             var_map: lower.var_map,
+            mut_regs: lower.mut_regs,
         }
     }
 
@@ -245,6 +246,39 @@ impl FunctionLowering {
             }
         }
 
+        let mut mut_keys: FxHashSet<VariableKey> = func
+            .params
+            .iter()
+            .filter_map(|param| {
+                if param.data_type.is_mut() {
+                    Some(param.identifier.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        for block in func.blocks.iter().flatten() {
+            for instr in &block.instructions {
+                if let LirNodeType::Declare(decl) = &instr.node_type
+                    && decl.data_type.is_mut()
+                {
+                    mut_keys.insert(decl.dest.clone());
+                }
+            }
+        }
+
+        for capture in &func.captures {
+            if capture.data_type.is_mut() {
+                mut_keys.insert(capture.name.clone());
+            }
+        }
+
+        let mut_regs: FxHashSet<Reg> = mut_keys
+            .iter()
+            .filter_map(|key| var_map.get(key).copied())
+            .collect();
+
         let assign_regs: Vec<Vec<Option<Reg>>> = func
             .blocks
             .iter()
@@ -291,6 +325,7 @@ impl FunctionLowering {
             is_global,
             referenced_variables,
             var_map: Arc::new(var_map),
+            mut_regs: Arc::new(mut_regs),
         }
     }
 

@@ -20,7 +20,7 @@ impl ExhaustivenessChecker for IntegerExhaustivenessChecker {
         patterns: &[MatchArmType],
         data_type: &MirDataType,
     ) -> Result<ExhaustivenessReport, MiddleErr> {
-        if !data_type.unwrap_all_refs().is_int() {
+        if !data_type.unwrap_all_muts().is_int() {
             return Ok(ExhaustivenessReport::exhaustive());
         }
 

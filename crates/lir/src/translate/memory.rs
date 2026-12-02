@@ -8,14 +8,12 @@ Drop
 */
 
 use crate::{
-    ast::{
-        LirClone, LirDeref, LirDrop, LirLValue, LirMove, LirNodeType, LirRef, LirRefLoad, LirSpawn,
-    },
+    ast::{LirClone, LirDrop, LirMove, LirNodeType, LirRef, LirRefLoad, LirSpawn},
     environment::LirEnvironment,
     translate::LirLowering,
 };
 use calibre_mir::ast::{
-    MiddleNodeType, MirClone, MirDeref, MirDrop, MirIdentifier, MirMove, MirRef, MirSpawn,
+    MiddleNodeType, MirClone, MirDrop, MirIdentifier, MirMove, MirMut, MirSpawn,
 };
 use calibre_parser::Span;
 
@@ -46,23 +44,7 @@ impl LirLowering for MirSpawn {
     }
 }
 
-impl LirLowering for MirDeref {
-    #[inline(always)]
-    fn lower<'a>(self, env: &mut LirEnvironment<'a>, _span: Span) -> LirNodeType {
-        LirNodeType::Deref(LirDeref {
-            value: Box::new(env.lower_node(*self.value)),
-        })
-    }
-
-    fn lower_lvalue<'a>(self, env: &mut LirEnvironment<'a>, _span: Span) -> Option<LirLValue>
-    where
-        Self: Sized,
-    {
-        Some(LirLValue::Ptr(Box::new(env.lower_node(*self.value))))
-    }
-}
-
-impl LirLowering for MirRef {
+impl LirLowering for MirMut {
     #[inline(always)]
     fn lower<'a>(self, env: &mut LirEnvironment<'a>, _span: Span) -> LirNodeType {
         if let MiddleNodeType::Identifier(MirIdentifier { identifier }) = self.value.node_type {

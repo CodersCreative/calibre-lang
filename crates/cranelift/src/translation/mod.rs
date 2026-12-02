@@ -266,11 +266,11 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         mut value: CompiledValue,
         target: &MirDataType,
     ) -> Result<CompiledValue, Box<dyn Error>> {
-        if target.is_ref() {
+        if target.is_mut() {
             return Ok(value);
         }
 
-        while let MirDataType::Ref(inner, _) = value.data_type.clone() {
+        while let MirDataType::Mut(inner) = value.data_type.clone() {
             let payload = self.runtime_call("calibre_deref", &[value.value])?;
             value = CompiledValue::new(payload, *inner);
         }
@@ -453,8 +453,8 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             let var = self.builder.declare_var(cl_ty);
 
             let needs_box = function.captured_params & (1 << i) != 0
-                || (function.referenced_params & (1 << i) != 0 && !param.data_type.is_ref())
-                || (param.var_type == VarType::Mutable && !param.data_type.is_ref());
+                || (function.referenced_params & (1 << i) != 0 && !param.data_type.is_mut())
+                || (param.var_type == VarType::Mutable && !param.data_type.is_mut());
 
             if let Some(&value) = block_params.get(i + param_offset) {
                 let value = CompiledValue::new(value, param.data_type.clone());
@@ -483,7 +483,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 }
 
                 let value =
-                    if param.var_type == VarType::Mutable && !param.data_type.is_ref() {
+                    if param.var_type == VarType::Mutable && !param.data_type.is_mut() {
                         let func_id = self.runtime_functions.get("calibre_deep_clone").ok_or(
                             String::from("calibre_deep_clone not found in runtime_functions"),
                         )?;

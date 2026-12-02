@@ -172,13 +172,13 @@ const main := fn => {
 	
 	// Examples of mutable references and capturing
 	fn => {
-		let mut maybe_mut := maybe.&mut;
-		maybe_mut.* += 1;
+		let mut maybe_mut := maybe.mut;
+		maybe_mut += 1;
 	}();
 	
 	=> {
-		let mut maybe_mut := maybe.&mut;
-		maybe_mut.* += 1;
+		let mut maybe_mut := maybe.mut;
+		maybe_mut += 1;
 	};
 	
 	print("option map => " & maybe);

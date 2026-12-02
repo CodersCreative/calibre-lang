@@ -22,7 +22,7 @@ impl ExhaustivenessChecker for ResultExhaustivenessChecker {
         patterns: &[MatchArmType],
         data_type: &MirDataType,
     ) -> Result<ExhaustivenessReport, MiddleErr> {
-        if !data_type.unwrap_all_refs().is_result() {
+        if !data_type.unwrap_all_muts().is_result() {
             return Ok(ExhaustivenessReport::exhaustive());
         }
 
@@ -78,7 +78,7 @@ impl ExhaustivenessChecker for OptionExhaustivenessChecker {
         patterns: &[MatchArmType],
         data_type: &MirDataType,
     ) -> Result<ExhaustivenessReport, MiddleErr> {
-        if !data_type.unwrap_all_refs().is_option() {
+        if !data_type.unwrap_all_muts().is_option() {
             return Ok(ExhaustivenessReport::exhaustive());
         }
 

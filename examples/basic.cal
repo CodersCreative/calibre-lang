@@ -1,7 +1,7 @@
 @default type Stack := struct { values : list:<int> };
 
 impl Stack {
-	const smth := fn (self : &Self) => {
+	const smth := fn (self : Self) => {
 		print(self);
 	};
 };

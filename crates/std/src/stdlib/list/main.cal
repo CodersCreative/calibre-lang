@@ -5,37 +5,37 @@
 
 impl<T> list:<T> {
 	@pure
-	const len := fn (self : &list:<T>) -> uint => return len(self);
+	const len := fn (self : list:<T>) -> uint => return len(self);
 
 	@pure
-	const is_empty := fn (self : &list:<T>) -> bool => return len(self) = 0u;
+	const is_empty := fn (self : list:<T>) -> bool => return len(self) = 0u;
 
 	@pure
-	const first := fn (self : &list:<T>) -> &T? => return self[0];
+	const first := fn (self : list:<T>) -> T? => return self[0];
 
 	@pure
-	const last := fn (self : &list:<T>) -> &T? => {
+	const last := fn (self : list:<T>) -> T? => {
 		return self[-1];
 	};
 
 	@pure
-	const contains := fn (self : &list:<T>, needle : &T) -> bool => {
+	const contains := fn (self : list:<T>, needle : T) -> bool => {
 		for i in len(self) => if self[i]! = needle => return true;
 		return false;
 	};
 
 	@pure
-	const index_of := fn (self : &list:<T>, needle : &T) -> uint? => {
+	const index_of := fn (self : list:<T>, needle : T) -> uint? => {
 		for i in len(self) => if self[i]! = needle => return some(i as! uint);
 		return none;
 	};
 
 	@pure
-	const last_index_of := fn (self : &list:<T>, needle : &T) -> uint? => {
+	const last_index_of := fn (self : list:<T>, needle : T) -> uint? => {
 		let mut i := len(self) - 1;
 		
 		for i >= 0 => {
-			let value : &T? = self[i]!;
+			let value : T? = self[i]!;
 			if value = needle => return some(i as! uint);
 			if i = 0 => return none;
 			i -= 1;
@@ -45,7 +45,7 @@ impl<T> list:<T> {
 	};
 
 	@pure
-	const count := fn (self : &list:<T>, needle : &T) -> uint => {
+	const count := fn (self : list:<T>, needle : T) -> uint => {
 		let mut n := 0u;
 		for i in len(self) => if self[i]! = needle => n += 1u;
 		return n;
@@ -70,31 +70,31 @@ impl<T> list:<T> {
 		return out;
 	};
 
-	const pop := fn (self : &mut list:<T>) -> T? => {
+	const pop := fn (self : list:<T>.mut) -> T? => {
 		let l := len(self);
 		if l = 0u => return none;
 		return raw_remove(self, l - 1);
 	};
 
-	const clear := fn (self : &mut list:<T>) => {
+	const clear := fn (self : list:<T>.mut) => {
 		self := move list:<T>[];
 	};
 
-	const remove := fn (self : &mut list:<T>, idx : uint) -> T? => {
+	const remove := fn (self : list:<T>.mut, idx : uint) -> T? => {
 		return raw_remove(self, idx);
 	};
 
-	const remove_value := fn (self : &mut list:<T>, needle : &T) -> bool => {
+	const remove_value := fn (self : list:<T>.mut, needle : T) -> bool => {
 		let idx := try self.index_of(needle) => return false;
 		let _ := raw_remove(self, idx);
 		return true;
 	};
 
-	const insert := fn (self : &mut list:<T>, idx : int, value : T) -> bool => {
+	const insert := fn (self : list:<T>.mut, idx : int, value : T) -> bool => {
 		return raw_insert(self, idx, value);
 	};
 
-	const extend := fn (self : &mut list:<T>, other : list:<T>) => {
+	const extend := fn (self : list:<T>.mut, other : list:<T>) => {
 		for i in len(other) => self <<= other[i]!;
 	};
 
@@ -111,7 +111,7 @@ impl<T> list:<T> {
 	const binary_search := fn (self : list:<T>, needle : T, compare : fn (T, T) -> int) -> int? => return binary_search_by(self, needle, compare);
 
 	@pure
-	const join := fn (self : &list:<str>, sep : str = "") -> str => {
+	const join := fn (self : list:<str>, sep : str = "") -> str => {
 		let mut out := "";
 		
 		for i in len(self) => {
