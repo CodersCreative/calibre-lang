@@ -262,7 +262,7 @@ impl MiddleEnvironment {
         add("list", true);
         add("collections", true);
         add("str", true);
-        add("env", true);
+        add("env", false);
         add("range", true);
         add("crypto", false);
         add("regex", false);

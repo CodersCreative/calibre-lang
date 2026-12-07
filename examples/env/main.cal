@@ -1,0 +1,21 @@
+import Vars from std::env;
+import Path from std::fs;
+
+@current_context const main := fn => {
+	match Vars.load_all(Path.new(current_context.path.replace("main.cal", "example.env"))) {
+		.Ok : let n => {
+			print(n);
+			print(Vars.get("TEST_GREETING"));
+			print(Vars.get("TEST_EXPORTED"));
+			print(Vars.get("TEST_NUMBER"));
+			print(Vars.get("EMPTY_VAR"));
+			print(Vars.get("SPACED_KEY"));
+		},
+		.Err : let e => panic(e)
+	};
+
+	match Vars.load_all(Path.new(current_context.path.replace("main.cal", "missing.env"))) {
+		.Ok : let n => print(n),
+		.Err : let e => print(e)
+	};
+};

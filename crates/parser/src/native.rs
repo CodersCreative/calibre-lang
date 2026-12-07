@@ -201,6 +201,14 @@ impl ParserDataType {
                         ],
                     )))),
                 ),
+                (
+                    "env.load_all",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::UInt)),
+                    },
+                ),
                 #[cfg(feature = "native")]
                 (
                     "fs.dir_create",

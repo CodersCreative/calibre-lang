@@ -1,7 +1,8 @@
 use crate::values::{
-    Value, aggregate::GcAggregate, enums::calibre_option_none, list::GcList, string::GcString,
+    Value, aggregate::GcAggregate, enums::calibre_option_none, host::GcHost, list::GcList,
+    string::GcString,
 };
-use std::{env, sync::LazyLock};
+use std::{env, path::PathBuf, sync::LazyLock};
 use wasm_sync::Mutex;
 
 pub static PROGRAM_ARGS: LazyLock<Mutex<Vec<String>>> =
@@ -84,4 +85,74 @@ pub extern "C" fn calibre_env_vars() -> *mut GcList {
             .collect(),
     }
     .alloc()
+}
+
+fn parse_dotenv(content: &str) -> Vec<(String, String)> {
+    content
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                return None;
+            }
+
+            let line = line.strip_prefix("export ").unwrap_or(line).trim_start();
+            let (key, value) = line.split_once('=')?;
+            let key = key.trim();
+            if key.is_empty() {
+                return None;
+            }
+
+            let value = value.trim();
+            let value = if value.len() >= 2
+                && ((value.starts_with('"') && value.ends_with('"'))
+                    || (value.starts_with('\'') && value.ends_with('\'')))
+            {
+                &value[1..value.len() - 1]
+            } else {
+                value
+            };
+
+            Some((key.to_string(), value.to_string()))
+        })
+        .collect()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_env_load_all(path: *mut GcHost) -> *mut GcAggregate {
+    if path.is_null() {
+        return Value::String(
+            GcString {
+                data: String::from("null ptr"),
+            }
+            .alloc(),
+        )
+        .err();
+    }
+
+    let path_buf = unsafe {
+        (*path)
+            .data
+            .as_any()
+            .downcast_ref::<PathBuf>()
+            .expect("Invalid type when downcasting host")
+    };
+
+    match std::fs::read_to_string(path_buf) {
+        Ok(content) => {
+            let mut count = 0u64;
+            for (key, value) in parse_dotenv(&content) {
+                unsafe { std::env::set_var(&key, &value) };
+                count += 1;
+            }
+            Value::UInt(count).ok()
+        }
+        Err(e) => Value::String(
+            GcString {
+                data: e.to_string(),
+            }
+            .alloc(),
+        )
+        .err(),
+    }
 }

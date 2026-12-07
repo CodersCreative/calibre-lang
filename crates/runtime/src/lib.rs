@@ -337,6 +337,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_env_vars",
             ptr: native::env::calibre_env_vars as *const u8,
         },
+        RuntimeSymbol {
+            name: "calibre_env_load_all",
+            ptr: native::env::calibre_env_load_all as *const u8,
+        },
         // native str
         RuntimeSymbol {
             name: "calibre_str_char_lowercase",

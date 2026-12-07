@@ -1,3 +1,5 @@
+import Path from std::fs;
+
 type Args := struct { };
 type Vars := struct { };
 
@@ -42,4 +44,6 @@ impl Vars {
 	const remove := fn (name : str) => remove_var(name);
 
 	const vars := fn -> list:<<str, str>> => return vars();
+
+	const load_all := fn (path : Path) -> str!uint => return load_all(path.inner);
 };
