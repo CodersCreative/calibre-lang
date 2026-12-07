@@ -89,14 +89,6 @@ pub extern "C" fn calibre_net_tcp_connect(host: *mut GcString, port: i64) -> *mu
             .set_nonblocking(false)
             .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
 
-        stream
-            .set_read_timeout(Some(Duration::from_secs(3)))
-            .map_err(|e| format!("failed to set read timeout on {addr}: {e}"))?;
-
-        stream
-            .set_write_timeout(Some(Duration::from_secs(3)))
-            .map_err(|e| format!("failed to set write timeout on {addr}: {e}"))?;
-
         Ok(stream)
     })();
 
@@ -200,14 +192,6 @@ pub extern "C" fn calibre_net_tcp_accept(listener: *mut GcHost) -> *mut GcAggreg
             .0
             .accept()
             .map_err(|e| format!("failed to accept connection: {e}"))?;
-
-        stream
-            .set_read_timeout(Some(Duration::from_secs(3)))
-            .map_err(|e| format!("failed to set read timeout on accepted stream: {e}"))?;
-
-        stream
-            .set_write_timeout(Some(Duration::from_secs(3)))
-            .map_err(|e| format!("failed to set write timeout on accepted stream: {e}"))?;
 
         Ok(stream)
     })();

@@ -10,7 +10,7 @@ const REPLY_TIMEOUT_MS := 120000u;
 const LISTEN_PORT := 8787;
 
 type Job := struct {
-	respond : Channel:<str>.mut,
+	respond : Channel:<str>,
 	data : str
 };
 
@@ -126,7 +126,7 @@ const handle_request := fn (raw : str, base_url : str, api_key : str, mut model 
 const worker := fn (jobs : Channel:<Job>, base_url : str, api_key : str, model : str) => {
 	for !jobs.closed() => {
 		match jobs.get() {
-			.Some : let job => {
+			.Some : mut job => {
 				let response := handle_request(job.data, base_url, api_key, model);
 				job.respond.send(response);
 			},
@@ -141,7 +141,7 @@ const handle_connection := fn (stream : TcpStream, jobs : Channel:<Job>.mut) => 
 		if len(line) = 0 => break;
 
 		let mut respond := Channel:<str>.new();
-		emit jobs <- Job { respond : respond.mut, data : line };
+		emit jobs <- Job { respond : respond, data : line };
 
 		match respond.get(REPLY_TIMEOUT_MS) {
 			.Some : let response => {

@@ -266,6 +266,26 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         mut value: CompiledValue,
         target: &MirDataType,
     ) -> Result<CompiledValue, Box<dyn Error>> {
+        fn mut_depth(data_type: &MirDataType) -> usize {
+            let mut depth = 0;
+            let mut current = data_type;
+            while let MirDataType::Mut(inner) = current {
+                depth += 1;
+                current = inner;
+            }
+            depth
+        }
+
+        let target_depth = mut_depth(target);
+
+        while mut_depth(&value.data_type) > target_depth {
+            let MirDataType::Mut(inner) = value.data_type.clone() else {
+                break;
+            };
+            let payload = self.runtime_call("calibre_deref", &[value.value])?;
+            value = CompiledValue::new(payload, *inner);
+        }
+
         if target.is_mut() {
             return Ok(value);
         }

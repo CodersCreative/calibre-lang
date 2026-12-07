@@ -218,14 +218,6 @@ impl NativeFunction for TcpConnect {
                 .set_nonblocking(false)
                 .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
 
-            stream
-                .set_read_timeout(Some(Duration::from_secs(3)))
-                .map_err(|e| format!("failed to set read timeout on {addr}: {e}"))?;
-
-            stream
-                .set_write_timeout(Some(Duration::from_secs(3)))
-                .map_err(|e| format!("failed to set write timeout on {addr}: {e}"))?;
-
             Ok(RuntimeValue::Host(Arc::new(Mutex::new(
                 HostTcpStream::from(stream),
             ))))
@@ -339,14 +331,6 @@ impl NativeFunction for TcpAccept {
                     .0
                     .accept()
                     .map_err(|e| format!("failed to accept connection: {e}"))?;
-
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(3)))
-                    .map_err(|e| format!("failed to set read timeout on accepted stream: {e}"))?;
-
-                stream
-                    .set_write_timeout(Some(Duration::from_secs(3)))
-                    .map_err(|e| format!("failed to set write timeout on accepted stream: {e}"))?;
 
                 Ok(RuntimeValue::Host(Arc::new(Mutex::new(
                     HostTcpStream::from(stream),
