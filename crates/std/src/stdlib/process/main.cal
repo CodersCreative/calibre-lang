@@ -52,7 +52,7 @@ impl Process {
 		fn (command : str) -> str!ProcessResult => return Process.raw(ExecOptions {command, args : list:<str>[], cwd : none, shell : true, stdin : none, check : false});
 
 	const which := fn (program : str) -> str? => {
-		let out := try Process.shell("command -v " & program) : _ => return none;
+		let out := try Process.shell("command -v " & program) => return none;
 		let path := out.stdout.trim();
 		if len(path) = 0 => return none else => return some(path);
 	};

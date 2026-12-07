@@ -10,6 +10,7 @@ target/
 **test*.txt
 **.log
 **.idea
+**/.env
 rustc-ice-*.txt
 
 # Node artifacts

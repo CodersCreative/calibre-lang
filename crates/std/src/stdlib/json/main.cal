@@ -7,6 +7,7 @@ impl JsonValue {
 		return ok(JsonValue { inner });
 	};
 
+	@pure
 	const stringify := fn (self : JsonValue) -> str!str => return stringify_value(self.inner);
 
 	@pure
@@ -46,7 +47,7 @@ impl JsonValue {
 		};
 	};
 
-	const push := fn (self : JsonValue, value : JsonValue) => array_push(self.inner, value.inner);
+	const push := fn (self : JsonValue.mut, value : JsonValue) => array_push(self.inner, value.inner);
 
 	const object := fn -> JsonValue => return JsonValue { inner : object_new() };
 
@@ -69,11 +70,11 @@ impl JsonValue {
 	};
 };
 
-@overload("[]=") fn (self : JsonValue, key : str, value : JsonValue) => {
+@overload("[]=") fn (self : JsonValue.mut, key : str, value : JsonValue) => {
 	object_set(self.inner, key, value.inner);
 };
 
-@overload("[]=") fn (self : JsonValue, index : int, value : JsonValue) => {
+@overload("[]=") fn (self : JsonValue.mut, index : int, value : JsonValue) => {
 	array_set(self.inner, index, value.inner);
 };
 

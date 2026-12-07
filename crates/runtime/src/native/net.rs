@@ -253,6 +253,51 @@ pub extern "C" fn calibre_net_tcp_read(stream: *mut GcHost, len: i64) -> *mut Gc
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn calibre_net_tcp_read_line(stream: *mut GcHost) -> *mut GcAggregate {
+    let Some(stream) = downcast_stream(stream) else {
+        return Value::string("invalid tcp stream").err();
+    };
+
+    let result = (|| -> Result<String, String> {
+        let mut guard = stream
+            .0
+            .lock()
+            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
+
+        let mut out = Vec::new();
+        let mut byte = [0u8; 1];
+
+        loop {
+            match guard.read(&mut byte) {
+                Ok(0) => break,
+                Ok(_) => {
+                    out.push(byte[0]);
+                    if byte[0] == b'\n' {
+                        break;
+                    }
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    return Err(format!("failed to read from tcp stream: {e}"));
+                }
+                Err(e) => return Err(format!("failed to read from tcp stream: {e}")),
+            }
+        }
+
+        Ok(String::from_utf8_lossy(&out).to_string())
+    })();
+
+    match result {
+        Ok(text) => Value::string(text).ok(),
+        Err(e) => Value::string(e).err(),
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn calibre_net_tcp_write(
     stream: *mut GcHost,
     data: *mut GcString,
@@ -268,8 +313,9 @@ pub extern "C" fn calibre_net_tcp_write(
             .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
 
         guard
-            .write(data.as_bytes())
+            .write_all(data.as_bytes())
             .map_err(|e| format!("failed to write to tcp stream: {e}"))
+            .map(|_| data.len())
     })();
 
     match result {
@@ -322,19 +368,30 @@ fn parse_http_args(
     ))
 }
 
-fn send_http_request(method: &str, url: &str, body: &str) -> Result<String, String> {
+fn send_http_request(method: &str, url: &str, body: &str, headers: &str) -> Result<String, String> {
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(5)))
+        .timeout_global(Some(Duration::from_secs(30)))
         .build();
 
     let agent = ureq::Agent::new_with_config(config);
 
-    let request = ureq::http::Request::builder()
-        .method(method)
-        .uri(url)
-        .body(body.to_string())
-        .map_err(|e| e.to_string())?;
+    let mut builder = ureq::http::Request::builder().method(method).uri(url);
+
+    for line in headers.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+
+        let (name, value) = line
+            .split_once(':')
+            .ok_or_else(|| format!("invalid header line: {line}"))?;
+
+        builder = builder.header(name.trim(), value.trim());
+    }
+
+    let request = builder.body(body.to_string()).map_err(|e| e.to_string())?;
 
     let mut resp = agent.run(request).map_err(|e| e.to_string())?;
 
@@ -351,7 +408,27 @@ pub extern "C" fn calibre_net_http_request(
         return Value::string("invalid http_request arguments").err();
     };
 
-    match send_http_request(&method, &url, &body) {
+    match send_http_request(&method, &url, &body, "") {
+        Ok(text) => Value::string(text).ok(),
+        Err(e) => Value::string(e).err(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_net_http_request_headers(
+    method: *mut GcString,
+    url: *mut GcString,
+    body: *mut GcString,
+    headers: *mut GcString,
+) -> *mut GcAggregate {
+    let (Some(method), Some(url)) = (host_str(method), host_str(url)) else {
+        return Value::string("invalid http_request_headers arguments").err();
+    };
+
+    let body = host_str(body).unwrap_or_default();
+    let headers = host_str(headers).unwrap_or_default();
+
+    match send_http_request(&method, &url, &body, &headers) {
         Ok(text) => Value::string(text).ok(),
         Err(e) => Value::string(e).err(),
     }

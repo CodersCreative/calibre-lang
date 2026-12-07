@@ -721,6 +721,20 @@ impl ParserDataType {
                 ),
                 #[cfg(feature = "native")]
                 (
+                    "net.http_request_headers",
+                    vec![
+                        ParserInnerType::Str,
+                        ParserInnerType::Str,
+                        ParserInnerType::Str,
+                        ParserInnerType::Str,
+                    ],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Str)),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
                     "net.tcp_connect",
                     vec![ParserInnerType::Str, ParserInnerType::Int],
                     ParserInnerType::Result {
@@ -750,6 +764,15 @@ impl ParserDataType {
                 (
                     "net.tcp_read",
                     vec![ParserInnerType::Host, ParserInnerType::Int],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Str)),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "net.tcp_read_line",
+                    vec![ParserInnerType::Host],
                     ParserInnerType::Result {
                         err: Box::new(Self::native_type(ParserInnerType::Str)),
                         ok: Box::new(Self::native_type(ParserInnerType::Str)),

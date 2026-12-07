@@ -115,19 +115,30 @@ fn parse_http_args(
     Ok((method, url, body))
 }
 
-fn send_http_request(method: &str, url: &str, body: &str) -> Result<String, String> {
+fn send_http_request(method: &str, url: &str, body: &str, headers: &str) -> Result<String, String> {
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(5)))
+        .timeout_global(Some(Duration::from_secs(30)))
         .build();
 
     let agent = ureq::Agent::new_with_config(config);
 
-    let request = ureq::http::Request::builder()
-        .method(method)
-        .uri(url)
-        .body(body.to_string())
-        .map_err(|e| e.to_string())?;
+    let mut builder = ureq::http::Request::builder().method(method).uri(url);
+
+    for line in headers.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+
+        let (name, value) = line
+            .split_once(':')
+            .ok_or_else(|| format!("invalid header line: {line}"))?;
+
+        builder = builder.header(name.trim(), value.trim());
+    }
+
+    let request = builder.body(body.to_string()).map_err(|e| e.to_string())?;
 
     let mut resp = agent.run(request).map_err(|e| e.to_string())?;
 
@@ -142,8 +153,35 @@ impl NativeFunction for HttpRequest {
     fn run(&self, env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
         let (method, url, body) = parse_http_args(env, args)?;
         Ok(RuntimeValue::result(
-            send_http_request(&method, &url, &body)
+            send_http_request(&method, &url, &body, "")
                 .map(|text| RuntimeValue::Str(Ustr::from(&text))),
+        ))
+    }
+}
+
+pub struct HttpRequestHeaders;
+
+impl NativeFunction for HttpRequestHeaders {
+    fn name(&self) -> String {
+        String::from("net.http_request_headers")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[4])?;
+
+        let headers = resolve_str(env, pop_or_null(&mut args))?;
+        let body = resolve_str(env, pop_or_null(&mut args))?;
+        let url = resolve_str(env, pop_or_null(&mut args))?;
+        let method = resolve_str(env, pop_or_null(&mut args))?;
+
+        Ok(RuntimeValue::result(
+            send_http_request(
+                method.as_str(),
+                url.as_str(),
+                body.as_str(),
+                headers.as_str(),
+            )
+            .map(|text| RuntimeValue::Str(Ustr::from(&text))),
         ))
     }
 }
@@ -358,6 +396,61 @@ impl NativeFunction for TcpRead {
     }
 }
 
+pub struct TcpReadLine;
+
+impl NativeFunction for TcpReadLine {
+    fn name(&self) -> String {
+        String::from("net.tcp_read_line")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let stream = resolve_host(env, pop_or_null(&mut args))?;
+
+        let result = {
+            let mut guard = stream.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+
+            let stream = guard
+                .as_any_mut()
+                .downcast_mut::<HostTcpStream>()
+                .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
+
+            (|| -> Result<String, String> {
+                let mut out = Vec::new();
+                let mut byte = [0u8; 1];
+
+                loop {
+                    match stream.0.read(&mut byte) {
+                        Ok(0) => break,
+                        Ok(_) => {
+                            out.push(byte[0]);
+                            if byte[0] == b'\n' {
+                                break;
+                            }
+                        }
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                            ) =>
+                        {
+                            return Err(format!("failed to read from tcp stream: {e}"));
+                        }
+                        Err(e) => return Err(format!("failed to read from tcp stream: {e}")),
+                    }
+                }
+
+                Ok(String::from_utf8_lossy(&out).to_string())
+            })()
+        };
+
+        Ok(RuntimeValue::result(
+            result.map(|text| RuntimeValue::Str(Ustr::from(&text))),
+        ))
+    }
+}
+
 pub struct TcpWrite;
 
 impl NativeFunction for TcpWrite {
@@ -381,9 +474,9 @@ impl NativeFunction for TcpWrite {
 
             stream
                 .0
-                .write(data.as_bytes())
+                .write_all(data.as_bytes())
                 .map_err(|e| format!("failed to write to tcp stream: {e}"))
-                .map(RuntimeValue::UInt)
+                .map(|_| RuntimeValue::UInt(data.len()))
         };
 
         Ok(RuntimeValue::result(result))

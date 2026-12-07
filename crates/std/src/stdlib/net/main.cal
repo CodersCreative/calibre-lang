@@ -35,6 +35,11 @@ impl Tcp {
 		return ok(data);
 	};
 
+	const read_line := fn (stream : TcpStream) -> str!str => {
+		let data : str = try tcp_read_line(stream.inner);
+		return ok(data);
+	};
+
 	const write := fn (stream : TcpStream, data : str) -> str!uint => {
 		let n : uint = try tcp_write(stream.inner, data);
 		return ok(n);
@@ -51,6 +56,11 @@ impl TcpStream {
 
 	const read := fn (self : TcpStream, size : int = 4096) -> str!str => {
 		let data : str = try tcp_read(self.inner, size);
+		return ok(data);
+	};
+
+	const read_line := fn (self : TcpStream) -> str!str => {
+		let data : str = try tcp_read_line(self.inner);
 		return ok(data);
 	};
 
@@ -135,17 +145,17 @@ impl Http {
 	};
 
 	const get := fn (url : str) -> str!HttpResponse => {
-		let body : str = try http_request("GET", url, "");
+		let body : str = try http_request_headers("GET", url, "", "");
 		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
 	};
 
 	const post := fn (url payload : str = "") -> str!HttpResponse => {
-		let body : str = try http_request("POST", url, payload);
+		let body : str = try http_request_headers("POST", url, payload, "");
 		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
 	};
 
 	const request := fn (method url payload : str = "") -> str!HttpResponse => {
-		let body : str = try http_request(method, url, payload);
+		let body : str = try http_request_headers(method, url, payload, "");
 		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
 	};
 };
@@ -177,13 +187,24 @@ impl HttpClient {
 			self.port,
 			path
 		);
-		
-		return Http.request(method, url, body);
+
+		let mut header_blob := "";
+		for h in self.headers => {
+			header_blob &= h & "\n";
+		};
+
+		let response_body : str = try http_request_headers(method, url, body, header_blob);
+		return ok(HttpResponse { status : 0, headers : list:<str>[], body : response_body });
 	};
 
 	const get := fn (self : HttpClient, path : str) -> str!HttpResponse => return self.request("GET", path, "");
 
 	const post := fn (self : HttpClient, path body : str = "") -> str!HttpResponse => return self.request("POST", path, body);
+};
+
+const request_headers := fn (method url body headers : str) -> str!str => {
+	let out : str = try http_request_headers(method, url, body, headers);
+	return ok(out);
 };
 
 @pure

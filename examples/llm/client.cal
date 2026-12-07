@@ -1,0 +1,82 @@
+import (stdin, stdout) from std::console;
+import JsonValue from std::json;
+import * from std::net;
+import * from std::str;
+
+const HOST := "127.0.0.1";
+const PORT := 8787;
+
+const push_message := fn (history : JsonValue.mut, role content : str) => {
+	let mut msg := JsonValue.object();
+	msg["role"] := role as! JsonValue;
+	msg["content"] := content as! JsonValue;
+
+	history.push(msg);
+};
+
+const reply_content := fn (reply : JsonValue) -> str? => {
+	match reply["content"] {
+		.Some : let c => match c as? str {
+			.Some : let s => return some(s),
+			.None => return none
+		},
+		.None => return none
+	};
+};
+
+const main := fn => {
+	let stream : TcpStream = try Tcp.connect(HOST, PORT) : e => {
+		panic("connect failed: " & e);
+	};
+
+	print("connected to " & HOST & ":" & PORT);
+	print("type a message, use '/reset' to clear history");
+
+	let mut history := JsonValue.array();
+
+	for => {
+		let line := stdin(">>> ");
+		if len(line) = 0u => break;
+
+		if line = "/reset" => {
+			history := JsonValue.array();
+			print("history cleared");
+		} else => {
+			push_message(history.mut, "user", line);
+
+			let mut req := JsonValue.object();
+			req["messages"] := history;
+			let request : str = try req.stringify() : _ => line;
+
+			try stream.write(request & "\n") : e => {
+				print("write failed: " & e);
+				break;
+			};
+
+			let reply : str = try stream.read_line() : e => {
+				print("read failed: " & e);
+				break;
+			};
+
+			if len(reply) = 0u => {
+				print("server closed connection");
+				break;
+			};
+
+			match JsonValue.parse(reply.trim()) {
+				.Ok : let r => {
+					match reply_content(r) {
+						.Some : let content => {
+							push_message(history.mut, "assistant", content);
+							print(content);
+						},
+						.None => print(reply.trim())
+					};
+				},
+				.Err : _ => print("Error : " & reply.trim())
+			};
+		};
+	};
+
+	try stream.close() : _ => {};
+};

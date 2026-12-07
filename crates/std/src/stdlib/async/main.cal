@@ -6,7 +6,7 @@ type LazyLock:<T> := struct { inner : host, init_fn : fn () -> T };
 
 impl<T> Channel:<T> {
 	const new := fn -> Channel:<T> => return Channel:<T> { inner : channel_new() };
-
+	
 	const get := fn (self : Channel:<T>, timeout_ms : uint = 100u) -> T? => return channel_get(self.inner, timeout_ms);
 
 	const close := fn (self : Channel:<T>.mut) => channel_close(self.inner);

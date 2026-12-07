@@ -751,6 +751,11 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
         },
         #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {
+            name: "calibre_net_tcp_read_line",
+            ptr: native::net::calibre_net_tcp_read_line as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
             name: "calibre_net_tcp_write",
             ptr: native::net::calibre_net_tcp_write as *const u8,
         },
@@ -763,6 +768,11 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
         RuntimeSymbol {
             name: "calibre_net_http_request",
             ptr: native::net::calibre_net_http_request as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_net_http_request_headers",
+            ptr: native::net::calibre_net_http_request_headers as *const u8,
         },
         // native process
         #[cfg(not(target_arch = "wasm32"))]
