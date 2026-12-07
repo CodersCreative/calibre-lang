@@ -1,5 +1,8 @@
 use crate::{
-    gc::{GC_HEAP, GC_STATS, GcHeader, SendPtr, gc_header_at}, native::{calibre_panic, collections::HostHashMap, json::HostJsonValue}, registry::{RuntimeTypeInfo, ensure_type_name}, values::{
+    gc::{GC_HEAP, GC_STATS, GcHeader, SendPtr, gc_header_at},
+    native::{calibre_panic, collections::HostHashMap, json::HostJsonValue},
+    registry::{RuntimeTypeInfo, ensure_type_name},
+    values::{
         aggregate::GcAggregate,
         convert::ptr_heap_get,
         enums::{calibre_option_some, calibre_result_err, calibre_result_ok},
@@ -10,9 +13,9 @@ use crate::{
     },
 };
 use astro_float::{BigFloat, Consts};
+use serde_json::Value as JsonValue;
 use std::{fmt::Display, hash::Hasher, sync::LazyLock};
 use wasm_sync::Mutex;
-use serde_json::Value as JsonValue;
 
 pub mod aggregate;
 pub mod big;
@@ -448,7 +451,9 @@ impl TryFrom<Value> for JsonValue {
                 Some(n) => JsonValue::Number(n),
                 None => return Err(()),
             },
-            Value::Char(c) => JsonValue::String(char::from_u32(c).unwrap_or('\u{FFFD}').to_string()),
+            Value::Char(c) => {
+                JsonValue::String(char::from_u32(c).unwrap_or('\u{FFFD}').to_string())
+            }
             Value::String(s) => {
                 if s.is_null() {
                     JsonValue::Null
@@ -527,12 +532,15 @@ impl TryFrom<Value> for JsonValue {
                         let Value::String(s) = key.clone().resolve_key() else {
                             return Err(());
                         };
-                        
+
                         if s.is_null() {
                             return Err(());
                         }
-                        
-                        obj.insert(unsafe { &*s }.data.clone(), JsonValue::try_from(val.clone())?);
+
+                        obj.insert(
+                            unsafe { &*s }.data.clone(),
+                            JsonValue::try_from(val.clone())?,
+                        );
                     }
 
                     JsonValue::Object(obj)

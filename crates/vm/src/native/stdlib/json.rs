@@ -48,7 +48,9 @@ impl NativeFunction for JsonParseValue {
         let text = resolve_str(env, pop_or_null(&mut args))?;
 
         match serde_json::from_str::<JsonValue>(text.as_str()) {
-            Ok(value) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::json(value))))),
+            Ok(value) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(
+                RuntimeValue::json(value),
+            )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
                 RuntimeValue::Str(Ustr::from(&e.to_string())),
             )))),
@@ -260,7 +262,6 @@ impl NativeFunction for JsonKeysValue {
     }
 }
 
-
 pub struct JsonValueFrom;
 
 impl NativeFunction for JsonValueFrom {
@@ -274,7 +275,9 @@ impl NativeFunction for JsonValueFrom {
         let value = pop_or_null(&mut args);
 
         match value.to_json(env) {
-            Ok(json) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::json(json))))),
+            Ok(json) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(
+                RuntimeValue::json(json),
+            )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
                 RuntimeValue::Str(Ustr::from(&e.to_string())),
             )))),
@@ -306,7 +309,9 @@ impl NativeFunction for JsonObjectNew {
     fn run(&self, _env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
         expect_num_args(&args, &[0])?;
 
-        Ok(RuntimeValue::json(JsonValue::Object(serde_json::Map::new())))
+        Ok(RuntimeValue::json(
+            JsonValue::Object(serde_json::Map::new()),
+        ))
     }
 }
 
@@ -426,7 +431,9 @@ impl NativeFunction for JsonValuesValue {
         };
 
         Ok(RuntimeValue::Option(Some(ValueSlot::new(
-            RuntimeValue::List(GcVec::new(children.into_iter().map(RuntimeValue::json).collect())),
+            RuntimeValue::List(GcVec::new(
+                children.into_iter().map(RuntimeValue::json).collect(),
+            )),
         ))))
     }
 }

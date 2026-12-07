@@ -1,8 +1,12 @@
 #[cfg(feature = "native")]
 use crate::value::ffi::ExternFunction;
 use crate::{
-    VM, error::RuntimeError, native::{NativeFunction, stdlib::json::JsonHost}, value::{
-        hashable::{HashKey, RuntimeHashMap, RuntimeHashSet}, spawn::{ChannelInner, MutexGuardInner, MutexInner, WaitGroupInner},
+    VM,
+    error::RuntimeError,
+    native::{NativeFunction, stdlib::json::JsonHost},
+    value::{
+        hashable::{HashKey, RuntimeHashMap, RuntimeHashSet},
+        spawn::{ChannelInner, MutexGuardInner, MutexInner, WaitGroupInner},
     },
 };
 use astro_float::{BigFloat, Consts, RoundingMode};
@@ -64,9 +68,9 @@ impl ValueSlot {
         std::mem::replace(&mut *self.get(), value)
     }
 
-    pub fn to_json(&self, env: &VM, ) -> Result<JsonValue, RuntimeError> {
+    pub fn to_json(&self, env: &VM) -> Result<JsonValue, RuntimeError> {
         let guard = self.get();
-         guard.to_json(env)
+        guard.to_json(env)
     }
 }
 
@@ -415,7 +419,7 @@ impl RuntimeValue {
         }
     }
 
-    pub fn to_json(&self, env: &VM, ) -> Result<JsonValue, RuntimeError> {
+    pub fn to_json(&self, env: &VM) -> Result<JsonValue, RuntimeError> {
         let value = env.resolve_value(self.clone())?;
 
         Ok(match value {

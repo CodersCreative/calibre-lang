@@ -592,7 +592,6 @@ impl RuntimeError {
         (path, span, current)
     }
 
-
     pub fn unsupported(value: RuntimeValue) -> RuntimeError {
         RuntimeError::UnexpectedTypeInConversion {
             value: Box::new(value),
