@@ -1,0 +1,95 @@
+import JsonValue from std::json;
+
+type User := struct { name : str, age : int, admin : bool };
+
+@overload("as") fn (user : User) -> str!JsonValue => {
+	let mut obj := JsonValue.object();
+	obj["name"] := user.name as! JsonValue;
+	obj["age"] := user.age as! JsonValue;
+	obj["admin"] := user.admin as! JsonValue;
+	return ok(obj);
+};
+
+@overload("as") fn (self : JsonValue) -> str!User => {
+	let mut name := "";
+	let mut age := 0;
+	let mut admin := false;
+
+	match self["name"] {
+		.Some : let v => match v as? str {
+			.Some : let s => name := s,
+			.None => return err("name is not a string")
+		},
+		.None => return err("missing name")
+	};
+
+	match self["age"] {
+		.Some : let v => match v as? int {
+			.Some : let i => age := i,
+			.None => return err("age is not a number")
+		},
+		.None => return err("missing age")
+	};
+
+	match self["admin"] {
+		.Some : let v => match v as? bool {
+			.Some : let b => admin := b,
+			.None => return err("admin is not a bool")
+		},
+		.None => return err("missing admin")
+	};
+
+	return ok(User { name, age, admin });
+};
+
+const main := fn => {
+	let s : JsonValue = "hello" as! JsonValue;
+	print(try s.stringify() : e => panic(e));
+
+	let n : JsonValue = 42 as! JsonValue;
+	print(try n.stringify() : e => panic(e));
+
+	let f : JsonValue = 2.5 as! JsonValue;
+	print(try f.stringify() : e => panic(e));
+
+	let b : JsonValue = true as! JsonValue;
+	print(try b.stringify() : e => panic(e));
+
+	let z : JsonValue = null as! JsonValue;
+	print(try z.stringify() : e => panic(e));
+
+	let l : JsonValue = [1, 2, 3] as! JsonValue;
+	print(try l.stringify() : e => panic(e));
+
+	let name : str = s as! str;
+	print(name);
+
+	let num : int = n as! int;
+	print(num);
+
+	let flt : float = f as! float;
+	print(flt);
+
+	let boo : bool = b as! bool;
+	print(boo);
+
+	let user := User { name : "ada", age : 36, admin : true };
+	let j : JsonValue = user as! JsonValue;
+	print(try j.stringify() : e => panic(e));
+
+	let j2 : JsonValue = try JsonValue.parse("{\"name\":\"bob\",\"age\":41,\"admin\":false}") : e => panic(e);
+	let user : User = j2 as! User;
+	print(user.name);
+	print(user.age);
+	print(user.admin);
+
+	match s as? int {
+		.Some : _ => print("bad"),
+		.None => print("as? none ok")
+	};
+
+	match n as? int {
+		.Some : let i => print(i),
+		.None => print("bad")
+	};
+};

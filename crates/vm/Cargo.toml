@@ -35,6 +35,7 @@ sha2 = "0.11"
 blake3 = "1.5"
 hex = "0.4"
 dyn-hash = "1"
+serde_json = { workspace = true }
 
 ureq = {version = "3", optional = true }
 socket2 = {version = "0.6", optional = true }

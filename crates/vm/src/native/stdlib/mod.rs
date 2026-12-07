@@ -3,6 +3,7 @@ pub mod collections;
 pub mod console;
 pub mod crypto;
 pub mod env;
+pub mod json;
 pub mod list;
 pub mod process;
 pub mod random;

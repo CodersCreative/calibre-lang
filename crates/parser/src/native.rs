@@ -765,6 +765,104 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
+                (
+                    "json.parse_value",
+                    vec![ParserInnerType::Str],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Host)),
+                    },
+                ),
+                (
+                    "json.stringify_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Str)),
+                    },
+                ),
+                (
+                    "json.kind_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Str,
+                ),
+                (
+                    "json.get_value",
+                    vec![ParserInnerType::Host, ParserInnerType::Str],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Host))),
+                ),
+                (
+                    "json.get_index_value",
+                    vec![ParserInnerType::Host, ParserInnerType::Int],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Host))),
+                ),
+                (
+                    "json.len_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Int))),
+                ),
+                (
+                    "json.as_bool_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Bool))),
+                ),
+                (
+                    "json.as_number_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Float))),
+                ),
+                (
+                    "json.as_string_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Str))),
+                ),
+                (
+                    "json.keys_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::List(
+                        Box::new(Self::native_type(ParserInnerType::Str)),
+                    )))),
+                ),
+                (
+                    "json.values_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::List(
+                        Box::new(Self::native_type(ParserInnerType::Host)),
+                    )))),
+                ),
+                (
+                    "json.value_from",
+                    vec![ParserInnerType::Dynamic],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Host)),
+                    },
+                ),
+                ("json.object_new", Vec::new(), ParserInnerType::Host),
+                (
+                    "json.object_set",
+                    vec![
+                        ParserInnerType::Host,
+                        ParserInnerType::Str,
+                        ParserInnerType::Host,
+                    ],
+                    ParserInnerType::Null,
+                ),
+                ("json.array_new", Vec::new(), ParserInnerType::Host),
+                (
+                    "json.array_push",
+                    vec![ParserInnerType::Host, ParserInnerType::Host],
+                    ParserInnerType::Null,
+                ),
+                (
+                    "json.array_set",
+                    vec![
+                        ParserInnerType::Host,
+                        ParserInnerType::Int,
+                        ParserInnerType::Host,
+                    ],
+                    ParserInnerType::Null,
+                ),
             ];
 
             lst.into_iter()

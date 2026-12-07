@@ -1375,6 +1375,173 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     }),
                 },
             ),
+            // json
+            (
+                "calibre_json_parse_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Host),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_json_stringify_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Str),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_json_kind_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Str),
+                },
+            ),
+            (
+                "calibre_json_get_value",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Host))),
+                },
+            ),
+            (
+                "calibre_json_get_index_value",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Host))),
+                },
+            ),
+            (
+                "calibre_json_len_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Int))),
+                },
+            ),
+            (
+                "calibre_json_as_bool_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Bool))),
+                },
+            ),
+            (
+                "calibre_json_as_number_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Float))),
+                },
+            ),
+            (
+                "calibre_json_as_string_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Str))),
+                },
+            ),
+            (
+                "calibre_json_keys_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::List(Box::new(
+                        MirDataType::Str,
+                    ))))),
+                },
+            ),
+            (
+                "calibre_json_values_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::List(Box::new(
+                        MirDataType::Host,
+                    ))))),
+                },
+            ),
+            (
+                "calibre_json_value_from",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::TagPayload)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Host),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_json_object_new",
+                RuntimeFunction {
+                    params: Vec::new(),
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_json_object_set",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_json_array_new",
+                RuntimeFunction {
+                    params: Vec::new(),
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_json_array_push",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_json_array_set",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
             // collections
             (
                 "calibre_hashmap_new",
@@ -1900,6 +2067,24 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("fs.dir_create_all", "calibre_fs_dir_create_all"),
             ("fs.dir_remove", "calibre_fs_dir_remove"),
             ("fs.dir_remove_all", "calibre_fs_dir_remove_all"),
+            // json
+            ("json.parse_value", "calibre_json_parse_value"),
+            ("json.stringify_value", "calibre_json_stringify_value"),
+            ("json.kind_value", "calibre_json_kind_value"),
+            ("json.get_value", "calibre_json_get_value"),
+            ("json.get_index_value", "calibre_json_get_index_value"),
+            ("json.len_value", "calibre_json_len_value"),
+            ("json.as_bool_value", "calibre_json_as_bool_value"),
+            ("json.as_number_value", "calibre_json_as_number_value"),
+            ("json.as_string_value", "calibre_json_as_string_value"),
+            ("json.keys_value", "calibre_json_keys_value"),
+            ("json.values_value", "calibre_json_values_value"),
+            ("json.value_from", "calibre_json_value_from"),
+            ("json.object_new", "calibre_json_object_new"),
+            ("json.object_set", "calibre_json_object_set"),
+            ("json.array_new", "calibre_json_array_new"),
+            ("json.array_push", "calibre_json_array_push"),
+            ("json.array_set", "calibre_json_array_set"),
             // collections
             ("collections.hashmap_new", "calibre_hashmap_new"),
             ("collections.hashmap_set", "calibre_hashmap_set"),

@@ -12,6 +12,7 @@ pub mod console;
 pub mod crypto;
 pub mod env;
 pub mod fs;
+pub mod json;
 pub mod libc;
 pub mod list;
 #[cfg(not(target_arch = "wasm32"))]

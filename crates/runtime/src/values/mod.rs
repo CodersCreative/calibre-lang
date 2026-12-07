@@ -1,8 +1,5 @@
 use crate::{
-    gc::{GC_HEAP, GC_STATS, GcHeader, SendPtr, gc_header_at},
-    native::calibre_panic,
-    registry::{RuntimeTypeInfo, ensure_type_name},
-    values::{
+    gc::{GC_HEAP, GC_STATS, GcHeader, SendPtr, gc_header_at}, native::{calibre_panic, collections::HostHashMap, json::HostJsonValue}, registry::{RuntimeTypeInfo, ensure_type_name}, values::{
         aggregate::GcAggregate,
         convert::ptr_heap_get,
         enums::{calibre_option_some, calibre_result_err, calibre_result_ok},
@@ -15,6 +12,7 @@ use crate::{
 use astro_float::{BigFloat, Consts};
 use std::{fmt::Display, hash::Hasher, sync::LazyLock};
 use wasm_sync::Mutex;
+use serde_json::Value as JsonValue;
 
 pub mod aggregate;
 pub mod big;
@@ -431,6 +429,119 @@ impl Value {
         }
 
         value
+    }
+}
+
+impl TryFrom<Value> for JsonValue {
+    type Error = ();
+
+    fn try_from(value: Value) -> Result<Self, Self::Error> {
+        let value = value.resolve_key();
+
+        Ok(match value {
+            Value::Null => JsonValue::Null,
+            Value::Bool(b) => JsonValue::Bool(b),
+            Value::Int(i) => JsonValue::from(i),
+            Value::UInt(i) => JsonValue::from(i),
+            Value::Byte(b) => JsonValue::from(b),
+            Value::Float(f) => match serde_json::Number::from_f64(f) {
+                Some(n) => JsonValue::Number(n),
+                None => return Err(()),
+            },
+            Value::Char(c) => JsonValue::String(char::from_u32(c).unwrap_or('\u{FFFD}').to_string()),
+            Value::String(s) => {
+                if s.is_null() {
+                    JsonValue::Null
+                } else {
+                    JsonValue::String(unsafe { &*s }.data.clone())
+                }
+            }
+            Value::Big(b) => {
+                if b.is_null() {
+                    JsonValue::Null
+                } else {
+                    match unsafe { &*b }
+                        .to_string()
+                        .parse::<f64>()
+                        .ok()
+                        .and_then(serde_json::Number::from_f64)
+                    {
+                        Some(n) => JsonValue::Number(n),
+                        None => return Err(()),
+                    }
+                }
+            }
+            Value::List(list) => {
+                if list.is_null() {
+                    JsonValue::Array(Vec::new())
+                } else {
+                    let mut items = Vec::with_capacity(unsafe { &*list }.data.len());
+                    for item in unsafe { &*list }.data.iter() {
+                        items.push(JsonValue::try_from(item.clone())?);
+                    }
+                    JsonValue::Array(items)
+                }
+            }
+            Value::Option(agg) | Value::Result(agg) => {
+                if agg.is_null() {
+                    JsonValue::Null
+                } else {
+                    let data = unsafe { &*agg }.data.as_slice();
+                    match data.first() {
+                        Some(Value::Int(0)) => match data.get(1) {
+                            Some(inner) => JsonValue::try_from(inner.clone())?,
+                            None => JsonValue::Null,
+                        },
+                        _ => JsonValue::Null,
+                    }
+                }
+            }
+            Value::Tuple(agg) | Value::Struct(agg) => {
+                if agg.is_null() {
+                    JsonValue::Array(Vec::new())
+                } else {
+                    let data = unsafe { &*agg }.data.as_slice();
+                    if let [field] = data
+                        && let Value::Host(h) = field.clone().resolve_key()
+                        && !h.is_null()
+                        && HostHashMap::from_ptr(h).is_some()
+                    {
+                        JsonValue::try_from(field.clone())?
+                    } else {
+                        let mut items = Vec::with_capacity(data.len());
+                        for field in data.iter() {
+                            items.push(JsonValue::try_from(field.clone())?);
+                        }
+                        JsonValue::Array(items)
+                    }
+                }
+            }
+            Value::Host(host) => {
+                if host.is_null() {
+                    JsonValue::Null
+                } else if let Some(json) = HostJsonValue::from_ptr(host) {
+                    json.value.clone()
+                } else if let Some(map) = HostHashMap::from_ptr(host) {
+                    let mut obj = serde_json::Map::new();
+                    for (key, val) in map.map.iter() {
+                        let Value::String(s) = key.clone().resolve_key() else {
+                            return Err(());
+                        };
+                        
+                        if s.is_null() {
+                            return Err(());
+                        }
+                        
+                        obj.insert(unsafe { &*s }.data.clone(), JsonValue::try_from(val.clone())?);
+                    }
+
+                    JsonValue::Object(obj)
+                } else {
+                    return Err(());
+                }
+            }
+            _ => return Err(()),
+        })
     }
 }
 

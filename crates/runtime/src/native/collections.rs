@@ -8,7 +8,7 @@ use std::{
 };
 
 pub struct HostHashMap {
-    map: FxHashMap<Value, Value>,
+    pub(crate) map: FxHashMap<Value, Value>,
 }
 
 unsafe impl Send for HostHashMap {}

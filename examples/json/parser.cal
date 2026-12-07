@@ -1,25 +1,66 @@
-// TODO Fix - FAILING - Library Incomplete
-import * from std::json::lexer;
-import * from std::json::parser;
-import File from std::fs;
+import JsonValue from std::json;
+import (Path, File) from std::fs;
 import Args from std::env;
+
+type Prompt := struct { id : str, command : str, public : bool };
+
+@overload("as") fn (self : JsonValue) -> str!Prompt => {
+	let mut id := "";
+	let mut command := "";
+	let mut public := false;
+
+	match self["id"] {
+		.Some : let v => match v as? str {
+			.Some : let s => id := s,
+			.None => return err("id is not a string")
+		},
+		.None => return err("missing id")
+	};
+
+	match self["command"] {
+		.Some : let v => match v as? str {
+			.Some : let s => command := s,
+			.None => return err("command is not a string")
+		},
+		.None => return err("missing command")
+	};
+
+	match self["public"] {
+		.Some : let v => match v as? bool {
+			.Some : let b => public := b,
+			.None => return err("public is not a bool")
+		},
+		.None => return err("missing public")
+	};
+
+	return ok(Prompt { id, command, public });
+};
 
 @current_context const main := fn => {
 	let input_path := Path.new(match Args.first() {
 		.Some : let p => p,
 		.None => current_context.path.replace("parser.cal", "test.json")
 	});
-	
+
 	let mut file := try File.open_read(input_path) : e => {
 		print(e);
 		return;
 	};
-	
+
 	let text : str = try file.read_all() => panic("Failed to read file.");
-	let mut tokenizer := Tokenizer.new();
-	let tokens : list:<Token> = try tokenizer.tokenize(text) : e => panic(e);
-	print(tokens);
-	let mut parser := Parser.new();
-	let value : JsonValue = parser.parse_tokens(tokens);
-	print(value);
+	let value : JsonValue = try JsonValue.parse(text) : e => panic(e);
+
+	if value.is_array() => {
+		match value.values() {
+			.Some : let items => {
+				for item in items => {
+					let prompt : Prompt = item as! Prompt;
+					print(prompt.id);
+					print(prompt.command);
+					print(prompt.public);
+				};
+			},
+			.None => {}
+		};
+	};
 };

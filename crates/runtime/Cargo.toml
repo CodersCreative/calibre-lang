@@ -25,6 +25,7 @@ hex = "0.4"
 astro-float = "0.9"
 rustc-hash = { workspace = true }
 dyn-hash = "1"
+serde_json = { workspace = true }
 libffi = { version = "5", features = ["system"], optional = true }
 libloading = { version = "0.9", optional = true }
 

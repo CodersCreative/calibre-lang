@@ -1,6 +1,5 @@
 use crate::{
-    native::{r#async, fs},
-    values::{aggregate, big, clone, enums, hasher, list, operation, range, reader, string},
+    native::{r#async, fs, json}, values::{aggregate, big, clone, enums, hasher, list, operation, range, reader, string},
 };
 use astro_float::RoundingMode;
 
@@ -585,6 +584,75 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
         RuntimeSymbol {
             name: "calibre_fs_dir_remove_all",
             ptr: fs::calibre_fs_dir_remove_all as *const u8,
+        },
+        // native json
+        RuntimeSymbol {
+            name: "calibre_json_parse_value",
+            ptr: json::calibre_json_parse_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_stringify_value",
+            ptr: json::calibre_json_stringify_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_kind_value",
+            ptr: json::calibre_json_kind_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_get_value",
+            ptr: json::calibre_json_get_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_get_index_value",
+            ptr: json::calibre_json_get_index_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_len_value",
+            ptr: json::calibre_json_len_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_as_bool_value",
+            ptr: json::calibre_json_as_bool_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_as_number_value",
+            ptr: json::calibre_json_as_number_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_as_string_value",
+            ptr: json::calibre_json_as_string_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_keys_value",
+            ptr: json::calibre_json_keys_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_values_value",
+            ptr: json::calibre_json_values_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_value_from",
+            ptr: json::calibre_json_value_from as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_object_new",
+            ptr: json::calibre_json_object_new as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_object_set",
+            ptr: json::calibre_json_object_set as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_array_new",
+            ptr: json::calibre_json_array_new as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_array_push",
+            ptr: json::calibre_json_array_push as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_json_array_set",
+            ptr: json::calibre_json_array_set as *const u8,
         },
         // native collections
         RuntimeSymbol {

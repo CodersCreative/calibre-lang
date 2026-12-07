@@ -1,0 +1,93 @@
+import JsonValue from std::json;
+
+const main := fn => {
+	let mut v : JsonValue = try JsonValue.parse("{\"a\": [1, 2.5, true, null, \"hi\"], \"b\": {\"c\": false}}") : e => panic(e);
+
+	print(v.kind());
+	print(v.len());
+
+	match v.keys() {
+		.Some : let k => print(k),
+		.None => print("no keys")
+	};
+
+	let mut a := try v["a"] => panic("missing a");
+	
+	print(a.kind());
+	print(a.len());
+	
+	match a[0] {
+		.Some : let n => match n as? float {
+			.Some : let f => print(f),
+			.None => print("not num")
+		},
+		.None => print("no idx")
+	};
+
+	match a[2] {
+		.Some : let n => match n as? bool {
+			.Some : let b => print(b),
+			.None => print("not bool")
+		},
+		.None => print("no idx")
+	};
+
+	match a[4] {
+		.Some : let n => match n as? str {
+			.Some : let s => print(s),
+			.None => print("not str")
+		},
+		.None => print("no idx")
+	};
+
+	let b := try v["b"] => panic("missing b");
+
+	match b["c"] {
+		.Some : let n => match n as? bool {
+			.Some : let x => print(x),
+			.None => print("?" )
+		},
+		.None => print("no c")
+	};
+	
+	match v["zzz"] {
+		.Some : _ => print("bad"),
+		.None => print("none ok")
+	};
+
+	v["d"] := 7 as! JsonValue;
+
+	match v["d"] {
+		.Some : let n => match n as? int {
+			.Some : let i => print(i),
+			.None => print("not int")
+		},
+		.None => print("no d")
+	};
+
+	a[1] := "replaced" as! JsonValue;
+
+	match a[1] {
+		.Some : let n => match n as? str {
+			.Some : let t => print(t),
+			.None => print("not str")
+		},
+		.None => print("no idx")
+	};
+	
+	a[5] := true as! JsonValue;
+	print(try a.len() => panic(e));
+
+	match JsonValue.parse("{bad json") {
+		.Ok : _ => print("bad parse"),
+		.Err : _ => print("err ok")
+	};
+
+	match JsonValue.parse("[1,2]") {
+		.Ok : let arr => match arr.len() {
+			.Some : let l => print(l),
+			.None => print("?")
+		},
+		.Err : let e => panic(e)
+	};
+};

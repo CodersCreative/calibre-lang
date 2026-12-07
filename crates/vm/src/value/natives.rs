@@ -302,6 +302,38 @@ impl RuntimeValue {
                 ("async.mutex_set", Arc::new(stdlib::r#async::MutexSet)),
                 ("async.mutex_with", Arc::new(stdlib::r#async::MutexWith)),
                 ("async.mutex_write", Arc::new(stdlib::r#async::MutexWrite)),
+                ("json.parse_value", Arc::new(stdlib::json::JsonParseValue)),
+                (
+                    "json.stringify_value",
+                    Arc::new(stdlib::json::JsonStringifyValue),
+                ),
+                ("json.kind_value", Arc::new(stdlib::json::JsonKindValue)),
+                ("json.get_value", Arc::new(stdlib::json::JsonGetValue)),
+                (
+                    "json.get_index_value",
+                    Arc::new(stdlib::json::JsonGetIndexValue),
+                ),
+                ("json.len_value", Arc::new(stdlib::json::JsonLenValue)),
+                (
+                    "json.as_bool_value",
+                    Arc::new(stdlib::json::JsonAsBoolValue),
+                ),
+                (
+                    "json.as_number_value",
+                    Arc::new(stdlib::json::JsonAsNumberValue),
+                ),
+                (
+                    "json.as_string_value",
+                    Arc::new(stdlib::json::JsonAsStringValue),
+                ),
+                ("json.keys_value", Arc::new(stdlib::json::JsonKeysValue)),
+                ("json.values_value", Arc::new(stdlib::json::JsonValuesValue)),
+                ("json.value_from", Arc::new(stdlib::json::JsonValueFrom)),
+                ("json.object_new", Arc::new(stdlib::json::JsonObjectNew)),
+                ("json.object_set", Arc::new(stdlib::json::JsonObjectSet)),
+                ("json.array_new", Arc::new(stdlib::json::JsonArrayNew)),
+                ("json.array_push", Arc::new(stdlib::json::JsonArrayPush)),
+                ("json.array_set", Arc::new(stdlib::json::JsonArraySet)),
             ];
 
             lst.into_iter()

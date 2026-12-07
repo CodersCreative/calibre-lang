@@ -1,11 +1,8 @@
 #[cfg(feature = "native")]
 use crate::value::ffi::ExternFunction;
 use crate::{
-    VM,
-    native::NativeFunction,
-    value::{
-        hashable::{RuntimeHashMap, RuntimeHashSet},
-        spawn::{ChannelInner, MutexGuardInner, MutexInner, WaitGroupInner},
+    VM, error::RuntimeError, native::{NativeFunction, stdlib::json::JsonHost}, value::{
+        hashable::{HashKey, RuntimeHashMap, RuntimeHashSet}, spawn::{ChannelInner, MutexGuardInner, MutexInner, WaitGroupInner},
     },
 };
 use astro_float::{BigFloat, Consts, RoundingMode};
@@ -14,6 +11,7 @@ use calibre_lir::{TypeImplKey, TypeKey, VariableKey, ast::BlockId};
 use calibre_parser::ast::ObjectMap;
 use dumpster::sync::Gc;
 use dumpster::{TraceWith, Visitor};
+use serde_json::Value as JsonValue;
 use ustr::Ustr;
 
 use dyn_hash::DynHash;
@@ -64,6 +62,11 @@ impl ValueSlot {
     #[inline]
     pub fn replace(&self, value: RuntimeValue) -> RuntimeValue {
         std::mem::replace(&mut *self.get(), value)
+    }
+
+    pub fn to_json(&self, env: &VM, ) -> Result<JsonValue, RuntimeError> {
+        let guard = self.get();
+         guard.to_json(env)
     }
 }
 
@@ -412,8 +415,101 @@ impl RuntimeValue {
         }
     }
 
-    pub fn ok(value: RuntimeValue) -> RuntimeValue {
-        RuntimeValue::Result(Ok(ValueSlot::new(value)))
+    pub fn to_json(&self, env: &VM, ) -> Result<JsonValue, RuntimeError> {
+        let value = env.resolve_value(self.clone())?;
+
+        Ok(match value {
+            RuntimeValue::Null => JsonValue::Null,
+            RuntimeValue::Bool(b) => JsonValue::Bool(b),
+            RuntimeValue::Int(i) => JsonValue::from(i as i64),
+            RuntimeValue::UInt(i) => JsonValue::from(i as u64),
+            RuntimeValue::Byte(b) => JsonValue::from(b),
+            RuntimeValue::Float(f) => match serde_json::Number::from_f64(f) {
+                Some(n) => JsonValue::Number(n),
+                None => return Err(RuntimeError::unsupported(RuntimeValue::Float(f))),
+            },
+            RuntimeValue::Big(b) => {
+                let text = b.to_string();
+                if let Ok(i) = text.parse::<i64>() {
+                    JsonValue::from(i)
+                } else if let Ok(u) = text.parse::<u64>() {
+                    JsonValue::from(u)
+                } else {
+                    match text
+                        .parse::<f64>()
+                        .ok()
+                        .and_then(serde_json::Number::from_f64)
+                    {
+                        Some(n) => JsonValue::Number(n),
+                        None => return Err(RuntimeError::unsupported(RuntimeValue::Null)),
+                    }
+                }
+            }
+            RuntimeValue::Char(c) => JsonValue::String(c.to_string()),
+            RuntimeValue::Str(s) => JsonValue::String(s.to_string()),
+            RuntimeValue::List(list) => {
+                let mut items = Vec::with_capacity(list.0.len());
+                for slot in list.0.iter() {
+                    items.push(slot.to_json(env)?);
+                }
+                JsonValue::Array(items)
+            }
+            RuntimeValue::Option(Some(slot)) => slot.to_json(env)?,
+            RuntimeValue::Option(None) => JsonValue::Null,
+            RuntimeValue::Result(Ok(slot)) => slot.to_json(env)?,
+            RuntimeValue::Result(Err(_)) => JsonValue::Null,
+            RuntimeValue::HashMap(map) => {
+                let guard = map
+                    .map
+                    .lock()
+                    .map_err(|e| RuntimeError::Io(e.to_string()))?;
+                let mut obj = serde_json::Map::new();
+                for (key, slot) in guard.iter() {
+                    if let HashKey::Str(s) = key {
+                        obj.insert(s.to_string(), slot.to_json(env)?);
+                    } else {
+                        return Err(RuntimeError::unsupported(RuntimeValue::Null));
+                    }
+                }
+                JsonValue::Object(obj)
+            }
+            RuntimeValue::Aggregate(_, map) => {
+                if let [(name, slot)] = map.0.0.as_slice()
+                    && name.as_str() == "inner"
+                {
+                    let inner = env.resolve_value(slot.get().clone())?;
+                    if matches!(inner, RuntimeValue::HashMap(_)) {
+                        return inner.to_json(env);
+                    }
+                }
+                let mut obj = serde_json::Map::new();
+                for (name, slot) in map.0.0.iter() {
+                    obj.insert(name.to_string(), slot.to_json(env)?);
+                }
+                JsonValue::Object(obj)
+            }
+            RuntimeValue::Host(host) => {
+                let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+                guard
+                    .as_any()
+                    .downcast_ref::<JsonHost>()
+                    .map(|x| x.value.clone())
+                    .ok_or_else(|| RuntimeError::unsupported(RuntimeValue::Null))?
+            }
+            other => return Err(RuntimeError::unsupported(other)),
+        })
+    }
+
+    pub fn json(value: JsonValue) -> RuntimeValue {
+        RuntimeValue::Host(Arc::new(Mutex::new(JsonHost { value })))
+    }
+
+    pub fn ok(self) -> RuntimeValue {
+        RuntimeValue::Result(Ok(ValueSlot::new(self)))
+    }
+
+    pub fn some(self) -> RuntimeValue {
+        RuntimeValue::Option(Some(ValueSlot::new(self)))
     }
 
     pub fn err(message: impl ToString) -> RuntimeValue {
@@ -424,7 +520,7 @@ impl RuntimeValue {
 
     pub fn result(result: Result<RuntimeValue, String>) -> RuntimeValue {
         match result {
-            Ok(value) => Self::ok(value),
+            Ok(value) => value.ok(),
             Err(message) => Self::err(message),
         }
     }
