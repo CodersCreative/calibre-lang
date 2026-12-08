@@ -19,6 +19,7 @@ use calibre_parser::{
             AstNode, AstNodeType, VarType,
             declaration::AstDeclaration,
             functions::{AstCall, AstFunction, FunctionHeader},
+            scopes::AstScopeDef,
             types::{AstType, TypeDefType},
         },
         types::ParserDataType,
@@ -614,6 +615,50 @@ impl MiddleEnvironment {
             self.register_variable(original_scope, name, data_type.clone(), VarType::Constant)?;
 
         let substituted_body = body.substitute(&subst);
+
+        let const_decls: Vec<AstNode> = generic_params
+            .iter()
+            .zip(concrete_args.iter())
+            .filter_map(|(param, concrete)| match concrete {
+                MirDataType::ConstInt(v) => Some(AstNode::new(
+                    span,
+                    AstNodeType::VariableDeclaration(AstDeclaration {
+                        var_type: VarType::Constant,
+                        identifier: PotentialDollarIdentifier::new(span, param.as_str()),
+                        value: Box::new(AstNode::int(span, v.to_string())),
+                        data_type: ParserDataType::auto(span),
+                        declared: false,
+                    }),
+                )),
+                _ => None,
+            })
+            .collect();
+
+        let substituted_body = if const_decls.is_empty() {
+            substituted_body
+        } else {
+            match substituted_body.node_type {
+                AstNodeType::ScopeDeclaration(mut scope) => {
+                    scope.body = const_decls.into_iter().chain(scope.body).collect();
+                    AstNode::new(substituted_body.span, AstNodeType::ScopeDeclaration(scope))
+                }
+                _ => AstNode::new(
+                    substituted_body.span,
+                    AstNodeType::ScopeDeclaration(AstScopeDef {
+                        body: {
+                            let mut stmts = const_decls;
+                            stmts.push(substituted_body);
+                            stmts
+                        },
+                        named: None,
+                        create_new_scope: true,
+                        is_temp: false,
+                        is_function_body: true,
+                        define: false,
+                    }),
+                ),
+            }
+        };
 
         self.process_parameter_defaults(scope, &header, key.clone());
 

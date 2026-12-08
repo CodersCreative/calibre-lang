@@ -20,7 +20,7 @@ use calibre_parser::{
         ObjectType, Substitutable,
         idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
-            AstNode, AstNodeType,
+            AstNode, AstNodeType, VarType,
             declaration::AstDeclaration,
             functions::AstFunction,
             misc::AstTag,
@@ -363,6 +363,10 @@ impl GenericParamState {
 
         if !params.is_empty() {
             env.scoping.push_generic_params(params.clone());
+
+            for param in &params {
+                let _ = env.register_variable(scope, *param, MirDataType::Int, VarType::Constant);
+            }
         }
 
         Ok(GenericParamState {

@@ -361,6 +361,11 @@ impl MirLowering for AstFunction {
 
         if !generic_params.is_empty() {
             env.scoping.push_generic_params(generic_params.clone());
+
+            for param in &generic_params {
+                let _ =
+                    env.register_variable(new_scope, *param, MirDataType::Int, VarType::Constant);
+            }
         }
 
         let needs_caller_context = env.tagging.tag_info.contains(&TagInfo::CallerContext);

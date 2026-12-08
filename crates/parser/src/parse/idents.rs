@@ -54,7 +54,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
             .then(
                 choice((
                     select! { Token::IntLiteral(x) => x }.map_with_span(|lit, span| {
-                        ParserDataType::new(span.into(), ParserInnerType::ConstInt(lit.value))
+                        ParserDataType::new(span, ParserInnerType::ConstInt(lit.value))
                     }),
                     ParserDataType::parser(data),
                 ))
