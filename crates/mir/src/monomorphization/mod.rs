@@ -966,6 +966,14 @@ impl FromStr for GenericNativeSpec {
                 ],
                 MirDataType::Bool,
             ),
+            "list.raw_push" => function(
+                &["T"],
+                vec![
+                    MirDataType::mutable(MirDataType::list(generic("T"))),
+                    generic("T"),
+                ],
+                MirDataType::Null,
+            ),
             "list.binary_search_by" => function(
                 &["T"],
                 vec![MirDataType::list(generic("T"))],

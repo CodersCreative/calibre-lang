@@ -86,6 +86,10 @@ impl<T> list:<T> {
 		return raw_insert(self, idx, value);
 	};
 
+	const push := fn (self : list:<T>.mut, value : T) => {
+		raw_push(self, value);
+	};
+
 	const extend := fn (self : list:<T>.mut, other : list:<T>) => {
 		for i in len(other) => self <<= other[i]!;
 	};

@@ -716,6 +716,16 @@ impl ParserDataType {
                     ],
                     ParserInnerType::Bool,
                 ),
+                (
+                    "list.raw_push",
+                    vec![
+                        ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::List(
+                            Box::new(Self::native_type(ParserInnerType::Dynamic)),
+                        )))),
+                        ParserInnerType::Dynamic,
+                    ],
+                    ParserInnerType::Null,
+                ),
                 #[cfg(feature = "native")]
                 (
                     "net.http_request",

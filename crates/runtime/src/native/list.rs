@@ -19,6 +19,17 @@ pub extern "C" fn calibre_list_raw_remove(lst: *mut GcList, index: u64) -> *mut 
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn calibre_list_raw_push(lst: *mut GcList, tag: ValueTag, payload: i64) {
+    if lst.is_null() {
+        return;
+    }
+
+    unsafe {
+        (*lst).data.push(Value::from_tag(tag, payload));
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn calibre_list_raw_insert(
     lst: *mut GcList,
     index: u64,
@@ -30,7 +41,7 @@ pub extern "C" fn calibre_list_raw_insert(
     }
 
     unsafe {
-        if (index as usize) < (*lst).data.len() {
+        if (index as usize) <= (*lst).data.len() {
             (*lst)
                 .data
                 .insert(index as usize, Value::from_tag(tag, payload));

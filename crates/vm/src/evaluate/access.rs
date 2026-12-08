@@ -2,7 +2,9 @@ use crate::{
     VM,
     error::RuntimeError,
     evaluate::instruction::{VMEvaluation, resolve_slice_range},
-    value::{GcVec, RuntimeValue, TerminateValue, ValueSlot, hashable::HashKey},
+    value::{
+        GcVec, RuntimeValue, SlotOrRuntimeValue, TerminateValue, ValueSlot, hashable::HashKey,
+    },
 };
 use calibre_bytecode::{
     VMBlock,
@@ -55,6 +57,101 @@ fn resolve_element_index(len: usize, index: &RuntimeValue) -> Result<Option<usiz
         other => Err(RuntimeError::ExpectedIntIndexFound {
             found: Box::new(other.clone()),
         }),
+    }
+}
+
+impl RuntimeValue {
+    fn index(&self, index: &RuntimeValue) -> Result<Option<ValueSlot>, RuntimeError> {
+        if let RuntimeValue::Option(Some(x)) = self {
+            let inner = x.get();
+            return inner.index(index);
+        }
+
+        let val: Option<ValueSlot> = match self {
+            RuntimeValue::List(list) => {
+                let items = &list.0;
+                match index {
+                    RuntimeValue::Range(start, end) => {
+                        resolve_slice_range(items.len(), *start, *end)
+                            .and_then(|(s, e)| items.get(s..e))
+                            .map(|x| ValueSlot::new(RuntimeValue::List(GcVec::from(x.to_vec()))))
+                    }
+                    other => {
+                        let resolved = resolve_element_index(items.len(), other)?;
+                        resolved.map(|i| items[i].clone())
+                    }
+                }
+            }
+            RuntimeValue::HashMap(map) => {
+                let key = HashKey::try_from((*index).clone()).map_err(|_| {
+                    RuntimeError::UnexpectedTypeInIndexAccess {
+                        target: Box::new(RuntimeValue::HashMap(map.clone())),
+                        index: Box::new((*index).clone()),
+                    }
+                })?;
+
+                map.map
+                    .lock()
+                    .ok()
+                    .and_then(|map| map.get(&key).cloned())
+                    .map(|slot| ValueSlot::new(RuntimeValue::GcRef(slot)))
+            }
+            RuntimeValue::Range(start, end) => {
+                let len = (end - start).max(0).cast_unsigned();
+                match index {
+                    RuntimeValue::Range(slice_start, slice_end) => {
+                        resolve_slice_range(len, *slice_start, *slice_end).map(|(s, e)| {
+                            ValueSlot::new(RuntimeValue::Range(
+                                start + s as isize,
+                                start + e as isize,
+                            ))
+                        })
+                    }
+                    other => {
+                        let resolved = resolve_element_index(len, other)?;
+                        resolved.map(|i| {
+                            let num = start + i as isize;
+                            ValueSlot::new(RuntimeValue::Int(num))
+                        })
+                    }
+                }
+            }
+            RuntimeValue::Str(s) => {
+                let chars: Vec<char> = s.chars().collect();
+                match index {
+                    RuntimeValue::Range(start, end) => {
+                        resolve_slice_range(chars.len(), *start, *end)
+                            .and_then(|(s, e)| chars.get(s..e))
+                            .map(|x| {
+                                ValueSlot::new(RuntimeValue::Str(Ustr::from(
+                                    &x.iter().collect::<String>(),
+                                )))
+                            })
+                    }
+                    other => {
+                        let resolved = resolve_element_index(chars.len(), other)?;
+                        resolved
+                            .and_then(|i| chars.get(i))
+                            .map(|ch| ValueSlot::new(RuntimeValue::Char(*ch)))
+                    }
+                }
+            }
+            _ => match index {
+                RuntimeValue::Range(..) => {
+                    return Err(RuntimeError::ExpectedListOrStrFound {
+                        found: Box::new((*self).clone()),
+                    });
+                }
+                _ => {
+                    return Err(RuntimeError::UnexpectedTypeInIndexAccess {
+                        target: Box::new((*self).clone()),
+                        index: Box::new((*index).clone()),
+                    });
+                }
+            },
+        };
+
+        Ok(val)
     }
 }
 
@@ -194,96 +291,16 @@ impl VMEvaluation for VMIndex {
         _ip: u32,
         _prev_block: Option<BlockId>,
     ) -> Result<TerminateValue, RuntimeError> {
-        let mut target_val = vm.resolve_value_from_ref(vm.get_reg_value(self.value))?;
-
-        while let RuntimeValue::Option(Some(x)) = target_val {
-            target_val = x.get().clone();
-        }
-
         let index_val = vm.resolve_value_from_ref(vm.get_reg_value(self.index))?;
+        let resolved = vm.resolve_value_ref(vm.get_reg_value(self.value))?;
 
-        let val: Option<ValueSlot> = match &target_val {
-            RuntimeValue::List(list) => {
-                let items = &list.0;
-                match &index_val {
-                    RuntimeValue::Range(start, end) => {
-                        resolve_slice_range(items.len(), *start, *end)
-                            .and_then(|(s, e)| items.get(s..e))
-                            .map(|x| ValueSlot::new(RuntimeValue::List(GcVec::from(x.to_vec()))))
-                    }
-                    other => {
-                        let resolved = resolve_element_index(items.len(), other)?;
-                        resolved.map(|i| items[i].clone())
-                    }
-                }
+        let val: Option<ValueSlot> = match resolved {
+            SlotOrRuntimeValue::Value(target) => target.index(&index_val)?,
+            SlotOrRuntimeValue::Owned(target) => target.index(&index_val)?,
+            SlotOrRuntimeValue::Slot(slot) => {
+                let target = slot.get();
+                target.index(&index_val)?
             }
-            RuntimeValue::HashMap(map) => {
-                let key = HashKey::try_from(index_val.clone()).map_err(|_| {
-                    RuntimeError::UnexpectedTypeInIndexAccess {
-                        target: Box::new(RuntimeValue::HashMap(map.clone())),
-                        index: Box::new(index_val.clone()),
-                    }
-                })?;
-
-                map.map
-                    .lock()
-                    .ok()
-                    .and_then(|map| map.get(&key).cloned())
-                    .map(|slot| ValueSlot::new(RuntimeValue::GcRef(slot)))
-            }
-            RuntimeValue::Range(start, end) => {
-                let len = (end - start).max(0).cast_unsigned();
-                match &index_val {
-                    RuntimeValue::Range(slice_start, slice_end) => {
-                        resolve_slice_range(len, *slice_start, *slice_end).map(|(s, e)| {
-                            ValueSlot::new(RuntimeValue::Range(
-                                start + s as isize,
-                                start + e as isize,
-                            ))
-                        })
-                    }
-                    other => {
-                        let resolved = resolve_element_index(len, other)?;
-                        resolved.map(|i| {
-                            let num = start + i as isize;
-                            ValueSlot::new(RuntimeValue::Int(num))
-                        })
-                    }
-                }
-            }
-            RuntimeValue::Str(s) => {
-                let chars: Vec<char> = s.chars().collect();
-                match &index_val {
-                    RuntimeValue::Range(start, end) => {
-                        resolve_slice_range(chars.len(), *start, *end)
-                            .and_then(|(s, e)| chars.get(s..e))
-                            .map(|x| {
-                                ValueSlot::new(RuntimeValue::Str(Ustr::from(
-                                    &x.iter().collect::<String>(),
-                                )))
-                            })
-                    }
-                    other => {
-                        let resolved = resolve_element_index(chars.len(), other)?;
-                        resolved
-                            .and_then(|i| chars.get(i))
-                            .map(|ch| ValueSlot::new(RuntimeValue::Char(*ch)))
-                    }
-                }
-            }
-            _ => match &index_val {
-                RuntimeValue::Range(..) => {
-                    return Err(RuntimeError::ExpectedListOrStrFound {
-                        found: Box::new(target_val),
-                    });
-                }
-                _ => {
-                    return Err(RuntimeError::UnexpectedTypeInIndexAccess {
-                        target: Box::new(target_val),
-                        index: Box::new(index_val),
-                    });
-                }
-            },
         };
 
         let val = match val {
@@ -291,7 +308,7 @@ impl VMEvaluation for VMIndex {
             Some(x) => RuntimeValue::Option(Some(x)),
             _ if self.panic => {
                 return Err(RuntimeError::InvalidIndex {
-                    target: Box::new(target_val),
+                    target: Box::new(vm.resolve_value_from_ref(vm.get_reg_value(self.value))?),
                     index: Box::new(index_val),
                 });
             }

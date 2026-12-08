@@ -18,7 +18,7 @@ use calibre_parser::{
         nodes::{
             AstNode, AstNodeType,
             access::{AstField, AstIdentifier, AstIndex, AstScope},
-            literals::{AstEnum, AstInt, AstRange},
+            literals::{AstEnum, AstRange},
         },
     },
 };

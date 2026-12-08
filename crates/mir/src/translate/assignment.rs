@@ -10,13 +10,16 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
+        binary::BinaryOperator,
         idents::PotentialDollarIdentifier,
         nodes::{
             AstNode, AstNodeType, DestructurePattern, VarType,
             access::{AstField, AstIndex, AstScope},
             assignment::{AstAssignDestructure, AstAssignment},
+            binary::AstBinary,
             conditionals::{AstIf, AstTernary, IfComparisonType, TernaryType},
             declaration::AstDeclaration,
+            functions::CallArg,
             memory::AstMut,
         },
         types::ParserDataType,
@@ -120,6 +123,44 @@ impl MirLowering for AstAssignment {
                 self.identifier.span,
                 MiddleErr::InvalidMutation(self.identifier.to_string()),
             ));
+        }
+
+        if let AstNodeType::BinaryExpression(AstBinary {
+            left,
+            right,
+            operator: BinaryOperator::Shl,
+        }) = &self.value.node_type
+            && left.node_type == self.identifier.as_ref().node_type
+            && identifier_type
+                .clone()
+                .map(|x| x.unwrap_all_muts().clone())
+                .is_some_and(|x| x.is_list())
+        {
+            let identifier =
+                PotentialDollarIdentifier::new(span, env.context.get_temp("list_append"));
+            let target = (*self.identifier).clone();
+
+            let node = AstNode::new_temp_scope(vec![
+                AstNode::new(
+                    span,
+                    AstNodeType::VariableDeclaration(AstDeclaration {
+                        var_type: VarType::Immutable,
+                        identifier: identifier.clone(),
+                        data_type: ParserDataType::auto(span),
+                        value: Box::new((**right).clone()),
+                        declared: false,
+                    }),
+                ),
+                AstNode::call(
+                    span,
+                    AstNode::member(span, target, "push"),
+                    vec![CallArg::Value(AstNode::identifier(span, &identifier))],
+                ),
+                AstNode::new(span, AstNodeType::EmptyLine),
+            ]);
+
+            let _ = env.scoping.left_side_stack.pop();
+            return node.lower(env, scope, span, None);
         }
 
         let mut value = match self.identifier.node_type {

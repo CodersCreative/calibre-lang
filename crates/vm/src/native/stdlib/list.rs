@@ -129,6 +129,25 @@ impl NativeFunction for ListRawRemove {
     }
 }
 
+pub struct ListRawPush;
+
+impl NativeFunction for ListRawPush {
+    fn name(&self) -> String {
+        String::from("list.raw_push")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[2])?;
+
+        let value = pop_or_null(&mut args);
+
+        update_list_mut(env, &mut pop_or_null(&mut args), |list| {
+            list.push(value.into());
+            Ok(RuntimeValue::Null)
+        })
+    }
+}
+
 pub struct ListRawInsert;
 
 impl NativeFunction for ListRawInsert {
@@ -143,7 +162,7 @@ impl NativeFunction for ListRawInsert {
         let index = resolve_int(env, pop_or_null(&mut args))?;
 
         update_list_mut(env, &mut pop_or_null(&mut args), |list| {
-            if index >= 0 && index.cast_unsigned() < list.len() {
+            if index >= 0 && index.cast_unsigned() <= list.len() {
                 list.insert(index.cast_unsigned(), value.into());
                 Ok(RuntimeValue::Bool(false))
             } else {
