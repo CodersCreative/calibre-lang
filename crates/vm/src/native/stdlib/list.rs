@@ -33,7 +33,7 @@ impl NativeFunction for ListSortBy {
         let comparator = pop_or_null(&mut args);
 
         let list = resolve_list(env, pop_or_null(&mut args))?;
-        let mut list: Vec<RuntimeValue> = list.0.into_iter().map(RuntimeValue::from).collect();
+        let mut list: Vec<RuntimeValue> = list.iter().cloned().map(RuntimeValue::from).collect();
 
         let mut compare_error = None;
         list.sort_by(|a, b| {

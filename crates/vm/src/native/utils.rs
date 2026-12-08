@@ -185,7 +185,7 @@ where
     F: FnOnce(&mut Vec<ValueSlot>) -> Result<T, RuntimeError>,
 {
     env.update_value(value, |value| match value {
-        RuntimeValue::List(x) => func(&mut x.0),
+        RuntimeValue::List(x) => func(x),
         value => Err(RuntimeError::UnexpectedTypeInConversion {
             value: Box::new(value.clone()),
             target_type: ParserInnerType::List(Box::new(ParserDataType::auto(Span::default()))),

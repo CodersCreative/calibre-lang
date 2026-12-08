@@ -278,28 +278,15 @@ impl RuntimeValue {
             unreachable!("list_to_array called with non-list value")
         };
 
-        let Some((dim, rest)) = dimensions.split_first() else {
+        let Some((dimension, rest)) = dimensions.split_first() else {
             let mut out = Vec::with_capacity(items.0.len());
 
-            for item in items.0 {
+            for item in items.iter() {
                 out.push(item.get().clone().convert(env, element)?);
             }
 
             return Ok(RuntimeValue::List(GcVec::new(out)));
         };
-
-        let mut slots = items.0;
-
-        if let Some(len) = dim.get_int() {
-            if slots.len() < len {
-                return Err(RuntimeError::CantConvert(
-                    Box::new(RuntimeValue::List(GcVec::from(slots))),
-                    data_type.clone(),
-                ));
-            }
-
-            slots.truncate(len);
-        }
 
         let inner = if rest.is_empty() {
             element.clone()
@@ -310,10 +297,23 @@ impl RuntimeValue {
             }
         };
 
-        let mut out = Vec::with_capacity(slots.len());
+        let mut out = Vec::with_capacity(items.len());
 
-        for slot in slots {
-            out.push(slot.get().clone().convert(env, &inner)?);
+        if let Some(len) = dimension.get_int() {
+            if items.len() < len {
+                return Err(RuntimeError::CantConvert(
+                    Box::new(RuntimeValue::List(items)),
+                    data_type.clone(),
+                ));
+            }
+
+            for slot in items.iter().take(len) {
+                out.push(slot.get().clone().convert(env, &inner)?);
+            }
+        } else {
+            for slot in items.iter() {
+                out.push(slot.get().clone().convert(env, &inner)?);
+            }
         }
 
         Ok(RuntimeValue::List(GcVec::new(out)))

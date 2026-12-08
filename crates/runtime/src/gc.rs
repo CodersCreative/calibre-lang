@@ -1,7 +1,7 @@
 use crate::registry::RuntimeTypeInfo;
 use crate::values::ValueTag;
 use crate::values::{GcObject, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 use wasm_sync::Mutex;
 
@@ -45,6 +45,7 @@ impl GcHeader {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct SendPtr(pub *mut GcHeader);
 unsafe impl Send for SendPtr {}
 unsafe impl Sync for SendPtr {}
@@ -65,15 +66,32 @@ pub static GC_STATS: Mutex<GcStats> = Mutex::new(GcStats {
 
 pub static GC_HEAP: LazyLock<Mutex<Vec<SendPtr>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 pub static GC_ROOTS: LazyLock<Mutex<HashSet<usize>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+static GC_ADDR_INDEX: LazyLock<Mutex<BTreeMap<usize, SendPtr>>> =
+    LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+pub(crate) fn gc_index_insert(header: *mut GcHeader) {
+    if let Ok(mut index) = GC_ADDR_INDEX.lock() {
+        index.insert(header as usize, SendPtr(header));
+    }
+}
+
+fn gc_index_rebuild(heap: &[SendPtr]) {
+    if let Ok(mut index) = GC_ADDR_INDEX.lock() {
+        *index = heap
+            .iter()
+            .map(|header| (header.0 as usize, *header))
+            .collect();
+    }
+}
 
 pub(crate) fn gc_header_at(addr: usize) -> Option<*mut GcHeader> {
-    let heap = GC_HEAP.lock().ok()?;
+    let index = GC_ADDR_INDEX.lock().ok()?;
+    let (_, header) = index.range(..=addr).next_back()?;
+
+    let base = header.0 as usize;
     let size = std::mem::size_of::<GcHeader>();
 
-    heap.iter().find_map(|header| {
-        let base = header.0 as usize;
-        (addr >= base && addr < base + size).then_some(header.0)
-    })
+    (addr >= base && addr < base + size).then_some(header.0)
 }
 
 #[unsafe(no_mangle)]
@@ -157,6 +175,7 @@ pub extern "C" fn calibre_gc_collect() {
     }
 
     *heap = heap_remaining;
+    gc_index_rebuild(&heap);
 
     if let Ok(mut stats) = GC_STATS.lock() {
         stats.total_collections += 1;

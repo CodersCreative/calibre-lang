@@ -1,5 +1,5 @@
 use crate::{
-    gc::{GC_HEAP, GC_STATS, GcHeader, SendPtr, gc_header_at},
+    gc::{GC_HEAP, GC_STATS, GcHeader, SendPtr, gc_header_at, gc_index_insert},
     native::{calibre_panic, collections::HostHashMap, json::HostJsonValue},
     registry::{RuntimeTypeInfo, ensure_type_name},
     values::{
@@ -57,6 +57,8 @@ fn register_alloc(inner: GcObject) -> *mut GcHeader {
     if let Ok(mut heap) = GC_HEAP.lock() {
         heap.push(SendPtr(header));
     }
+
+    gc_index_insert(header);
 
     if let Ok(mut stats) = GC_STATS.lock() {
         stats.total_allocations += 1;

@@ -99,11 +99,11 @@ unsafe impl<V: Visitor> TraceWith<V> for ValueSlot {
 }
 
 #[derive(Debug, Clone)]
-pub struct GcVec(pub Vec<ValueSlot>);
+pub struct GcVec(pub Arc<Vec<ValueSlot>>);
 
 impl GcVec {
     pub fn new(values: Vec<RuntimeValue>) -> Self {
-        Self(values.into_iter().map(ValueSlot::new).collect())
+        Self(Arc::new(values.into_iter().map(ValueSlot::new).collect()))
     }
 }
 
@@ -117,13 +117,13 @@ impl Deref for GcVec {
 
 impl DerefMut for GcVec {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
+        Arc::make_mut(&mut self.0)
     }
 }
 
 impl From<Vec<ValueSlot>> for GcVec {
     fn from(value: Vec<ValueSlot>) -> Self {
-        Self(value)
+        Self(Arc::new(value))
     }
 }
 

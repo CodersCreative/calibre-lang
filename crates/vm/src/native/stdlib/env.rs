@@ -45,12 +45,12 @@ impl NativeFunction for EnvGetAll {
     fn run(&self, env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
         expect_num_args(&args, &[0])?;
 
-        Ok(RuntimeValue::List(GcVec(
+        Ok(RuntimeValue::List(GcVec(Arc::new(
             env.program_args()
                 .iter()
                 .map(|x| ValueSlot::new(RuntimeValue::Str(*x)))
                 .collect(),
-        )))
+        ))))
     }
 }
 
