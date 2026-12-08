@@ -228,7 +228,7 @@ impl ResolutionOptions {
 }
 
 impl MiddleEnvironment {
-    fn resolve_int(&self, scope: ScopeId, node: &AstNode, depth: u8) -> Option<isize> {
+    pub fn resolve_int(&self, scope: ScopeId, node: &AstNode, depth: u8) -> Option<isize> {
         if depth >= 32 {
             return None;
         }

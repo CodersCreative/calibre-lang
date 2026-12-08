@@ -91,14 +91,12 @@ impl MiddleEnvironment {
              node: AstNode,
              data_type: Option<MirDataType>,
              mut args: Vec<AstNode>| {
-                let priority = if let Some(AstNodeType::IntLiteral(val)) = args
-                    .pop()
-                    .map(|x| env.resolve_macro_constant_or_node(scope, x).node_type)
-                {
-                    val.value.value as i32
-                } else {
-                    100
-                };
+                let priority =
+                    if let Some(val) = args.pop().and_then(|x| env.resolve_int(scope, &x, 0)) {
+                        val as i32
+                    } else {
+                        100
+                    };
 
                 env.tagging.tag_info.push(TagInfo::Init(priority));
                 let span = node.span;
@@ -194,14 +192,12 @@ impl MiddleEnvironment {
              node: AstNode,
              data_type: Option<MirDataType>,
              mut args: Vec<AstNode>| {
-                let priority = if let Some(AstNodeType::IntLiteral(val)) = args
-                    .pop()
-                    .map(|x| env.resolve_macro_constant_or_node(scope, x).node_type)
-                {
-                    val.value.value as i32
-                } else {
-                    100
-                };
+                let priority =
+                    if let Some(val) = args.pop().and_then(|x| env.resolve_int(scope, &x, 0)) {
+                        val as i32
+                    } else {
+                        100
+                    };
 
                 env.tagging.tag_info.push(TagInfo::Fin(priority));
                 let span = node.span;

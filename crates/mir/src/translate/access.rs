@@ -250,22 +250,14 @@ impl MiddleEnvironment {
             return None;
         };
 
-        let from = self.resolve_macro_constant_or_node(scope, from.as_ref().clone());
-        let to = self.resolve_macro_constant_or_node(scope, to.as_ref().clone());
+        let from = self.resolve_int(scope, from.as_ref(), 0)?;
+        let to = self.resolve_int(scope, to.as_ref(), 0)?;
 
-        let AstNodeType::IntLiteral(AstInt { value: from, .. }) = from.node_type else {
-            return None;
-        };
-
-        let AstNodeType::IntLiteral(AstInt { value: to, .. }) = to.node_type else {
-            return None;
-        };
-
-        if from.value < 0 || to.value < 0 {
+        if from < 0 || to < 0 {
             return None;
         }
 
-        let len = to.value - from.value + isize::from(*inclusive);
+        let len = to - from + isize::from(*inclusive);
         usize::try_from(len).ok()
     }
 }

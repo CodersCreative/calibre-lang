@@ -293,9 +293,7 @@ impl MirLowering for AstIter {
             && !self.spawned
             && let LoopType::For(x, condition) = *self.loop_type.clone()
             && x.text().is_some_and(|x| x == "_")
-            && let AstNodeType::IntLiteral(times) = env
-                .resolve_macro_constant_or_node(scope, condition)
-                .node_type
+            && let Some(times) = env.resolve_int(scope, &condition, 0)
         {
             let map = self
                 .map
@@ -304,7 +302,7 @@ impl MirLowering for AstIter {
             return Ok(MiddleNode {
                 node_type: MiddleNodeType::ListLiteral(MirList {
                     data_type: resolved_data_type,
-                    values: (0..times.value.value).map(|_| map.clone()).collect(),
+                    values: (0..times).map(|_| map.clone()).collect(),
                     dimensions: Vec::new(),
                 }),
                 span,
