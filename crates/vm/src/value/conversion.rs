@@ -23,6 +23,15 @@ impl RuntimeValue {
 
         self = env.resolve_value(self)?;
 
+        if let MirDataType::Array {
+            element,
+            dimensions,
+        } = data_type
+            && matches!(self, RuntimeValue::List(_))
+        {
+            return self.list_to_array(env, element, dimensions, data_type);
+        }
+
         match (self, data_type) {
             (RuntimeValue::Big(x), MirDataType::Int) => {
                 Ok(RuntimeValue::Int((x.int().to_string()).parse::<isize>()?))
@@ -256,5 +265,57 @@ impl RuntimeValue {
             (x, MirDataType::Str) => Ok(RuntimeValue::Str(Ustr::from(&x.display(env)))),
             (x, t) => Err(RuntimeError::CantConvert(Box::new(x), t.clone())),
         }
+    }
+
+    fn list_to_array(
+        self,
+        env: &mut VM,
+        element: &MirDataType,
+        dimensions: &[MirDataType],
+        data_type: &MirDataType,
+    ) -> Result<RuntimeValue, RuntimeError> {
+        let RuntimeValue::List(items) = self else {
+            unreachable!("list_to_array called with non-list value")
+        };
+
+        let Some((dim, rest)) = dimensions.split_first() else {
+            let mut out = Vec::with_capacity(items.0.len());
+
+            for item in items.0 {
+                out.push(item.get().clone().convert(env, element)?);
+            }
+
+            return Ok(RuntimeValue::List(GcVec::new(out)));
+        };
+
+        let mut slots = items.0;
+
+        if let Some(len) = dim.get_int() {
+            if slots.len() < len {
+                return Err(RuntimeError::CantConvert(
+                    Box::new(RuntimeValue::List(GcVec::from(slots))),
+                    data_type.clone(),
+                ));
+            }
+
+            slots.truncate(len);
+        }
+
+        let inner = if rest.is_empty() {
+            element.clone()
+        } else {
+            MirDataType::Array {
+                element: Box::new(element.clone()),
+                dimensions: rest.to_vec(),
+            }
+        };
+
+        let mut out = Vec::with_capacity(slots.len());
+
+        for slot in slots {
+            out.push(slot.get().clone().convert(env, &inner)?);
+        }
+
+        Ok(RuntimeValue::List(GcVec::new(out)))
     }
 }

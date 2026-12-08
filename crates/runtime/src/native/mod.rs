@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+pub mod array;
 pub mod r#async;
 pub mod collections;
 pub mod console;

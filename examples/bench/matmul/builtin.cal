@@ -1,0 +1,19 @@
+const main := fn => {
+	print("Starting");
+	const n : int = 100;
+	let tmp : float = (1f / n) / n;
+
+	let a := list:<list:<float>>[list:<float>[tmp * (i - j) * (i + j) for j in n] for i in n];
+	let b := list:<list:<float>>[list:<float>[tmp * (i - j) * (i + j) for j in n] for i in n];
+
+	let a := a as! float:<n, n>;
+	let b := b as! float:<n, n>;
+
+	let d := a * b;
+
+	print("Finished");
+	print(d[n / 2][n / 2]!);
+	print("Success");
+};
+
+@bench test "matmul" => main();

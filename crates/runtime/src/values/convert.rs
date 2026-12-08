@@ -29,6 +29,10 @@ enum TargetType {
     Range,
     Host,
     List(Box<TargetType>),
+    Array {
+        element: Box<TargetType>,
+        dimensions: Vec<Option<usize>>,
+    },
     Option(Box<TargetType>),
     Result {
         ok: Box<TargetType>,
@@ -111,6 +115,26 @@ impl<'a> TypeParser<'a> {
 
             let ty = match name {
                 "list" => TargetType::List(Box::new(self.start_parse()?)),
+                "array" => {
+                    let element = Box::new(self.start_parse()?);
+                    let mut dimensions = Vec::new();
+
+                    loop {
+                        self.skip_whitespace();
+
+                        if self.input.get(self.pos) == Some(&b')') {
+                            break;
+                        }
+
+                        let dim = self.atom()?;
+                        dimensions.push(if dim == "dyn" { None } else { dim.parse().ok() });
+                    }
+
+                    TargetType::Array {
+                        element,
+                        dimensions,
+                    }
+                }
                 "option" => TargetType::Option(Box::new(self.start_parse()?)),
                 "result" => TargetType::Result {
                     ok: Box::new(self.start_parse()?),
@@ -322,6 +346,44 @@ impl Value {
                 }
 
                 Ok(Value::Ptr(id))
+            }
+            (
+                Value::List(ptr),
+                TargetType::Array {
+                    element,
+                    dimensions,
+                },
+            ) => {
+                let mut data = if ptr.is_null() {
+                    Vec::new()
+                } else {
+                    unsafe { (*ptr).data.clone() }
+                };
+
+                if let Some(Some(len)) = dimensions.first() {
+                    if data.len() < *len {
+                        return Err(self.cannot_convert(target));
+                    }
+
+                    data.truncate(*len);
+                }
+
+                let child = if dimensions.len() <= 1 {
+                    element.as_ref().clone()
+                } else {
+                    TargetType::Array {
+                        element: element.clone(),
+                        dimensions: dimensions[1..].to_vec(),
+                    }
+                };
+
+                let mut out = Vec::with_capacity(data.len());
+
+                for item in data {
+                    out.push(item.convert_value(&child)?);
+                }
+
+                Ok(Value::list(out))
             }
             (Value::List(ptr), TargetType::List(inner)) => {
                 let data = if ptr.is_null() {

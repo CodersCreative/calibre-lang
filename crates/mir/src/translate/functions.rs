@@ -1424,7 +1424,7 @@ impl MirLowering for AstCall {
 
             let dimensions = dimensions
                 .iter()
-                .map(|x| env.resolve_data_type(scope, x, ResolutionOptions::typing()))
+                .map(|x| env.resolve_array_dimension(scope, x, ResolutionOptions::typing()))
                 .collect::<Result<Vec<_>, MiddleErr>>()?;
 
             let values = std::mem::take(&mut self.args)
@@ -1518,7 +1518,7 @@ impl MirLowering for AstCall {
             let dimensions = dimensions
                 .iter()
                 .map(|x| {
-                    env.resolve_data_type(scope, x, ResolutionOptions::typing())
+                    env.resolve_array_dimension(scope, x, ResolutionOptions::typing())
                         .ok()
                 })
                 .collect::<Option<_>>()?;

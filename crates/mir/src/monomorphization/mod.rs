@@ -972,6 +972,35 @@ impl FromStr for GenericNativeSpec {
                 MirDataType::option(MirDataType::Int),
             ),
 
+            "array.matmul" => function(
+                &["T", "R", "K", "C"],
+                vec![
+                    MirDataType::Array {
+                        element: Box::new(generic("T")),
+                        dimensions: vec![generic("R"), generic("K")],
+                    },
+                    MirDataType::Array {
+                        element: Box::new(generic("T")),
+                        dimensions: vec![generic("K"), generic("C")],
+                    },
+                ],
+                MirDataType::Array {
+                    element: Box::new(generic("T")),
+                    dimensions: vec![generic("R"), generic("C")],
+                },
+            ),
+            "array.transpose" => function(
+                &["T", "R", "C"],
+                vec![MirDataType::Array {
+                    element: Box::new(generic("T")),
+                    dimensions: vec![generic("R"), generic("C")],
+                }],
+                MirDataType::Array {
+                    element: Box::new(generic("T")),
+                    dimensions: vec![generic("C"), generic("R")],
+                },
+            ),
+
             "async.mutex_new" => function(&["T"], vec![generic("T")], MirDataType::Host),
             "async.mutex_set" => function(
                 &["T"],

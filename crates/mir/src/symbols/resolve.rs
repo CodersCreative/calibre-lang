@@ -7,6 +7,7 @@ use crate::{
     typing::MiddleTypeDefType,
 };
 use calibre_parser::ast::{
+    binary::BinaryOperator,
     idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
     nodes::{AstNode, AstNodeType, literals::AstDataType},
     types::{ParserDataType, ParserInnerType},
@@ -227,6 +228,68 @@ impl ResolutionOptions {
 }
 
 impl MiddleEnvironment {
+    fn resolve_int(&self, scope: ScopeId, node: &AstNode, depth: u8) -> Option<isize> {
+        if depth >= 32 {
+            return None;
+        }
+
+        match &node.node_type {
+            AstNodeType::IntLiteral(x) => Some(x.value.value),
+            AstNodeType::NegExpression(x) => self
+                .resolve_int(scope, &x.value, depth + 1)
+                .map(|v| v.wrapping_neg()),
+            AstNodeType::BinaryExpression(x) => {
+                let left = self.resolve_int(scope, &x.left, depth + 1)?;
+                let right = self.resolve_int(scope, &x.right, depth + 1)?;
+
+                Some(match x.operator {
+                    BinaryOperator::Add => left.wrapping_add(right),
+                    BinaryOperator::Sub => left.wrapping_sub(right),
+                    BinaryOperator::Mul => left.wrapping_mul(right),
+                    BinaryOperator::Div => left.checked_div(right)?,
+                    BinaryOperator::Mod => left.checked_rem(right)?,
+                    BinaryOperator::Pow => left.checked_pow(u32::try_from(right).ok()?)?,
+                    BinaryOperator::BitAnd => left & right,
+                    BinaryOperator::BitOr => left | right,
+                    BinaryOperator::BitXor => left ^ right,
+                    BinaryOperator::Shl => left.checked_shl(u32::try_from(right).ok()?)?,
+                    BinaryOperator::Shr => left.checked_shr(u32::try_from(right).ok()?)?,
+                })
+            }
+            AstNodeType::Identifier(x) => {
+                let key = match self
+                    .resolve_potential_node(scope, &x.value, ResolutionOptions::idents())
+                    .ok()?
+                {
+                    KeyOrAstNode::Key(Key::VariableKey(key)) => key,
+                    _ => return None,
+                };
+
+                let node = self.symbols.constants.get(&key)?.clone();
+                self.resolve_int(scope, &node, depth + 1)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn resolve_array_dimension(
+        &self,
+        scope: ScopeId,
+        dim: &ParserDataType,
+        options: ResolutionOptions,
+    ) -> Result<MirDataType, MiddleErr> {
+        if let ParserInnerType::Struct(name) = &dim.data_type
+            && let Ok(Key::VariableKey(key)) =
+                self.resolve(scope, name, ResolutionOptions::idents())
+            && let Some(node) = self.symbols.constants.get(&key)
+            && let Some(value) = self.resolve_int(scope, node, 0)
+        {
+            return Ok(MirDataType::ConstInt(value));
+        }
+
+        self.resolve_data_type(scope, dim, options)
+    }
+
     pub fn resolve_member_fn_type(
         &self,
         ty: &MirDataType,
@@ -697,7 +760,7 @@ impl MiddleEnvironment {
                             generic_types: Vec::new(),
                         })
                     }
-                    _ => self.resolve_data_type(scope, x, options),
+                    _ => self.resolve_array_dimension(scope, x, options),
                 })
                 .collect::<Result<_, MiddleErr>>()?;
 
@@ -775,9 +838,7 @@ impl MiddleEnvironment {
                             && identifier
                                 .fully_qualified_path
                                 .name
-                                .is_some_and(|n| {
-                                    self.scoping.all_time_generics.contains(&n)
-                                })
+                                .is_some_and(|n| self.scoping.all_time_generics.contains(&n))
                     }
                     _ => false,
                 });
@@ -862,7 +923,7 @@ impl MiddleEnvironment {
                 element: Box::new(self.resolve_data_type(scope, element.as_ref(), options)?),
                 dimensions: dimensions
                     .iter()
-                    .map(|d| self.resolve_data_type(scope, d, options))
+                    .map(|d| self.resolve_array_dimension(scope, d, options))
                     .collect::<Result<Vec<_>, _>>()?,
             },
             ParserInnerType::Ptr(x) => MirDataType::Ptr(Box::new(self.resolve_data_type(

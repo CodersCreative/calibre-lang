@@ -1,3 +1,11 @@
+@pure
+@overload("as") fn<T, N : int>(self : T:<N>) -> gen:<T> =>
+	for i in len(self) => return self[i]!;
+
+@pure
+@overload("as") fn<T, R : int, C : int>(self : T:<R, C>) -> gen:<T:<C>> =>
+	for i in len(self) => return self[i]!;
+
 impl<T, N : int> T:<N> {
 	@pure
 	const len := fn (self : T:<N>) -> uint => return len(self);
@@ -34,13 +42,13 @@ impl<N : int> int:<N> {
 		for num in self => sq += num ** 2;
 		return (sq as! float) ** 0.5;
 	};
-}
 
-// Dot product
-@overload("*") fn<N : int>(a : int:<N>, b : int:<N>) -> int => {
-	let mut total := 0;
-	for i in len(a) => total += a[i]! * b[i]!;
-	return total;
+	@pure
+	const dot := fn (self : int:<N>, other : int:<N>) -> int => {
+		let mut total := 0;
+		for i in len(self) => total += self[i]! * other[i]!;
+		return total;
+	};
 }
 
 impl<N : int> float:<N> {
@@ -57,22 +65,131 @@ impl<N : int> float:<N> {
 		for num in self => sq += num ** 2;
 		return sq ** 0.5;
 	};
+
+	@pure
+	const dot := fn (self : float:<N>, other : float:<N>) -> float => {
+		let mut total := 0.0;
+		for i in len(self) => total += self[i]! * other[i]!;
+		return total;
+	};
+
+	@pure
+	const normalized := fn (self : float:<N>) -> float:<N> => {
+		let n := self.norm();
+		let mut out := self;
+		for i in len(self) => out[i] := self[i]! / n;
+		return out;
+	};
+
+	@pure
+	const distance := fn (self : float:<N>, other : float:<N>) -> float => {
+		let mut sq := 0.0;
+		
+		for i in len(self) => {
+			let d := self[i]! - other[i]!;
+			sq += d * d;
+		};
+
+		return sq ** 0.5;
+	};
+
+	@pure
+	const lerp := fn (self : float:<N>, other : float:<N>, t : float) -> float:<N> => {
+		let mut out := self;
+		for i in len(self) => out[i] := self[i]! + (other[i]! - self[i]!) * t;
+		return out;
+	};
 }
 
-// Dot product
-@overload("*") fn<N : int>(a : float:<N>, b : float:<N>) -> float => {
-	let mut total := 0.0;
-	for i in len(a) => total += a[i]! * b[i]!;
-	return total;
+// Component-wise arithmetic
+@overload("+") fn<N : int>(a : int:<N>, b : int:<N>) -> int:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! + b[i]!;
+	return out;
+};
+
+@overload("-") fn<N : int>(a : int:<N>, b : int:<N>) -> int:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! - b[i]!;
+	return out;
+};
+
+@overload("*") fn<N : int>(a : int:<N>, b : int:<N>) -> int:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! * b[i]!;
+	return out;
+};
+
+@overload("/") fn<N : int>(a : int:<N>, b : int:<N>) -> int:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! / b[i]!;
+	return out;
+};
+
+@overload("*") fn<N : int>(a : int:<N>, s : int) -> int:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! * s;
+	return out;
+};
+
+@overload("*") fn<N : int>(s : int, a : int:<N>) -> int:<N> => a * s;
+
+@overload("/") fn<N : int>(a : int:<N>, s : int) -> int:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! / s;
+	return out;
+};
+
+@overload("+") fn<N : int>(a : float:<N>, b : float:<N>) -> float:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! + b[i]!;
+	return out;
+};
+
+@overload("-") fn<N : int>(a : float:<N>, b : float:<N>) -> float:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! - b[i]!;
+	return out;
+};
+
+@overload("*") fn<N : int>(a : float:<N>, b : float:<N>) -> float:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! * b[i]!;
+	return out;
+};
+
+@overload("/") fn<N : int>(a : float:<N>, b : float:<N>) -> float:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! / b[i]!;
+	return out;
+};
+
+@overload("*") fn<N : int>(a : float:<N>, s : float) -> float:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! * s;
+	return out;
+};
+
+@overload("*") fn<N : int>(s : float, a : float:<N>) -> float:<N> => a * s;
+
+@overload("/") fn<N : int>(a : float:<N>, s : float) -> float:<N> => {
+	let mut out := a;
+	for i in len(a) => out[i] := a[i]! / s;
+	return out;
+};
+
+impl<T, R : int, C : int> T:<R, C> {
+	@pure
+	const rows := fn (self : T:<R, C>) -> int => return R;
+
+	@pure
+	const cols := fn (self : T:<R, C>) -> int => return C;
+
+	@pure
+	const transpose := fn (self : T:<R, C>) -> T:<C, R> => transpose(self);
 }
 
 impl<R : int, C : int> int:<R, C> {
-	@pure
-	const rows := fn (self : int:<R, C>) -> int => return R;
-
-	@pure
-	const cols := fn (self : int:<R, C>) -> int => return C;
-
 	@pure
 	const sum := fn (self : int:<R, C>) -> int => {
 		let mut total := 0;
@@ -81,66 +198,19 @@ impl<R : int, C : int> int:<R, C> {
 	};
 }
 
-impl int:<2, 2> {
+impl<R : int, C : int> float:<R, C> {
 	@pure
-	const transpose := fn (self : int:<2, 2>) -> int:<2, 2> =>
-		int:<2, 2>(
-			.(self.1.0, self.0.1),
-			.(self.1.1, self.0.0),
-		);
-}
-
-impl int:<2, 3> {
-	@pure
-	const transpose := fn (self : int:<2, 3>) -> int:<3, 2> =>
-		int:<3, 2>(
-			.(self.0.0, self.1.0),
-			.(self.0.1, self.1.1),
-			.(self.0.2, self.1.2),
-		);
-}
-
-impl int:<3, 2> {
-	@pure
-	const transpose := fn (self : int:<3, 2>) -> int:<2, 3> =>
-		int:<2, 3>(
-			.(self.0.0, self.1.0, self.2.0),
-			.(self.0.1, self.1.1, self.2.1),
-		);
-}
-
-impl int:<3, 3> {
-	@pure
-	const transpose := fn (self : int:<3, 3>) -> int:<3, 3> =>
-		int:<3, 3>(
-			.(self.0.0, self.1.0, self.2.0),
-			.(self.0.1, self.1.1, self.2.1),
-			.(self.0.2, self.1.2, self.2.2),
-		);
+	const sum := fn (self : float:<R, C>) -> float => {
+		let mut total := 0.0;
+		for row in self => for x in row => total += x;
+		return total;
+	};
 }
 
 // Matrix multiplication
-@overload("*") fn(a : int:<2, 2>, b : int:<2, 2>) -> int:<2, 2> =>
-	int:<2, 2>(
-		.(
-			a.0.0 * b.0.0 + a.0.1 * b.1.0,
-			a.0.0 * b.0.1 + a.0.1 * b.1.1,
-		),
-		.(
-			a.1.0 * b.0.0 + a.1.1 * b.1.0,
-			a.1.0 * b.0.1 + a.1.1 * b.1.1,
-		),
-	);
+@overload("*") fn<R : int, K : int, C : int>(a : int:<R, K>, b : int:<K, C>) -> int:<R, C> =>
+	matmul(a, b);
 
 // Matrix multiplication
-@overload("*") fn(a : int:<2, 3>, b : int:<3, 2>) -> int:<2, 2> =>
-	int:<2, 2>(
-		.(
-			a.0.0 * b.0.0 + a.0.1 * b.1.0 + a.0.2 * b.2.0,
-			a.0.0 * b.0.1 + a.0.1 * b.1.1 + a.0.2 * b.2.1,
-		),
-		.(
-			a.1.0 * b.0.0 + a.1.1 * b.1.0 + a.1.2 * b.2.0,
-			a.1.0 * b.0.1 + a.1.1 * b.1.1 + a.1.2 * b.2.1,
-		),
-	);
+@overload("*") fn<R : int, K : int, C : int>(a : float:<R, K>, b : float:<K, C>) -> float:<R, C> =>
+	matmul(a, b);

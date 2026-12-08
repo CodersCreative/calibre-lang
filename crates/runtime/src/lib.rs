@@ -1,6 +1,9 @@
 use crate::{
-    native::{r#async, fs, json},
-    values::{aggregate, big, clone, enums, hasher, list, operation, range, reader, string},
+    native::{r#async, calibre_panic, fs, json},
+    values::{
+        aggregate, big, clone, enums, hasher, list, operation, range, reader,
+        string::{self, GcString},
+    },
 };
 use astro_float::RoundingMode;
 
@@ -13,6 +16,15 @@ pub mod values;
 
 pub const BIG_PRECISION: usize = 128;
 pub const BIG_ROUNDING: RoundingMode = RoundingMode::ToEven;
+
+pub fn panic_with(message: &str) -> ! {
+    calibre_panic(
+        GcString {
+            data: message.to_string(),
+        }
+        .alloc(),
+    )
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct RuntimeSymbol {
@@ -400,6 +412,15 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
         RuntimeSymbol {
             name: "calibre_list_raw_insert",
             ptr: native::list::calibre_list_raw_insert as *const u8,
+        },
+        // native array
+        RuntimeSymbol {
+            name: "calibre_array_matmul",
+            ptr: native::array::calibre_array_matmul as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_array_transpose",
+            ptr: native::array::calibre_array_transpose as *const u8,
         },
         // native random
         RuntimeSymbol {

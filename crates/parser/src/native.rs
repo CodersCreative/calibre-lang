@@ -686,6 +686,16 @@ impl ParserDataType {
                     ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Int))),
                 ),
                 (
+                    "array.matmul",
+                    vec![ParserInnerType::Dynamic, ParserInnerType::Dynamic],
+                    ParserInnerType::Dynamic,
+                ),
+                (
+                    "array.transpose",
+                    vec![ParserInnerType::Dynamic],
+                    ParserInnerType::Dynamic,
+                ),
+                (
                     "list.raw_remove",
                     vec![
                         ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::List(

@@ -1,5 +1,3 @@
-import sys
-
 def matmul(a, b):
     n, m, p = len(a), len(b[0]), len(a[0])
     c = []
@@ -13,8 +11,7 @@ def matmul(a, b):
     return c
 
 def main():
-    n = 100;
-    if (len(sys.argv) > 1): n = int(sys.argv[1])
+    n = 100
     tmp = 1. / n / n
     a = [[tmp * (i - j) * (i + j) for j in range(n)] for i in range(n)]
     b = [[tmp * (i - j) * (i + j) for j in range(n)] for i in range(n)]

@@ -260,6 +260,8 @@ impl RuntimeValue {
                 ),
                 ("list.raw_remove", Arc::new(stdlib::list::ListRawRemove)),
                 ("list.raw_insert", Arc::new(stdlib::list::ListRawInsert)),
+                ("array.matmul", Arc::new(stdlib::array::ArrayMatmul)),
+                ("array.transpose", Arc::new(stdlib::array::ArrayTranspose)),
                 #[cfg(feature = "native")]
                 ("net.tcp_connect", Arc::new(stdlib::net::TcpConnect)),
                 #[cfg(feature = "native")]

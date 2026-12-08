@@ -326,6 +326,13 @@ impl From<&Value> for ValueTag {
 }
 
 impl Value {
+    pub fn to_list(&self) -> Option<&GcList> {
+        match self {
+            Value::List(x) if !x.is_null() => Some(unsafe { &**x }),
+            _ => None,
+        }
+    }
+
     pub fn unbox_dyn(self) -> Self {
         if let Value::Dynamic(p) = self
             && let Some(inner) = dyn_box_inner(p)

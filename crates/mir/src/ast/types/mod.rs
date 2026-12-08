@@ -728,9 +728,21 @@ impl MirDataType {
             MirDataType::Struct { identifier, .. } => identifier.name().to_string(),
             MirDataType::ConstInt(_) => "int".to_string(),
             MirDataType::List(inner) => format!("(list {})", inner.descriptor()),
-            MirDataType::Array { element, .. } => {
-                format!("(list {})", element.descriptor())
-            }
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => format!(
+                "(array {} {})",
+                element.descriptor(),
+                dimensions
+                    .into_iter()
+                    .map(|d| match d {
+                        MirDataType::ConstInt(n) => n.to_string(),
+                        _ => "dyn".to_string(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
             MirDataType::Option(inner) => format!("(option {})", inner.descriptor()),
             MirDataType::Result { ok, err } => {
                 format!("(result {} {})", ok.descriptor(), err.descriptor())

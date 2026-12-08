@@ -916,6 +916,26 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     typed_return: Some(MirDataType::Bool),
                 },
             ),
+            // array
+            (
+                "calibre_array_matmul",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Dynamic),
+                },
+            ),
+            (
+                "calibre_array_transpose",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Dynamic),
+                },
+            ),
             // random
             (
                 "calibre_random_rand",
@@ -2062,6 +2082,9 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             // list
             ("list.raw_remove", "calibre_list_raw_remove"),
             ("list.raw_insert", "calibre_list_raw_insert"),
+            // array
+            ("array.matmul", "calibre_array_matmul"),
+            ("array.transpose", "calibre_array_transpose"),
             // random
             ("random.rand", "calibre_random_rand"),
             ("random.seed", "calibre_random_seed"),
