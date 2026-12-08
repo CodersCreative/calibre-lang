@@ -141,6 +141,7 @@ impl MiddleEnvironment {
             generic_params,
         }))
     }
+
     #[instrument(skip_all, fields(name = %name.to_string()))]
     pub fn register_variable(
         &mut self,

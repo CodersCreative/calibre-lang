@@ -160,6 +160,27 @@ impl VM {
                     false
                 }
             }
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => match (value, dimensions.split_first()) {
+                (RuntimeValue::List(items), Some((len, rest))) => {
+                    items.0.len() == *len
+                        && items.0.iter().all(|item| {
+                            let inner = if rest.is_empty() {
+                                (**element).clone()
+                            } else {
+                                MirDataType::Array {
+                                    element: element.clone(),
+                                    dimensions: rest.to_vec(),
+                                }
+                            };
+
+                            self.runtime_matches_type(&item.get(), &inner)
+                        })
+                }
+                _ => false,
+            },
             MirDataType::Tuple(types) => {
                 if let RuntimeValue::Aggregate(None, fields) = value {
                     if fields.as_ref().0.len() != types.len() {

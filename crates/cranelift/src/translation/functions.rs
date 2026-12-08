@@ -110,12 +110,7 @@ impl CraneliftTranslation for LirCall {
                 .unwrap_or_default();
 
             let param_data_types: Vec<MirDataType> = function
-                .map(|f| {
-                    f.params
-                        .iter()
-                        .map(|p| p.data_type.clone())
-                        .collect()
-                })
+                .map(|f| f.params.iter().map(|p| p.data_type.clone()).collect())
                 .unwrap_or_default();
 
             let mut arg_values = self
@@ -127,9 +122,7 @@ impl CraneliftTranslation for LirCall {
 
                     let arg = translator.unwrap_ref_value(
                         arg,
-                        param_data_types
-                            .get(i)
-                            .unwrap_or(&MirDataType::Dynamic),
+                        param_data_types.get(i).unwrap_or(&MirDataType::Dynamic),
                     )?;
 
                     arg_types.push(arg.data_type.clone());
@@ -301,10 +294,8 @@ fn emit_indirect_call<'a, M: Module>(
             .clone()
             .translate(translator, parameters.get(i).cloned())?;
 
-        let value = translator.unwrap_ref_value(
-            value,
-            parameters.get(i).unwrap_or(&MirDataType::Dynamic),
-        )?;
+        let value = translator
+            .unwrap_ref_value(value, parameters.get(i).unwrap_or(&MirDataType::Dynamic))?;
 
         arg_types.push(value.data_type.clone());
 

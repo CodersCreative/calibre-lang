@@ -1,7 +1,7 @@
 use crate::{
     ast::{
         MiddleNode, MiddleNodeType, MirAggregate, MirBig, MirChar, MirEnum, MirFloat, MirInt,
-        MirRange, MirString, types::MirDataType, typing::MirTypable,
+        MirList, MirRange, MirString, types::MirDataType, typing::MirTypable,
     },
     environment::MiddleEnvironment,
     errors::MiddleErr,
@@ -31,45 +31,54 @@ use rustc_hash::FxHashMap;
 use tracing::instrument;
 use ustr::{Ustr, UstrSet};
 
-fn contains_active_generic_parameter(data_type: &MirDataType, env: &MiddleEnvironment) -> bool {
-    match data_type {
-        MirDataType::Struct {
-            identifier,
-            generic_types,
-        } => {
-            identifier
-                .fully_qualified_path
-                .name
-                .is_some_and(|name| env.scoping.is_generic_param(&name))
-                || generic_types
-                    .iter()
-                    .any(|data_type| contains_active_generic_parameter(data_type, env))
+impl MiddleEnvironment {
+    pub(crate) fn lower_array_literal(
+        &mut self,
+        scope: ScopeId,
+        span: Span,
+        element: &MirDataType,
+        dimensions: &[usize],
+        values: Vec<AstNode>,
+    ) -> Result<MiddleNode, MiddleErr> {
+        let expected_len = dimensions.first().copied().unwrap_or(0);
+        if values.len() != expected_len {
+            return Err(self.context.err_at_span(
+                span,
+                MiddleErr::InvalidArrayLength {
+                    expected: expected_len,
+                    found: values.len(),
+                },
+            ));
         }
-        MirDataType::Tuple(items) => items
-            .iter()
-            .any(|data_type| contains_active_generic_parameter(data_type, env)),
-        MirDataType::List(inner)
-        | MirDataType::Ptr(inner)
-        | MirDataType::Option(inner)
-        | MirDataType::Mut(inner) => contains_active_generic_parameter(inner, env),
-        MirDataType::Result { ok, err } => {
-            contains_active_generic_parameter(ok, env)
-                || contains_active_generic_parameter(err, env)
+
+        let sub_type = MirDataType::array_index_type(element, dimensions.get(1..).unwrap_or(&[]));
+        let mut lowered = Vec::with_capacity(values.len());
+
+        for item in values {
+            let item_span = item.span;
+            let item = item.lower_or_empty(self, scope, item_span, Some(sub_type.clone()));
+
+            if self.context.type_check {
+                let lowered_ty = item.mir_type_of(self, scope, item_span);
+                self.compare_types(
+                    Some(sub_type.clone()),
+                    lowered_ty,
+                    Some(&TagInfo::IgnoreInvalidTypeCheck),
+                    item_span,
+                )?;
+            }
+
+            lowered.push(item);
         }
-        MirDataType::Function {
-            return_type,
-            parameters,
-        }
-        | MirDataType::NativeFunction {
-            return_type,
-            parameters,
-        } => {
-            contains_active_generic_parameter(return_type, env)
-                || parameters
-                    .iter()
-                    .any(|data_type| contains_active_generic_parameter(data_type, env))
-        }
-        _ => false,
+
+        Ok(MiddleNode {
+            node_type: MiddleNodeType::ListLiteral(MirList {
+                data_type: element.clone(),
+                values: lowered.into_boxed_slice(),
+                dimensions: dimensions.to_vec(),
+            }),
+            span,
+        })
     }
 }
 
@@ -82,6 +91,23 @@ impl MirLowering for AstStruct {
         span: Span,
         data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
+        if self.identifier.is_none()
+            && let Some(MirDataType::Array {
+                element,
+                dimensions,
+            }) = data_type.as_ref().map(|t| t.unwrap_all_muts())
+        {
+            return match self.value {
+                ObjectType::Tuple(values) => {
+                    env.lower_array_literal(scope, span, element, dimensions, values)
+                }
+                ObjectType::Map(_) => Err(env.context.err_at_span(
+                    span,
+                    MiddleErr::CannotInferFromExpression("array literal".to_string()),
+                )),
+            };
+        }
+
         let mut identifier = if let Some(ident) = self.identifier {
             let resolved = env.resolve_to_data_type(scope, &ident)?;
 
@@ -92,7 +118,7 @@ impl MirLowering for AstStruct {
                 } if !generic_types.is_empty() => {
                     let has_active_generic = generic_types
                         .iter()
-                        .any(|data_type| contains_active_generic_parameter(data_type, env));
+                        .any(|data_type| data_type.contains_active_generic_parameter(&env.scoping));
 
                     if has_active_generic {
                         identifier.clone()

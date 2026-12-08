@@ -40,7 +40,14 @@ impl MirTypable for MirList {
         _scope: ScopeId,
         _span: Span,
     ) -> Option<MirDataType> {
-        Some(MirDataType::List(Box::new(self.data_type.clone())))
+        Some(if self.dimensions.is_empty() {
+            MirDataType::List(Box::new(self.data_type.clone()))
+        } else {
+            MirDataType::Array {
+                element: Box::new(self.data_type.clone()),
+                dimensions: self.dimensions.clone(),
+            }
+        })
     }
 }
 

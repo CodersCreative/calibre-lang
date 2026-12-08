@@ -124,6 +124,7 @@ fn inline_in_node(node: &mut MiddleNode, map: &FxHashMap<VariableKey, InlineFn>)
         MiddleNodeType::ListLiteral(MirList {
             data_type: _,
             values,
+            ..
         })
         | MiddleNodeType::ScopeDeclaration(MirScopeDecl { body: values, .. }) => {
             for v in values {

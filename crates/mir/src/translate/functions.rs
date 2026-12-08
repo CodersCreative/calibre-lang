@@ -25,7 +25,7 @@ use calibre_parser::{
             declaration::AstDeclaration,
             functions::{AstCall, AstExtern, AstFunction, CallArg, FunctionHeader, FunctionParam},
             lists::AstList,
-            literals::{AstString, AstStruct},
+            literals::{AstDataType, AstString, AstStruct},
             memory::AstMut,
             scopes::AstScopeDef,
         },
@@ -1389,6 +1389,36 @@ impl MirLowering for AstCall {
         span: Span,
         data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
+        if let AstNodeType::DataType(AstDataType { data_type }) = &self.caller.node_type
+            && let ParserInnerType::Array {
+                element,
+                dimensions,
+            } = &data_type.data_type
+        {
+            if self
+                .args
+                .iter()
+                .any(|arg| matches!(arg, CallArg::Named(..)))
+                || !self.reverse_args.is_empty()
+            {
+                return Err(env.context.err_at_span(
+                    span,
+                    MiddleErr::CannotInferFromExpression(
+                        "array constructor takes only positional arguments".to_string(),
+                    ),
+                ));
+            }
+
+            let element =
+                env.resolve_data_type(scope, element.as_ref(), ResolutionOptions::typing())?;
+            let values = std::mem::take(&mut self.args)
+                .into_iter()
+                .map(AstNode::from)
+                .collect();
+
+            return env.lower_array_literal(scope, span, &element, dimensions, values);
+        }
+
         if let Some(node) = self.lower_field_call(env, scope, span, data_type.clone())? {
             return node.lower(env, scope, span, data_type);
         }
@@ -1461,6 +1491,20 @@ impl MirLowering for AstCall {
         scope: ScopeId,
         span: Span,
     ) -> Option<MirDataType> {
+        if let AstNodeType::DataType(AstDataType { data_type }) = &self.caller.node_type
+            && let ParserInnerType::Array {
+                element,
+                dimensions,
+            } = &data_type.data_type
+            && let Ok(element) =
+                env.resolve_data_type(scope, element.as_ref(), ResolutionOptions::typing())
+        {
+            return Some(MirDataType::Array {
+                element: Box::new(element),
+                dimensions: dimensions.clone(),
+            });
+        }
+
         if let AstNodeType::FieldAccess(AstField { base, field }) = &self.caller.node_type {
             let member_name = env
                 .resolve(scope, field, ResolutionOptions::default().with_dollar())

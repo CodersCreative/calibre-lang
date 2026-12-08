@@ -103,6 +103,7 @@ impl MirVarKeysUsed for MiddleNode {
             | MiddleNodeType::ListLiteral(MirList {
                 data_type: _,
                 values: body,
+                ..
             }) => {
                 let mut amt = Vec::new();
 
@@ -271,6 +272,7 @@ impl MiddleNode {
             | MiddleNodeType::ListLiteral(MirList {
                 data_type: _,
                 values: body,
+                ..
             }) => {
                 let mut amt = FxHashSet::default();
 
@@ -427,6 +429,7 @@ impl MiddleNode {
             | MiddleNodeType::ListLiteral(MirList {
                 data_type: _,
                 values: body,
+                ..
             }) => {
                 let mut amt = FxHashSet::default();
 

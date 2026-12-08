@@ -75,6 +75,7 @@ impl CalibreLanguageServer {
                 MiddleNodeType::ListLiteral(MirList {
                     data_type: _,
                     values,
+                    ..
                 }) => {
                     for item in values {
                         traverse(item, pos, text, current_scope, smallest_span);

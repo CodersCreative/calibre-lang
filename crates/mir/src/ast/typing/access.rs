@@ -50,6 +50,13 @@ impl MirTypable for MirIndex {
             (Some(base_type), Some(MirDataType::Range)) => {
                 Some(match base_type.unwrap_all_muts() {
                     MirDataType::List(_) => base_type,
+                    MirDataType::Array {
+                        element,
+                        dimensions,
+                    } => {
+                        let len = self.index.range_len()?;
+                        MirDataType::array_slice_type(element, dimensions, len)
+                    }
                     MirDataType::Str => MirDataType::Str,
                     MirDataType::Range => MirDataType::Range,
                     _ => return None,
@@ -57,6 +64,10 @@ impl MirTypable for MirIndex {
             }
             (Some(base_type), _) => Some(match base_type.unwrap_all_muts() {
                 MirDataType::List(inner) => *inner.clone(),
+                MirDataType::Array {
+                    element,
+                    dimensions,
+                } => MirDataType::array_index_type(element, dimensions.get(1..).unwrap_or(&[])),
                 MirDataType::Str => MirDataType::Char,
                 MirDataType::Range => MirDataType::Int,
                 _ => return None,

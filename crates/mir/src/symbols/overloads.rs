@@ -296,18 +296,17 @@ impl MiddleEnvironment {
             .cloned();
 
         if let Some(overload) = overload {
-            let base = if overload.parameters.first().is_some_and(|p| p.is_mut())
-                && !base_ty.is_mut()
-            {
-                AstNode::new(
-                    base.span,
-                    AstNodeType::Mut(AstMut {
-                        value: Box::new(base),
-                    }),
-                )
-            } else {
-                base
-            };
+            let base =
+                if overload.parameters.first().is_some_and(|p| p.is_mut()) && !base_ty.is_mut() {
+                    AstNode::new(
+                        base.span,
+                        AstNodeType::Mut(AstMut {
+                            value: Box::new(base),
+                        }),
+                    )
+                } else {
+                    base
+                };
 
             if overload.generic_params.is_empty() {
                 return Ok(Some(MiddleNode {

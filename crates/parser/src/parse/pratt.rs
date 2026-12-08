@@ -7,11 +7,12 @@ use crate::ast::nodes::binary::{
 use crate::ast::nodes::conditionals::AstTernary;
 use crate::ast::nodes::flow::AstPipe;
 use crate::ast::nodes::functions::AstCall;
-use crate::ast::nodes::literals::AstEnum;
 use crate::ast::nodes::literals::AstRange;
+use crate::ast::nodes::literals::{AstDataType, AstEnum};
 use crate::ast::nodes::memory::AstMut;
 use crate::ast::nodes::unary::{AstNeg, AstNot};
 use crate::ast::nodes::{AstNode, AstNodeType};
+use crate::ast::types::ParserInnerType;
 use crate::parse::{
     AstParser, AstPrattParser, AstPrattParserFoldable, MapWithSpanExt, PrattData,
     potential_new_line,
@@ -24,6 +25,7 @@ use crate::{
     lexer::Token,
     parse::AstParserErr,
 };
+use chumsky::error::Rich;
 use chumsky::input::ValueInput;
 use chumsky::pratt::{infix, left, postfix, prefix, right};
 use chumsky::primitive::{choice, just};
@@ -199,8 +201,27 @@ impl<'a> PrattParser {
             .padded_by(potential_new_line())
             .ignore_then(just(Token::Mut));
 
-        data.atom
+        // This is only really to allow array T:<N>(...) syntax
+        let array_constructor = data
+            .data_type
             .clone()
+            .then(AstCall::operator(data.clone()))
+            .try_map(|(data_type, parts), span| {
+                if matches!(data_type.data_type, ParserInnerType::Array { .. }) {
+                    Ok(AstCall::fold_postfix(
+                        AstNode::new(
+                            span.into(),
+                            AstNodeType::DataType(AstDataType { data_type }),
+                        ),
+                        parts,
+                        span,
+                    ))
+                } else {
+                    Err(Rich::custom(span, "expected an array type constructor"))
+                }
+            });
+
+        choice((array_constructor, data.atom.clone()))
             .pratt((
                 // 90
                 prefix(

@@ -1,3 +1,4 @@
+use crate::scoping::Scoping;
 use crate::symbols::TypeKey;
 use crate::{MirRenamable, MirRenameState, MirTypeKeysUsed, scoping::FullyQualifiedPath};
 use calibre_parser::{
@@ -72,6 +73,13 @@ impl MirDataType {
                 MirDataType::Tuple(xs.iter().map(|x| x.substitute(subst)).collect())
             }
             MirDataType::List(x) => MirDataType::List(Box::new(x.substitute(subst))),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => MirDataType::Array {
+                element: Box::new(element.substitute(subst)),
+                dimensions: dimensions.clone(),
+            },
             MirDataType::Ptr(x) => MirDataType::Ptr(Box::new(x.substitute(subst))),
             MirDataType::Option(x) => MirDataType::Option(Box::new(x.substitute(subst))),
             MirDataType::Result { ok, err } => MirDataType::Result {
@@ -117,6 +125,9 @@ impl MirTypeKeysUsed for MirDataType {
             MirDataType::Option(inner) => {
                 types.extend(inner.identifiers_used());
             }
+            MirDataType::Array { element, .. } => {
+                types.extend(element.identifiers_used());
+            }
             MirDataType::Result { ok, err } => {
                 types.extend(ok.identifiers_used());
                 types.extend(err.identifiers_used());
@@ -144,6 +155,10 @@ pub enum MirDataType {
     Dynamic,
     Tuple(Vec<MirDataType>),
     List(Box<MirDataType>),
+    Array {
+        element: Box<MirDataType>,
+        dimensions: Vec<usize>,
+    },
     FfiType(ParserFfiInnerType),
     Range,
     Option(Box<MirDataType>),
@@ -229,6 +244,13 @@ impl From<MirDataType> for ParserInnerType {
                 parameters: parameters.into_iter().map(ParserDataType::from).collect(),
             },
             MirDataType::List(x) => ParserInnerType::List(Box::new((*x).into())),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => ParserInnerType::Array {
+                element: Box::new(ParserDataType::from(*element)),
+                dimensions,
+            },
             MirDataType::Option(x) => ParserInnerType::Option(Box::new((*x).into())),
             MirDataType::Ptr(x) => ParserInnerType::Ptr(Box::new((*x).into())),
             MirDataType::Mut(x) => ParserInnerType::Mut(Box::new((*x).into())),
@@ -298,6 +320,13 @@ impl From<ParserInnerType> for MirDataType {
                 MirDataType::Tuple(xs.into_iter().map(MirDataType::from).collect())
             }
             ParserInnerType::List(x) => MirDataType::List(Box::new((*x).into())),
+            ParserInnerType::Array {
+                element,
+                dimensions,
+            } => MirDataType::Array {
+                element: Box::new((*element).into()),
+                dimensions,
+            },
             ParserInnerType::Option(x) => MirDataType::Option(Box::new((*x).into())),
             ParserInnerType::Result { ok, err } => MirDataType::Result {
                 ok: Box::new((*ok).into()),
@@ -378,6 +407,7 @@ impl MirRenamable for MirDataType {
                 }
             }
             MirDataType::List(x) => x.rename(state),
+            MirDataType::Array { element, .. } => element.rename(state),
             MirDataType::Option(x) => x.rename(state),
             MirDataType::Result { ok, err } => {
                 ok.rename(state);
@@ -477,6 +507,32 @@ impl MirDataType {
         )
     }
 
+    pub fn array_slice_type(
+        element: &MirDataType,
+        dimensions: &[usize],
+        len: usize,
+    ) -> MirDataType {
+        let mut dims = Vec::with_capacity(dimensions.len().max(1));
+        dims.push(len);
+        dims.extend_from_slice(dimensions.get(1..).unwrap_or(&[]));
+
+        MirDataType::Array {
+            element: Box::new(element.clone()),
+            dimensions: dims,
+        }
+    }
+
+    pub fn array_index_type(element: &MirDataType, remaining: &[usize]) -> MirDataType {
+        if remaining.is_empty() {
+            element.clone()
+        } else {
+            MirDataType::Array {
+                element: Box::new(element.clone()),
+                dimensions: remaining.to_vec(),
+            }
+        }
+    }
+
     pub fn replace_dyn_from(&self, ty: &MirDataType) -> MirDataType {
         match ty {
             MirDataType::Dynamic => self.clone(),
@@ -504,6 +560,24 @@ impl MirDataType {
             MirDataType::List(inner) => {
                 if let MirDataType::List(x) = self {
                     MirDataType::List(Box::new(x.replace_dyn_from(inner)))
+                } else {
+                    ty.clone()
+                }
+            }
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => {
+                if let MirDataType::Array {
+                    element: inner_element,
+                    dimensions: inner_dimensions,
+                } = self
+                    && inner_dimensions == dimensions
+                {
+                    MirDataType::Array {
+                        element: Box::new(inner_element.replace_dyn_from(element)),
+                        dimensions: dimensions.clone(),
+                    }
                 } else {
                     ty.clone()
                 }
@@ -617,6 +691,9 @@ impl MirDataType {
             MirDataType::Host => "host".to_string(),
             MirDataType::Struct { identifier, .. } => identifier.name().to_string(),
             MirDataType::List(inner) => format!("(list {})", inner.descriptor()),
+            MirDataType::Array { element, .. } => {
+                format!("(list {})", element.descriptor())
+            }
             MirDataType::Option(inner) => format!("(option {})", inner.descriptor()),
             MirDataType::Result { ok, err } => {
                 format!("(result {} {})", ok.descriptor(), err.descriptor())
@@ -683,7 +760,7 @@ impl MirDataType {
             MirDataType::Struct { .. } => 11,
             MirDataType::Result { .. } => 12,
             MirDataType::Option(_) => 13,
-            MirDataType::List(_) => 14,
+            MirDataType::List(_) | MirDataType::Array { .. } => 14,
             MirDataType::Range => 15,
             MirDataType::Host => 16,
             MirDataType::Function { .. } => 18,
@@ -731,6 +808,13 @@ impl MirDataType {
             MirDataType::FfiType(ParserFfiInnerType::F32)
             | MirDataType::FfiType(ParserFfiInnerType::F64) => MirDataType::Float,
             MirDataType::List(x) => MirDataType::List(Box::new(x.unwrap_ffi())),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => MirDataType::Array {
+                element: Box::new(element.unwrap_ffi()),
+                dimensions,
+            },
             MirDataType::Ptr(x) => MirDataType::Ptr(Box::new(x.unwrap_ffi())),
             MirDataType::Option(x) => MirDataType::Option(Box::new(x.unwrap_ffi())),
             MirDataType::Mut(x) => MirDataType::Mut(Box::new(x.unwrap_ffi())),
@@ -847,9 +931,7 @@ impl MirDataType {
             _ => None,
         }
     }
-}
 
-impl MirDataType {
     pub fn unwrap_all_muts(&self) -> &Self {
         match self {
             Self::Mut(x) => x.unwrap_all_muts(),
@@ -942,6 +1024,51 @@ impl MirDataType {
         matches!(self.key(), Self::Struct { identifier, .. } if identifier.name() == "gen")
     }
 
+    pub fn contains_active_generic_parameter(&self, scoping: &Scoping) -> bool {
+        match self {
+            MirDataType::Struct {
+                identifier,
+                generic_types,
+            } => {
+                identifier
+                    .fully_qualified_path
+                    .name
+                    .is_some_and(|name| scoping.is_generic_param(&name))
+                    || generic_types
+                        .iter()
+                        .any(|data_type| data_type.contains_active_generic_parameter(scoping))
+            }
+            MirDataType::Tuple(items) => items
+                .iter()
+                .any(|data_type| data_type.contains_active_generic_parameter(scoping)),
+            MirDataType::List(data_type)
+            | MirDataType::Ptr(data_type)
+            | MirDataType::Option(data_type)
+            | MirDataType::Mut(data_type) => data_type.contains_active_generic_parameter(scoping),
+            MirDataType::Array { element, .. } => {
+                element.contains_active_generic_parameter(scoping)
+            }
+            MirDataType::Result { ok, err } => {
+                ok.contains_active_generic_parameter(scoping)
+                    || err.contains_active_generic_parameter(scoping)
+            }
+            MirDataType::Function {
+                return_type,
+                parameters,
+            }
+            | MirDataType::NativeFunction {
+                return_type,
+                parameters,
+            } => {
+                return_type.contains_active_generic_parameter(scoping)
+                    || parameters
+                        .iter()
+                        .any(|data_type| data_type.contains_active_generic_parameter(scoping))
+            }
+            _ => false,
+        }
+    }
+
     pub fn loose_eq(&self, other: &Self) -> bool {
         const USUAL_GENERICS: [&str; 3] = ["K", "V", "T"];
 
@@ -982,6 +1109,16 @@ impl MirDataType {
                 USUAL_GENERICS.contains(&x.name().as_str())
             }
             (MirDataType::List(a), MirDataType::List(b)) => a.loose_eq(b),
+            (
+                MirDataType::Array {
+                    element: ae,
+                    dimensions: ad,
+                },
+                MirDataType::Array {
+                    element: be,
+                    dimensions: bd,
+                },
+            ) => ad == bd && ae.loose_eq(be),
             (MirDataType::Option(a), MirDataType::Option(b)) => a.loose_eq(b),
             (MirDataType::Result { ok: ao, err: ae }, MirDataType::Result { ok: bo, err: be }) => {
                 ao.loose_eq(bo) && ae.loose_eq(be)
@@ -1025,6 +1162,7 @@ impl MirDataType {
         match self {
             MirDataType::Tuple(xs) => xs.iter().any(|x| x.contains_auto()),
             MirDataType::List(x) => x.contains_auto(),
+            MirDataType::Array { element, .. } => element.contains_auto(),
             MirDataType::Ptr(x) => x.contains_auto(),
             MirDataType::Option(x) => x.contains_auto(),
             MirDataType::Result { ok, err } => ok.contains_auto() || err.contains_auto(),
@@ -1128,6 +1266,16 @@ impl MirDataType {
                     && err_p.matches(&generic_types[0], generic_params)
             }
             (MirDataType::List(a), MirDataType::List(b)) => a.matches(b, generic_params),
+            (
+                MirDataType::Array {
+                    element: ae,
+                    dimensions: ad,
+                },
+                MirDataType::Array {
+                    element: be,
+                    dimensions: bd,
+                },
+            ) => ad == bd && ae.matches(be, generic_params),
             (MirDataType::Option(a), MirDataType::Option(b)) => a.matches(b, generic_params),
             (MirDataType::Result { ok: ao, err: ae }, MirDataType::Result { ok: bo, err: be }) => {
                 ao.matches(bo, generic_params) && ae.matches(be, generic_params)
@@ -1209,6 +1357,7 @@ impl MirDataType {
             | MirDataType::Ptr(inner)
             | MirDataType::Option(inner)
             | MirDataType::Mut(inner) => inner.is_definite_type(generics),
+            MirDataType::Array { element, .. } => element.is_definite_type(generics),
             MirDataType::Result { ok, err } => {
                 ok.is_definite_type(generics) && err.is_definite_type(generics)
             }

@@ -1,5 +1,8 @@
 use crate::{
-    ast::nodes::{AstNode, AstNodeType, scopes::AstScopeDef},
+    ast::{
+        idents::ParsedIntLiteral,
+        nodes::{AstNode, AstNodeType, scopes::AstScopeDef},
+    },
     lexer::Token,
     parse::parse_program_with_source,
 };
@@ -216,6 +219,66 @@ fn empty_scope_node() -> AstNode {
     )
 }
 
+fn split_dot_member_floats<'a>(
+    tokens: Vec<(Token<'a>, SimpleSpan)>,
+) -> Vec<(Token<'a>, SimpleSpan)> {
+    let mut out: Vec<(Token<'a>, SimpleSpan)> = Vec::with_capacity(tokens.len());
+
+    for (i, (token, span)) in tokens.into_iter().enumerate() {
+        if let Token::FloatLiteral(text) = token
+            && i > 0
+            && let Some((Token::Dot, dot_span)) = out.last()
+            && dot_span.end == span.start
+            && let Some(dot_pos) = text.find('.')
+        {
+            let (int_part, frac_part) = text.split_at(dot_pos);
+            let frac_part = &frac_part[1..];
+
+            if let (Some(int_lit), Some(frac_lit)) = (
+                ParsedIntLiteral::parse(int_part),
+                ParsedIntLiteral::parse(frac_part),
+            ) && !int_part.is_empty()
+                && !frac_part.is_empty()
+            {
+                let int_end = span.start + int_part.len();
+
+                out.push((
+                    Token::IntLiteral(int_lit),
+                    SimpleSpan {
+                        start: span.start,
+                        end: int_end,
+                        context: (),
+                    },
+                ));
+
+                out.push((
+                    Token::Dot,
+                    SimpleSpan {
+                        start: int_end,
+                        end: int_end + 1,
+                        context: (),
+                    },
+                ));
+
+                out.push((
+                    Token::IntLiteral(frac_lit),
+                    SimpleSpan {
+                        start: int_end + 1,
+                        end: span.end,
+                        context: (),
+                    },
+                ));
+
+                continue;
+            }
+        }
+
+        out.push((token, span));
+    }
+
+    out
+}
+
 impl Parser {
     pub fn lex<'a>(
         &self,
@@ -244,7 +307,7 @@ impl Parser {
         }
 
         if lex_errors.is_empty() {
-            Ok(tokens)
+            Ok(split_dot_member_floats(tokens))
         } else {
             Err(lex_errors)
         }

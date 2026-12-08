@@ -161,6 +161,7 @@ impl MiddleNode {
             MiddleNodeType::ListLiteral(MirList {
                 data_type: _,
                 values,
+                ..
             })
             | MiddleNodeType::ScopeDeclaration(MirScopeDecl { body: values, .. }) => {
                 for v in values {
@@ -177,6 +178,34 @@ impl MiddleNode {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    fn range_len(&self) -> Option<usize> {
+        let MiddleNodeType::RangeDeclaration(MirRange {
+            from,
+            to,
+            inclusive,
+        }) = &self.node_type
+        else {
+            return None;
+        };
+
+        fn int_value(node: &MiddleNode) -> Option<isize> {
+            if let MiddleNodeType::IntLiteral(MirInt { value }) = &node.node_type {
+                Some(value.value)
+            } else {
+                None
+            }
+        }
+
+        let from = int_value(from)?;
+        let to = int_value(to)?;
+
+        if from < 0 || to < 0 {
+            return None;
+        }
+
+        usize::try_from(to - from + isize::from(*inclusive)).ok()
     }
 
     #[instrument(skip_all)]
@@ -232,6 +261,7 @@ impl MiddleNode {
             MiddleNodeType::ListLiteral(MirList {
                 data_type: _,
                 values,
+                ..
             }) => {
                 for v in values {
                     v.substitute(repl);
@@ -296,6 +326,7 @@ impl MiddleNode {
             MiddleNodeType::ListLiteral(MirList {
                 data_type: _,
                 values,
+                ..
             }) => values.iter().any(|v| v.calls_self(name)),
             MiddleNodeType::LoopDeclaration(MirLoop { body, .. }) => body.calls_self(name),
             MiddleNodeType::FieldAccess(MirField { base, .. }) => base.calls_self(name),
@@ -362,6 +393,8 @@ pub struct MirString {
 pub struct MirList {
     pub data_type: MirDataType,
     pub values: Box<[MiddleNode]>,
+    #[builder(default)]
+    pub dimensions: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Builder)]

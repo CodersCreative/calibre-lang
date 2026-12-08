@@ -275,6 +275,37 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                             ParserInnerType::Option(Box::new(inner)),
                         )
                     }),
+                    postfix(
+                        45,
+                        just(Token::Vampire)
+                            .ignore_then(
+                                select! { Token::IntLiteral(x) => x }
+                                    .try_map(|lit, span| {
+                                        usize::try_from(lit.value).map_err(|_| {
+                                            Rich::custom(
+                                                span,
+                                                "array dimension must be a non-negative integer",
+                                            )
+                                        })
+                                    })
+                                    .separated_by(
+                                        just(Token::Comma).padded_by(potential_new_line()),
+                                    )
+                                    .at_least(1)
+                                    .collect::<Vec<_>>()
+                                    .padded_by(potential_new_line())
+                                    .then_ignore(just(Token::Greater)),
+                            ),
+                        |inner: ParserDataType, dimensions: Vec<usize>, _| {
+                            ParserDataType::new(
+                                inner.span,
+                                ParserInnerType::Array {
+                                    element: Box::new(inner),
+                                    dimensions,
+                                },
+                            )
+                        },
+                    ),
                     postfix(100, just(Token::Dot).ignore_then(just(Token::Mut)), |inner : ParserDataType, _, _| {
                         ParserDataType::new(
                             inner.span,

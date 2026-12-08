@@ -18,7 +18,7 @@ use calibre_parser::{
         nodes::{
             AstNode, AstNodeType,
             access::{AstField, AstIdentifier, AstIndex, AstScope},
-            literals::AstEnum,
+            literals::{AstEnum, AstInt, AstRange},
         },
     },
 };
@@ -109,6 +109,24 @@ impl MirLowering for AstField {
                 MiddleErr::CannotInferMemberAccessType(field_name.to_string()),
             ));*/
         };
+
+        if let MirDataType::Array { dimensions, .. } = ty.unwrap_all_muts()
+            && let Ok(index) = field_name.parse::<usize>()
+        {
+            let len = dimensions.first().copied().unwrap_or(0);
+            if index >= len {
+                return Err(env
+                    .context
+                    .err_at_span(span, MiddleErr::ArrayIndexOutOfBounds { index, len }));
+            }
+
+            return AstIndex {
+                base: self.base,
+                index: Box::new(AstNode::int(span, index as i64)),
+                panic: true,
+            }
+            .lower(env, scope, span, data_type);
+        }
 
         if let Some(x) = env
             .typing
@@ -220,6 +238,37 @@ impl MirLowering for AstScope {
     }
 }
 
+impl MiddleEnvironment {
+    fn range_len(&mut self, scope: ScopeId, index: &AstNode) -> Option<usize> {
+        let AstNodeType::RangeDeclaration(AstRange {
+            from,
+            to,
+            inclusive,
+        }) = &index.node_type
+        else {
+            return None;
+        };
+
+        let from = self.resolve_macro_constant_or_node(scope, from.as_ref().clone());
+        let to = self.resolve_macro_constant_or_node(scope, to.as_ref().clone());
+
+        let AstNodeType::IntLiteral(AstInt { value: from, .. }) = from.node_type else {
+            return None;
+        };
+
+        let AstNodeType::IntLiteral(AstInt { value: to, .. }) = to.node_type else {
+            return None;
+        };
+
+        if from.value < 0 || to.value < 0 {
+            return None;
+        }
+
+        let len = to.value - from.value + isize::from(*inclusive);
+        usize::try_from(len).ok()
+    }
+}
+
 impl MirLowering for AstIndex {
     #[instrument(skip_all)]
     fn lower(
@@ -287,6 +336,13 @@ impl MirLowering for AstIndex {
             (Some(base_type), Some(MirDataType::Range)) => {
                 Some(match base_type.unwrap_all_muts() {
                     MirDataType::List(_) => base_type,
+                    MirDataType::Array {
+                        element,
+                        dimensions,
+                    } => {
+                        let len = env.range_len(scope, &self.index)?;
+                        MirDataType::array_slice_type(element, dimensions, len)
+                    }
                     MirDataType::Str => MirDataType::Str,
                     MirDataType::Range => MirDataType::Range,
                     _ => return None,
@@ -294,6 +350,10 @@ impl MirLowering for AstIndex {
             }
             (Some(base_type), _) => Some(match base_type.unwrap_all_muts() {
                 MirDataType::List(inner) => *inner.clone(),
+                MirDataType::Array {
+                    element,
+                    dimensions,
+                } => MirDataType::array_index_type(element, dimensions.get(1..).unwrap_or(&[])),
                 MirDataType::Str => MirDataType::Char,
                 MirDataType::Range => MirDataType::Int,
                 _ => return None,

@@ -305,6 +305,7 @@ impl MirLowering for AstIter {
                 node_type: MiddleNodeType::ListLiteral(MirList {
                     data_type: resolved_data_type,
                     values: (0..times.value.value).map(|_| map.clone()).collect(),
+                    dimensions: Vec::new(),
                 }),
                 span,
             });

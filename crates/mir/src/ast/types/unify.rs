@@ -9,6 +9,7 @@ pub enum TypeImplKey {
     Nominal(TypeKey),
     Primitive(Ustr),
     List,
+    Array,
     Tuple,
     Option,
     Result,
@@ -22,6 +23,7 @@ impl TypeImplKey {
         match self {
             Self::Dynamic => String::from("dynamic"),
             Self::List => String::from("list"),
+            Self::Array => String::from("array"),
             Self::Tuple => String::from("tuple"),
             Self::Option => String::from("option"),
             Self::Result => String::from("result"),
@@ -50,6 +52,7 @@ impl From<&MirDataType> for TypeImplKey {
             }
             MirDataType::Struct { identifier, .. } => TypeImplKey::Nominal(identifier.clone()),
             MirDataType::List(_) => TypeImplKey::List,
+            MirDataType::Array { .. } => TypeImplKey::Array,
             MirDataType::Tuple(_) => TypeImplKey::Tuple,
             MirDataType::Option(_) => TypeImplKey::Option,
             MirDataType::Result { .. } => TypeImplKey::Result,
@@ -101,10 +104,19 @@ impl MirDataType {
             | (MirDataType::Dynamic, MirDataType::Dynamic)
             | (MirDataType::Range, MirDataType::Range)
             | (MirDataType::Host, MirDataType::Host) => true,
-
             (MirDataType::List(p), MirDataType::List(c)) => {
                 p.can_unify(c, generic_params, bindings)
             }
+            (
+                MirDataType::Array {
+                    element: pe,
+                    dimensions: pd,
+                },
+                MirDataType::Array {
+                    element: ce,
+                    dimensions: cd,
+                },
+            ) => pd == cd && pe.can_unify(ce, generic_params, bindings),
             (MirDataType::Ptr(p), MirDataType::Ptr(c)) => p.can_unify(c, generic_params, bindings),
             (MirDataType::Option(p), MirDataType::Option(c)) => {
                 p.can_unify(c, generic_params, bindings)
@@ -256,6 +268,8 @@ impl MirDataType {
             | MirDataType::Ptr(inner)
             | MirDataType::Option(inner)
             | MirDataType::Mut(inner) => 10 + inner.specificity(generic_params),
+
+            MirDataType::Array { element, .. } => 10 + element.specificity(generic_params),
 
             MirDataType::Result { ok, err } => {
                 10 + ok.specificity(generic_params) + err.specificity(generic_params)

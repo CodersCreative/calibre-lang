@@ -209,6 +209,23 @@ impl CraneliftTranslation for LirIndex {
         let result_type = match base_type {
             MirDataType::List(inner) if is_slice => Some(MirDataType::List(inner.clone())),
             MirDataType::List(inner) => Some((**inner).clone()),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } if is_slice => Some(match data_type.as_ref() {
+                Some(t) if matches!(t.unwrap_all_muts(), MirDataType::Array { .. }) => t.clone(),
+                _ => MirDataType::Array {
+                    element: element.clone(),
+                    dimensions: dimensions.clone(),
+                },
+            }),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => Some(MirDataType::array_index_type(
+                element,
+                dimensions.get(1..).unwrap_or(&[]),
+            )),
             MirDataType::Range if is_slice => Some(MirDataType::Range),
             MirDataType::Range => Some(MirDataType::Int),
             MirDataType::Str if is_slice => Some(MirDataType::Str),
@@ -218,7 +235,9 @@ impl CraneliftTranslation for LirIndex {
 
         data_type = match &result_type {
             Some(result_type)
-                if self.panic && matches!(base_type, MirDataType::List(_)) && !is_slice =>
+                if self.panic
+                    && matches!(base_type, MirDataType::List(_) | MirDataType::Array { .. })
+                    && !is_slice =>
             {
                 Some(MirDataType::Mut(Box::new(result_type.clone())))
             }
@@ -230,14 +249,14 @@ impl CraneliftTranslation for LirIndex {
         };
 
         let runtime_name = match base_type {
-            MirDataType::List(_) if is_slice => {
+            MirDataType::List(_) | MirDataType::Array { .. } if is_slice => {
                 if self.panic {
                     "calibre_list_slice"
                 } else {
                     "calibre_list_slice_option"
                 }
             }
-            MirDataType::List(_) => {
+            MirDataType::List(_) | MirDataType::Array { .. } => {
                 if self.panic {
                     "calibre_list_index"
                 } else {

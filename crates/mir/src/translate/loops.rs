@@ -323,6 +323,7 @@ impl MirLowering for AstLoop {
                     || matches!(
                         range_data_type.as_ref().map(|x| x.unwrap_all_muts()),
                         Some(MirDataType::List(_))
+                            | Some(MirDataType::Array { .. })
                             | Some(MirDataType::Str)
                             | Some(MirDataType::Range)
                     );

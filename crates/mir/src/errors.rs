@@ -69,6 +69,10 @@ pub enum MiddleErr {
         expected: Box<MirDataType>,
         found: Box<MirDataType>,
     },
+    #[error("Array index {index} is out of bounds for dimension of size {len}")]
+    ArrayIndexOutOfBounds { index: usize, len: usize },
+    #[error("Array literal has {found} elements but {expected} were expected")]
+    InvalidArrayLength { expected: usize, found: usize },
     #[error("Attempted to define struct field : {0:?} multiple times")]
     StructFieldMultiple(String),
     #[error("Struct field : {field:?} doesnt exist in type : {data_type:?}")]
@@ -324,6 +328,8 @@ impl calibre_parser::CalibreError for MiddleErr {
             // Fallbacks
             Self::InferImpossible => "M150",
             Self::Internal(_) => "M151",
+            Self::ArrayIndexOutOfBounds { .. } => "M152",
+            Self::InvalidArrayLength { .. } => "M153",
         }
     }
 
@@ -406,6 +412,12 @@ impl calibre_parser::CalibreError for MiddleErr {
             Self::InvalidType { expected, found } => {
                 Some(format!("expected type `{expected}` but found `{found}`"))
             }
+            Self::ArrayIndexOutOfBounds { index, len } => Some(format!(
+                "index `{index}` is out of bounds for array dimension of size `{len}`"
+            )),
+            Self::InvalidArrayLength { expected, found } => Some(format!(
+                "array literal has `{found}` elements but `{expected}` were expected"
+            )),
             Self::InvalidReturnType { expected, found } => Some(format!(
                 "function return type is `{expected}` but found `{found}`"
             )),

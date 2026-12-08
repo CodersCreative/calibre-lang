@@ -1,13 +1,14 @@
 use crate::{
     AlphaRenamable, IdentifiersUsed, ParserError, Span, UstrAlphaRenameState,
     ast::{
+        ObjectType,
         ffi::ParserFfiInnerType,
         idents::ParserText,
         nodes::{
             AstNode, AstNodeType,
             functions::CallArg,
             lists::AstList,
-            literals::{AstChar, AstFloat, AstRange, AstString, AstTuple},
+            literals::{AstChar, AstFloat, AstRange, AstString, AstStruct, AstTuple},
         },
     },
 };
@@ -95,6 +96,13 @@ impl ParserDataType {
                 ParserInnerType::Tuple(xs.into_iter().map(|x| x.substitute(subst)).collect())
             }
             ParserInnerType::List(x) => ParserInnerType::List(Box::new(x.substitute(subst))),
+            ParserInnerType::Array {
+                element,
+                dimensions,
+            } => ParserInnerType::Array {
+                element: Box::new(element.substitute(subst)),
+                dimensions,
+            },
             ParserInnerType::Ptr(x) => ParserInnerType::Ptr(Box::new(x.substitute(subst))),
             ParserInnerType::Option(x) => ParserInnerType::Option(Box::new(x.substitute(subst))),
             ParserInnerType::Result { ok, err } => ParserInnerType::Result {
@@ -151,6 +159,9 @@ impl IdentifiersUsed for ParserDataType {
             ParserInnerType::Option(inner) => {
                 types.extend(inner.identifiers_used());
             }
+            ParserInnerType::Array { element, .. } => {
+                types.extend(element.identifiers_used());
+            }
             ParserInnerType::Result { ok, err } => {
                 types.extend(ok.identifiers_used());
                 types.extend(err.identifiers_used());
@@ -186,6 +197,10 @@ pub enum ParserInnerType {
     Tuple(Vec<ParserDataType>),
     Paren(Box<ParserDataType>),
     List(Box<ParserDataType>),
+    Array {
+        element: Box<ParserDataType>,
+        dimensions: Vec<usize>,
+    },
     Scope(Vec<ParserDataType>),
     Auto(Option<u16>),
     Range,
@@ -248,6 +263,7 @@ impl AlphaRenamable for ParserInnerType {
             | ParserInnerType::Ptr(x)
             | ParserInnerType::List(x)
             | ParserInnerType::Option(x) => x.rename(state),
+            ParserInnerType::Array { element, .. } => element.rename(state),
             ParserInnerType::Result { ok, err } => {
                 ok.rename(state);
                 err.rename(state);
@@ -393,6 +409,35 @@ impl ParserDataType {
                     values: Vec::new(),
                 }),
             )),
+            ParserInnerType::Array {
+                element,
+                dimensions,
+            } => {
+                fn build(element: &ParserDataType, dims: &[usize], span: Span) -> Option<AstNode> {
+                    match dims.split_first() {
+                        Some((n, rest)) => {
+                            let item = build(element, rest, span)?;
+                            let mut values = Vec::with_capacity(*n);
+
+                            for _ in 0..*n {
+                                values.push(item.clone());
+                            }
+
+                            // TODO Make it fully typed without any context
+                            Some(AstNode::new(
+                                span,
+                                AstNodeType::StructLiteral(AstStruct {
+                                    identifier: None,
+                                    value: ObjectType::Tuple(values),
+                                }),
+                            ))
+                        }
+                        None => element.default_node(),
+                    }
+                }
+
+                build(element, dimensions, self.span)
+            }
             ParserInnerType::Range => Some(AstNode::new(
                 self.span,
                 AstNodeType::RangeDeclaration(AstRange {
@@ -533,6 +578,10 @@ impl ParserInnerType {
         matches!(self, Self::List(_))
     }
 
+    pub fn is_array(&self) -> bool {
+        matches!(self, Self::Array { .. })
+    }
+
     pub fn is_gen(&self) -> bool {
         matches!(self, Self::Struct(identifier) | Self::StructWithGenerics { identifier, .. } if identifier == "gen")
     }
@@ -608,6 +657,19 @@ impl Display for ParserInnerType {
             }
             Self::FfiType(x) => write!(f, "{}", x),
             Self::List(x) => write!(f, "list:<{}>", x),
+            Self::Array {
+                element,
+                dimensions,
+            } => write!(
+                f,
+                "{}:<{}>",
+                element,
+                dimensions
+                    .iter()
+                    .map(|x| x.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             Self::Tuple(types) => {
                 write!(
                     f,

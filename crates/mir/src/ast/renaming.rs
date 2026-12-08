@@ -190,7 +190,9 @@ impl MirRenamable for MiddleNodeType {
             MiddleNodeType::Identifier(MirIdentifier { identifier }) => {
                 *identifier = state.mapped_variable_or_original(identifier.clone());
             }
-            MiddleNodeType::ListLiteral(MirList { data_type, values }) => {
+            MiddleNodeType::ListLiteral(MirList {
+                data_type, values, ..
+            }) => {
                 for v in values {
                     v.rename(state);
                 }

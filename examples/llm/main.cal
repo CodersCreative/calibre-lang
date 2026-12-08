@@ -141,7 +141,7 @@ const handle_connection := fn (stream : TcpStream, jobs : Channel:<Job>.mut) => 
 		if len(line) = 0 => break;
 
 		let mut respond := Channel:<str>.new();
-		emit jobs <- Job { respond : respond, data : line };
+		emit jobs <- Job { respond, data : line };
 
 		match respond.get(REPLY_TIMEOUT_MS) {
 			.Some : let response => {
@@ -155,7 +155,7 @@ const handle_connection := fn (stream : TcpStream, jobs : Channel:<Job>.mut) => 
 };
 
 @current_context const main := fn => {
-	let loaded : uint = try Vars.load_all(Path.new(current_context.path.replace("main.cal", ".env"))) : e =>
+	let _ := try Vars.load_all(Path.new(current_context.path.replace("main.cal", ".env"))) : e =>
 		panic("failed to load .env: " & e);
 
 	let mut base_url : str = match Vars.get("BASE_URL") {

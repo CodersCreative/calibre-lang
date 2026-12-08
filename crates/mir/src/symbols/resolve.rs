@@ -275,6 +275,13 @@ impl MiddleEnvironment {
                 .parse::<usize>()
                 .ok()
                 .and_then(|idx| values.get(idx).cloned()),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => member.parse::<usize>().ok().and_then(|idx| {
+                let (first, rest) = dimensions.split_first()?;
+                (idx < *first).then(|| MirDataType::array_index_type(element, rest))
+            }),
             MirDataType::Ptr(inner) if member == "next" => Some((**inner).clone()),
             MirDataType::Option(inner) if member == "Some" => Some((**inner).clone()),
             MirDataType::Option(inner) if member == "None" => Some(MirDataType::Null),
@@ -765,6 +772,13 @@ impl MiddleEnvironment {
                 x.as_ref(),
                 options,
             )?)),
+            ParserInnerType::Array {
+                element,
+                dimensions,
+            } => MirDataType::Array {
+                element: Box::new(self.resolve_data_type(scope, element.as_ref(), options)?),
+                dimensions: dimensions.clone(),
+            },
             ParserInnerType::Ptr(x) => MirDataType::Ptr(Box::new(self.resolve_data_type(
                 scope,
                 x.as_ref(),
