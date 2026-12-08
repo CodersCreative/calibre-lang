@@ -1,0 +1,24 @@
+import * from std::array;
+
+const main := fn => {
+    let v := int:<3>(3, 4, 0);
+    let w := int:<3>(1, 2, 2);
+
+    print(v * w & " = 11");
+    print(v.sum() & " = 7");
+    print(v.min() & " = 0");
+    print(v.max() & " = 4");
+    print(v.norm() & " = 5.0");
+    print(v.len() & " = 3");
+    print(v.size() & " = 3");
+
+    let m := int:<2, 3>(.(1, 2, 3), .(4, 5, 6));
+    print(m.rows() & " = 2");
+    print(m.cols() & " = 3");
+    print(m.sum() & " = 21");
+    print(m.transpose());
+
+    let a := int:<2, 2>(.(1, 2), .(3, 4));
+    let b := int:<2, 2>(.(5, 6), .(7, 8));
+    print(a * b & " = [[19,22],[43,50]]");
+};

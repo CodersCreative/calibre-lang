@@ -744,7 +744,7 @@ impl MiddleEnvironment {
                     resolved_gens.push(self.resolve_data_type(scope, gen_type, options)?);
                 }
 
-                let identifier = match self.resolve(scope, identifier, options)? {
+                let key = match self.resolve(scope, identifier, options)? {
                     Key::TypeKey(x) => x,
                     Key::VariableKey(x)
                         if options.dollar_resolution && !options.type_resolution =>
@@ -756,8 +756,44 @@ impl MiddleEnvironment {
                     _ => return Err(MiddleErr::Object(identifier.to_string())),
                 };
 
+                let base_is_param = {
+                    let plain = Ustr::from(identifier.as_str());
+                    self.scoping.all_time_generics.contains(&plain)
+                        || self
+                            .scoping
+                            .all_time_generics
+                            .contains(&Ustr::from(format!("${identifier}").as_str()))
+                };
+
+                let dimensions_like = resolved_gens.iter().all(|g| match g {
+                    MirDataType::ConstInt(_) => true,
+                    MirDataType::Struct {
+                        identifier,
+                        generic_types,
+                    } => {
+                        generic_types.is_empty()
+                            && identifier
+                                .fully_qualified_path
+                                .name
+                                .is_some_and(|n| {
+                                    self.scoping.all_time_generics.contains(&n)
+                                })
+                    }
+                    _ => false,
+                });
+
+                if base_is_param && dimensions_like && !resolved_gens.is_empty() {
+                    return Ok(MirDataType::Array {
+                        element: Box::new(MirDataType::Struct {
+                            identifier: key,
+                            generic_types: Vec::new(),
+                        }),
+                        dimensions: resolved_gens,
+                    });
+                }
+
                 MirDataType::Struct {
-                    identifier,
+                    identifier: key,
                     generic_types: resolved_gens,
                 }
             }

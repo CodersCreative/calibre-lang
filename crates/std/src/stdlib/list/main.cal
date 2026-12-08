@@ -11,14 +11,6 @@ impl<T> list:<T> {
 	const is_empty := fn (self : list:<T>) -> bool => return len(self) = 0u;
 
 	@pure
-	const first := fn (self : list:<T>) -> T? => return self[0];
-
-	@pure
-	const last := fn (self : list:<T>) -> T? => {
-		return self[-1];
-	};
-
-	@pure
 	const contains := fn (self : list:<T>, needle : T) -> bool => {
 		for i in len(self) => if self[i]! = needle => return true;
 		return false;

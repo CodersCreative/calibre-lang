@@ -260,6 +260,7 @@ impl MiddleEnvironment {
         add("math", true);
         add("generators", true);
         add("list", true);
+        add("array", true);
         add("collections", true);
         add("str", true);
         add("env", false);

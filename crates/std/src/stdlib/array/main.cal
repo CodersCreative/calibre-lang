@@ -1,0 +1,146 @@
+impl<T, N : int> T:<N> {
+	@pure
+	const len := fn (self : T:<N>) -> uint => return len(self);
+
+	@pure
+	const size := fn (self : T:<N>) -> int => return N;
+}
+
+impl<N : int> int:<N> {
+	@pure
+	const sum := fn (self : int:<N>) -> int => {
+		let mut total := 0;
+		for num in self => total += num;
+		return total;
+	};
+
+	@pure
+	const min := fn (self : int:<N>) -> int => {
+		let mut best := self[0]!;
+		for num in self => if num < best => best := num;
+		return best;
+	};
+
+	@pure
+	const max := fn (self : int:<N>) -> int => {
+		let mut best := self[0]!;
+		for num in self => if num > best => best := num;
+		return best;
+	};
+
+	@pure
+	const norm := fn (self : int:<N>) -> float => {
+		let mut sq := 0;
+		for num in self => sq += num ** 2;
+		return (sq as! float) ** 0.5;
+	};
+}
+
+// Dot product
+@overload("*") fn<N : int>(a : int:<N>, b : int:<N>) -> int => {
+	let mut total := 0;
+	for i in len(a) => total += a[i]! * b[i]!;
+	return total;
+}
+
+impl<N : int> float:<N> {
+	@pure
+	const sum := fn (self : float:<N>) -> float => {
+		let mut total := 0.0;
+		for num in self => total += num;
+		return total;
+	};
+
+	@pure
+	const norm := fn (self : float:<N>) -> float => {
+		let mut sq := 0.0;
+		for num in self => sq += num ** 2;
+		return sq ** 0.5;
+	};
+}
+
+// Dot product
+@overload("*") fn<N : int>(a : float:<N>, b : float:<N>) -> float => {
+	let mut total := 0.0;
+	for i in len(a) => total += a[i]! * b[i]!;
+	return total;
+}
+
+impl<R : int, C : int> int:<R, C> {
+	@pure
+	const rows := fn (self : int:<R, C>) -> int => return R;
+
+	@pure
+	const cols := fn (self : int:<R, C>) -> int => return C;
+
+	@pure
+	const sum := fn (self : int:<R, C>) -> int => {
+		let mut total := 0;
+		for row in self => for x in row => total += x;
+		return total;
+	};
+}
+
+impl int:<2, 2> {
+	@pure
+	const transpose := fn (self : int:<2, 2>) -> int:<2, 2> =>
+		int:<2, 2>(
+			.(self.1.0, self.0.1),
+			.(self.1.1, self.0.0),
+		);
+}
+
+impl int:<2, 3> {
+	@pure
+	const transpose := fn (self : int:<2, 3>) -> int:<3, 2> =>
+		int:<3, 2>(
+			.(self.0.0, self.1.0),
+			.(self.0.1, self.1.1),
+			.(self.0.2, self.1.2),
+		);
+}
+
+impl int:<3, 2> {
+	@pure
+	const transpose := fn (self : int:<3, 2>) -> int:<2, 3> =>
+		int:<2, 3>(
+			.(self.0.0, self.1.0, self.2.0),
+			.(self.0.1, self.1.1, self.2.1),
+		);
+}
+
+impl int:<3, 3> {
+	@pure
+	const transpose := fn (self : int:<3, 3>) -> int:<3, 3> =>
+		int:<3, 3>(
+			.(self.0.0, self.1.0, self.2.0),
+			.(self.0.1, self.1.1, self.2.1),
+			.(self.0.2, self.1.2, self.2.2),
+		);
+}
+
+// Matrix multiplication
+@overload("*") fn(a : int:<2, 2>, b : int:<2, 2>) -> int:<2, 2> =>
+	int:<2, 2>(
+		.(
+			a.0.0 * b.0.0 + a.0.1 * b.1.0,
+			a.0.0 * b.0.1 + a.0.1 * b.1.1,
+		),
+		.(
+			a.1.0 * b.0.0 + a.1.1 * b.1.0,
+			a.1.0 * b.0.1 + a.1.1 * b.1.1,
+		),
+	);
+
+// Matrix multiplication
+@overload("*") fn(a : int:<2, 3>, b : int:<3, 2>) -> int:<2, 2> =>
+	int:<2, 2>(
+		.(
+			a.0.0 * b.0.0 + a.0.1 * b.1.0 + a.0.2 * b.2.0,
+			a.0.0 * b.0.1 + a.0.1 * b.1.1 + a.0.2 * b.2.1,
+		),
+		.(
+			a.1.0 * b.0.0 + a.1.1 * b.1.0 + a.1.2 * b.2.0,
+			a.1.0 * b.0.1 + a.1.1 * b.1.1 + a.1.2 * b.2.1,
+		),
+	);
