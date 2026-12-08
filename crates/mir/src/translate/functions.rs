@@ -1312,7 +1312,12 @@ fn prepare_call(
                             });
                         }
 
-                        env.resolve_data_type(scope, data_type, ResolutionOptions::typing())
+                        env.resolve_data_type_with_generics(
+                            scope,
+                            data_type,
+                            ResolutionOptions::typing(),
+                            &generic_params,
+                        )
                     } else if let Some(node) = &parameter.default {
                         node.type_of(env, scope, span)
                             .ok_or(MiddleErr::InferImpossible)
@@ -1411,12 +1416,18 @@ impl MirLowering for AstCall {
 
             let element =
                 env.resolve_data_type(scope, element.as_ref(), ResolutionOptions::typing())?;
+
+            let dimensions = dimensions
+                .iter()
+                .map(|x| env.resolve_data_type(scope, x, ResolutionOptions::typing()))
+                .collect::<Result<Vec<_>, MiddleErr>>()?;
+
             let values = std::mem::take(&mut self.args)
                 .into_iter()
                 .map(AstNode::from)
                 .collect();
 
-            return env.lower_array_literal(scope, span, &element, dimensions, values);
+            return env.lower_array_literal(scope, span, &element, &dimensions, values);
         }
 
         if let Some(node) = self.lower_field_call(env, scope, span, data_type.clone())? {
@@ -1499,9 +1510,17 @@ impl MirLowering for AstCall {
             && let Ok(element) =
                 env.resolve_data_type(scope, element.as_ref(), ResolutionOptions::typing())
         {
+            let dimensions = dimensions
+                .iter()
+                .map(|x| {
+                    env.resolve_data_type(scope, x, ResolutionOptions::typing())
+                        .ok()
+                })
+                .collect::<Option<_>>()?;
+
             return Some(MirDataType::Array {
                 element: Box::new(element),
-                dimensions: dimensions.clone(),
+                dimensions,
             });
         }
 

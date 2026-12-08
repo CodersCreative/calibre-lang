@@ -125,9 +125,21 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                     })
                     .boxed();
 
+                let generic_arg = choice((
+                    select! { Token::IntLiteral(x) => x }
+                        .map_with_span(|lit, span| {
+                            ParserDataType::new(
+                                span,
+                                ParserInnerType::ConstInt(lit.value),
+                            )
+                        }),
+                    ty.clone(),
+                ))
+                .boxed();
+
                 let struct_parser: Boxed<'a, 'a, I, ParserDataType, AstParserErr<'a>> = select! { Token::Identifier(x) => x, Token::Dyn => "dyn" }
                     .then(
-                                ty.clone()
+                                generic_arg.clone()
                                     .separated_by(just(Token::Comma).padded_by(potential_new_line()))
                                     .allow_trailing()
                                     .collect::<Vec<_>>()
@@ -200,13 +212,29 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                                         ))
                                     }
                                 }
-                                _ => ParserDataType::new(
-                                    span,
-                                    ParserInnerType::StructWithGenerics {
-                                        identifier: name.to_string(),
-                                        generic_types,
-                                    },
-                                ),
+                                _ => {
+                                    if let Ok(inner) = ParserInnerType::from_str(name)
+                                        && !matches!(inner, ParserInnerType::Struct(_))
+                                    {
+                                        ParserDataType::new(
+                                            span,
+                                            ParserInnerType::Array {
+                                                element: Box::new(ParserDataType::new(
+                                                    span, inner,
+                                                )),
+                                                dimensions: generic_types,
+                                            },
+                                        )
+                                    } else {
+                                        ParserDataType::new(
+                                            span,
+                                            ParserInnerType::StructWithGenerics {
+                                                identifier: name.to_string(),
+                                                generic_types,
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         } else {
                             ParserDataType::new(
@@ -279,24 +307,25 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                         45,
                         just(Token::Vampire)
                             .ignore_then(
-                                select! { Token::IntLiteral(x) => x }
-                                    .try_map(|lit, span| {
-                                        usize::try_from(lit.value).map_err(|_| {
-                                            Rich::custom(
+                                choice((
+                                    select! { Token::IntLiteral(x) => x }
+                                        .map_with_span(|lit, span| {
+                                            ParserDataType::new(
                                                 span,
-                                                "array dimension must be a non-negative integer",
+                                                ParserInnerType::ConstInt(lit.value),
                                             )
-                                        })
-                                    })
-                                    .separated_by(
-                                        just(Token::Comma).padded_by(potential_new_line()),
-                                    )
-                                    .at_least(1)
-                                    .collect::<Vec<_>>()
-                                    .padded_by(potential_new_line())
-                                    .then_ignore(just(Token::Greater)),
+                                        }),
+                                    ty.clone(),
+                                ))
+                                .separated_by(
+                                    just(Token::Comma).padded_by(potential_new_line()),
+                                )
+                                .at_least(1)
+                                .collect::<Vec<_>>()
+                                .padded_by(potential_new_line())
+                                .then_ignore(just(Token::Greater)),
                             ),
-                        |inner: ParserDataType, dimensions: Vec<usize>, _| {
+                        |inner: ParserDataType, dimensions: Vec<ParserDataType>, _| {
                             ParserDataType::new(
                                 inner.span,
                                 ParserInnerType::Array {
@@ -329,6 +358,15 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
     fn parser(data: Self::Data) -> impl Parser<'a, I, Self, AstParserErr<'a>> {
         data.dollar_ident
             .clone()
+            .then(
+                just(Token::Colon)
+                    .padded_by(potential_new_line())
+                    .ignore_then(select! {
+                        Token::Identifier(x) if matches!(x, "int" | "uint" | "byte") => x,
+                    })
+                    .padded_by(potential_new_line())
+                    .or_not(),
+            )
             .separated_by(just(Token::Comma).padded_by(potential_new_line()))
             .allow_trailing()
             .collect::<Vec<_>>()
@@ -338,7 +376,11 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
             .map(|items| {
                 GenericTypes(
                     items
-                        .map(|x| x.into_iter().map(|x| x.text().clone()).collect())
+                        .map(|x| {
+                            x.into_iter()
+                                .map(|(ident, _const_ty)| ident.text().clone())
+                                .collect()
+                        })
                         .unwrap_or_default(),
                 )
             })

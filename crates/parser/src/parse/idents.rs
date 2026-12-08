@@ -2,7 +2,7 @@ use crate::{
     ast::{
         idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::access::AstIdentifier,
-        types::ParserDataType,
+        types::{ParserDataType, ParserInnerType},
     },
     lexer::Token,
     parse::{AstParser, AstParserErr, MapWithSpanExt, StatementData, potential_new_line},
@@ -52,13 +52,18 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
     fn parser(data: Self::Data) -> impl Parser<'a, I, Self, AstParserErr<'a>> {
         PotentialDollarIdentifier::parser(data)
             .then(
-                ParserDataType::parser(data)
-                    .separated_by(just(Token::Comma).padded_by(potential_new_line()))
-                    .allow_trailing()
-                    .collect::<Vec<_>>()
-                    .padded_by(potential_new_line())
-                    .delimited_by(just(Token::Vampire), just(Token::Greater))
-                    .or_not(),
+                choice((
+                    select! { Token::IntLiteral(x) => x }.map_with_span(|lit, span| {
+                        ParserDataType::new(span.into(), ParserInnerType::ConstInt(lit.value))
+                    }),
+                    ParserDataType::parser(data),
+                ))
+                .separated_by(just(Token::Comma).padded_by(potential_new_line()))
+                .allow_trailing()
+                .collect::<Vec<_>>()
+                .padded_by(potential_new_line())
+                .delimited_by(just(Token::Vampire), just(Token::Greater))
+                .or_not(),
             )
             .map(|(identifier, generic_types)| {
                 if let Some(generic_types) = generic_types

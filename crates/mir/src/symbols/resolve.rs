@@ -280,7 +280,10 @@ impl MiddleEnvironment {
                 dimensions,
             } => member.parse::<usize>().ok().and_then(|idx| {
                 let (first, rest) = dimensions.split_first()?;
-                (idx < *first).then(|| MirDataType::array_index_type(element, rest))
+                first
+                    .get_int()
+                    .is_some_and(|len| idx < len)
+                    .then(|| MirDataType::array_index_type(element, rest))
             }),
             MirDataType::Ptr(inner) if member == "next" => Some((**inner).clone()),
             MirDataType::Option(inner) if member == "Some" => Some((**inner).clone()),
@@ -663,6 +666,50 @@ impl MiddleEnvironment {
     }
 
     #[instrument(skip_all)]
+    pub fn resolve_data_type_with_generics(
+        &self,
+        scope: ScopeId,
+        data_type: &ParserDataType,
+        options: ResolutionOptions,
+        generic_params: &[Ustr],
+    ) -> Result<MirDataType, MiddleErr> {
+        if let ParserInnerType::Array {
+            element,
+            dimensions,
+        } = &data_type.data_type
+        {
+            let element =
+                self.resolve_data_type_with_generics(scope, element, options, generic_params)?;
+
+            let dimensions = dimensions
+                .iter()
+                .map(|x| match &x.data_type {
+                    ParserInnerType::Struct(name)
+                        if generic_params.iter().any(|p| p.as_str() == name.as_str()) =>
+                    {
+                        Ok(MirDataType::Struct {
+                            identifier: TypeKey {
+                                fully_qualified_path: Arc::new(FullyQualifiedPath {
+                                    name: Some(Ustr::from(name.as_str())),
+                                    parent: None,
+                                }),
+                            },
+                            generic_types: Vec::new(),
+                        })
+                    }
+                    _ => self.resolve_data_type(scope, x, options),
+                })
+                .collect::<Result<_, MiddleErr>>()?;
+
+            return Ok(MirDataType::Array {
+                element: Box::new(element),
+                dimensions,
+            });
+        }
+
+        self.resolve_data_type(scope, &data_type.data_type, options)
+    }
+
     pub fn resolve_data_type<'a>(
         &'a self,
         scope: ScopeId,
@@ -777,7 +824,10 @@ impl MiddleEnvironment {
                 dimensions,
             } => MirDataType::Array {
                 element: Box::new(self.resolve_data_type(scope, element.as_ref(), options)?),
-                dimensions: dimensions.clone(),
+                dimensions: dimensions
+                    .iter()
+                    .map(|d| self.resolve_data_type(scope, d, options))
+                    .collect::<Result<Vec<_>, _>>()?,
             },
             ParserInnerType::Ptr(x) => MirDataType::Ptr(Box::new(self.resolve_data_type(
                 scope,

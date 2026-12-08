@@ -132,6 +132,7 @@ impl VM {
     fn runtime_matches_type(&self, value: &RuntimeValue, target: &MirDataType) -> bool {
         match target {
             MirDataType::Never => false,
+            MirDataType::ConstInt(_) => false,
             MirDataType::Dynamic => true,
             MirDataType::FfiType(x) => self.runtime_matches_type(value, &MirDataType::from(x)),
             MirDataType::Mut(inner) => self.runtime_matches_type(value, inner),
@@ -165,7 +166,7 @@ impl VM {
                 dimensions,
             } => match (value, dimensions.split_first()) {
                 (RuntimeValue::List(items), Some((len, rest))) => {
-                    items.0.len() == *len
+                    items.0.len() == len.get_int().unwrap_or(usize::MAX)
                         && items.0.iter().all(|item| {
                             let inner = if rest.is_empty() {
                                 (**element).clone()

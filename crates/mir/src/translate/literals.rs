@@ -37,11 +37,14 @@ impl MiddleEnvironment {
         scope: ScopeId,
         span: Span,
         element: &MirDataType,
-        dimensions: &[usize],
+        dimensions: &[MirDataType],
         values: Vec<AstNode>,
     ) -> Result<MiddleNode, MiddleErr> {
-        let expected_len = dimensions.first().copied().unwrap_or(0);
-        if values.len() != expected_len {
+        let expected_len = dimensions.first().and_then(MirDataType::get_int);
+
+        if let Some(expected_len) = expected_len
+            && values.len() != expected_len
+        {
             return Err(self.context.err_at_span(
                 span,
                 MiddleErr::InvalidArrayLength {

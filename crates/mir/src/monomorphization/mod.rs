@@ -329,6 +329,30 @@ impl MiddleEnvironment {
                     self.unify_types(_scope, inner, concrete_inner, generic_params, subst)?;
                 }
             }
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => {
+                if let MirDataType::Array {
+                    element: concrete_element,
+                    dimensions: concrete_dimensions,
+                } = concrete
+                {
+                    self.unify_types(_scope, element, concrete_element, generic_params, subst)?;
+
+                    for (d1, d2) in dimensions.iter().zip(concrete_dimensions.iter()) {
+                        self.unify_types(_scope, d1, d2, generic_params, subst)?;
+                    }
+                }
+            }
+            MirDataType::ConstInt(a) => {
+                if concrete != &MirDataType::ConstInt(*a) {
+                    return Err(MiddleErr::Object(format!(
+                        "Array dimension mismatch: expected {}, found {}",
+                        a, concrete
+                    )));
+                }
+            }
             MirDataType::Ptr(inner) => {
                 if let MirDataType::Ptr(concrete_inner) = concrete {
                     self.unify_types(_scope, inner, concrete_inner, generic_params, subst)?;

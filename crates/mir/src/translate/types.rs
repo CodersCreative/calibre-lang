@@ -149,7 +149,15 @@ impl MirLowering for AstType {
             );
         }
 
+        if !generic_params.is_empty() {
+            env.scoping.push_generic_params(generic_params.clone());
+        }
+
         let object = MiddleTypeDefType::from_type_def_type(env, scope, self.object.clone());
+
+        if !generic_params.is_empty() {
+            env.scoping.pop_generic_params();
+        }
 
         has_default = has_default
             || match &object {

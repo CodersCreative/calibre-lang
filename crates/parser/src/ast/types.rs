@@ -85,6 +85,13 @@ impl ParserDataType {
         self.data_type.is_gen()
     }
 
+    pub fn get_int(&self) -> Option<usize> {
+        match &self.data_type {
+            ParserInnerType::ConstInt(v) => usize::try_from(*v).ok(),
+            _ => None,
+        }
+    }
+
     pub fn substitute(self, subst: &FxHashMap<String, ParserDataType>) -> ParserDataType {
         let span = self.span;
         let data_type = match self.data_type {
@@ -101,8 +108,12 @@ impl ParserDataType {
                 dimensions,
             } => ParserInnerType::Array {
                 element: Box::new(element.substitute(subst)),
-                dimensions,
+                dimensions: dimensions
+                    .into_iter()
+                    .map(|x| x.substitute(subst))
+                    .collect(),
             },
+            ParserInnerType::ConstInt(v) => ParserInnerType::ConstInt(v),
             ParserInnerType::Ptr(x) => ParserInnerType::Ptr(Box::new(x.substitute(subst))),
             ParserInnerType::Option(x) => ParserInnerType::Option(Box::new(x.substitute(subst))),
             ParserInnerType::Result { ok, err } => ParserInnerType::Result {
@@ -159,9 +170,17 @@ impl IdentifiersUsed for ParserDataType {
             ParserInnerType::Option(inner) => {
                 types.extend(inner.identifiers_used());
             }
-            ParserInnerType::Array { element, .. } => {
+            ParserInnerType::Array {
+                element,
+                dimensions,
+            } => {
                 types.extend(element.identifiers_used());
+
+                for x in dimensions {
+                    types.extend(x.identifiers_used());
+                }
             }
+            ParserInnerType::ConstInt(_) => {}
             ParserInnerType::Result { ok, err } => {
                 types.extend(ok.identifiers_used());
                 types.extend(err.identifiers_used());
@@ -199,8 +218,9 @@ pub enum ParserInnerType {
     List(Box<ParserDataType>),
     Array {
         element: Box<ParserDataType>,
-        dimensions: Vec<usize>,
+        dimensions: Vec<ParserDataType>,
     },
+    ConstInt(isize),
     Scope(Vec<ParserDataType>),
     Auto(Option<u16>),
     Range,
@@ -264,6 +284,7 @@ impl AlphaRenamable for ParserInnerType {
             | ParserInnerType::List(x)
             | ParserInnerType::Option(x) => x.rename(state),
             ParserInnerType::Array { element, .. } => element.rename(state),
+            ParserInnerType::ConstInt(_) => {}
             ParserInnerType::Result { ok, err } => {
                 ok.rename(state);
                 err.rename(state);
@@ -413,13 +434,18 @@ impl ParserDataType {
                 element,
                 dimensions,
             } => {
-                fn build(element: &ParserDataType, dims: &[usize], span: Span) -> Option<AstNode> {
+                fn build(
+                    element: &ParserDataType,
+                    dims: &[ParserDataType],
+                    span: Span,
+                ) -> Option<AstNode> {
                     match dims.split_first() {
                         Some((n, rest)) => {
+                            let n = n.get_int()?;
                             let item = build(element, rest, span)?;
-                            let mut values = Vec::with_capacity(*n);
+                            let mut values = Vec::with_capacity(n);
 
-                            for _ in 0..*n {
+                            for _ in 0..n {
                                 values.push(item.clone());
                             }
 
@@ -438,6 +464,7 @@ impl ParserDataType {
 
                 build(element, dimensions, self.span)
             }
+            ParserInnerType::ConstInt(v) => Some(AstNode::int(self.span, *v)),
             ParserInnerType::Range => Some(AstNode::new(
                 self.span,
                 AstNodeType::RangeDeclaration(AstRange {
@@ -670,6 +697,7 @@ impl Display for ParserInnerType {
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
+            Self::ConstInt(v) => write!(f, "{}", v),
             Self::Tuple(types) => {
                 write!(
                     f,

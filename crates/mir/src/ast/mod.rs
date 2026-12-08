@@ -394,7 +394,7 @@ pub struct MirList {
     pub data_type: MirDataType,
     pub values: Box<[MiddleNode]>,
     #[builder(default)]
-    pub dimensions: Vec<usize>,
+    pub dimensions: Vec<MirDataType>,
 }
 
 #[derive(Clone, Debug, PartialEq, Builder)]

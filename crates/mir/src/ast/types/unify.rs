@@ -116,7 +116,15 @@ impl MirDataType {
                     element: ce,
                     dimensions: cd,
                 },
-            ) => pd == cd && pe.can_unify(ce, generic_params, bindings),
+            ) => {
+                pd.len() == cd.len()
+                    && pd
+                        .iter()
+                        .zip(cd.iter())
+                        .all(|(p, c)| p.can_unify(c, generic_params, bindings))
+                    && pe.can_unify(ce, generic_params, bindings)
+            }
+            (MirDataType::ConstInt(a), MirDataType::ConstInt(b)) => a == b,
             (MirDataType::Ptr(p), MirDataType::Ptr(c)) => p.can_unify(c, generic_params, bindings),
             (MirDataType::Option(p), MirDataType::Option(c)) => {
                 p.can_unify(c, generic_params, bindings)
@@ -261,6 +269,7 @@ impl MirDataType {
             | MirDataType::Null
             | MirDataType::Dynamic
             | MirDataType::Range
+            | MirDataType::ConstInt(_)
             | MirDataType::FfiType(_)
             | MirDataType::Host => 10,
 

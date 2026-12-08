@@ -78,8 +78,9 @@ impl MirDataType {
                 dimensions,
             } => MirDataType::Array {
                 element: Box::new(element.substitute(subst)),
-                dimensions: dimensions.clone(),
+                dimensions: dimensions.iter().map(|d| d.substitute(subst)).collect(),
             },
+            MirDataType::ConstInt(v) => MirDataType::ConstInt(*v),
             MirDataType::Ptr(x) => MirDataType::Ptr(Box::new(x.substitute(subst))),
             MirDataType::Option(x) => MirDataType::Option(Box::new(x.substitute(subst))),
             MirDataType::Result { ok, err } => MirDataType::Result {
@@ -125,9 +126,17 @@ impl MirTypeKeysUsed for MirDataType {
             MirDataType::Option(inner) => {
                 types.extend(inner.identifiers_used());
             }
-            MirDataType::Array { element, .. } => {
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => {
                 types.extend(element.identifiers_used());
+
+                for x in dimensions {
+                    types.extend(x.identifiers_used());
+                }
             }
+            MirDataType::ConstInt(_) => {}
             MirDataType::Result { ok, err } => {
                 types.extend(ok.identifiers_used());
                 types.extend(err.identifiers_used());
@@ -157,8 +166,9 @@ pub enum MirDataType {
     List(Box<MirDataType>),
     Array {
         element: Box<MirDataType>,
-        dimensions: Vec<usize>,
+        dimensions: Vec<MirDataType>,
     },
+    ConstInt(isize),
     FfiType(ParserFfiInnerType),
     Range,
     Option(Box<MirDataType>),
@@ -249,8 +259,12 @@ impl From<MirDataType> for ParserInnerType {
                 dimensions,
             } => ParserInnerType::Array {
                 element: Box::new(ParserDataType::from(*element)),
-                dimensions,
+                dimensions: dimensions
+                    .iter()
+                    .map(|d| ParserDataType::from(d.clone()))
+                    .collect(),
             },
+            MirDataType::ConstInt(v) => ParserInnerType::ConstInt(v),
             MirDataType::Option(x) => ParserInnerType::Option(Box::new((*x).into())),
             MirDataType::Ptr(x) => ParserInnerType::Ptr(Box::new((*x).into())),
             MirDataType::Mut(x) => ParserInnerType::Mut(Box::new((*x).into())),
@@ -325,8 +339,9 @@ impl From<ParserInnerType> for MirDataType {
                 dimensions,
             } => MirDataType::Array {
                 element: Box::new((*element).into()),
-                dimensions,
+                dimensions: dimensions.iter().map(|d| d.clone().into()).collect(),
             },
+            ParserInnerType::ConstInt(v) => MirDataType::ConstInt(v),
             ParserInnerType::Option(x) => MirDataType::Option(Box::new((*x).into())),
             ParserInnerType::Result { ok, err } => MirDataType::Result {
                 ok: Box::new((*ok).into()),
@@ -407,7 +422,17 @@ impl MirRenamable for MirDataType {
                 }
             }
             MirDataType::List(x) => x.rename(state),
-            MirDataType::Array { element, .. } => element.rename(state),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => {
+                element.rename(state);
+
+                for x in dimensions {
+                    x.rename(state);
+                }
+            }
+            MirDataType::ConstInt(_) => {}
             MirDataType::Option(x) => x.rename(state),
             MirDataType::Result { ok, err } => {
                 ok.rename(state);
@@ -492,6 +517,13 @@ impl MirDataType {
         }
     }
 
+    pub fn get_int(&self) -> Option<usize> {
+        match self {
+            MirDataType::ConstInt(v) => usize::try_from(*v).ok(),
+            _ => None,
+        }
+    }
+
     pub fn is_boxed(&self) -> bool {
         !matches!(
             self,
@@ -509,11 +541,11 @@ impl MirDataType {
 
     pub fn array_slice_type(
         element: &MirDataType,
-        dimensions: &[usize],
+        dimensions: &[MirDataType],
         len: usize,
     ) -> MirDataType {
         let mut dims = Vec::with_capacity(dimensions.len().max(1));
-        dims.push(len);
+        dims.push(MirDataType::ConstInt(len as isize));
         dims.extend_from_slice(dimensions.get(1..).unwrap_or(&[]));
 
         MirDataType::Array {
@@ -522,7 +554,7 @@ impl MirDataType {
         }
     }
 
-    pub fn array_index_type(element: &MirDataType, remaining: &[usize]) -> MirDataType {
+    pub fn array_index_type(element: &MirDataType, remaining: &[MirDataType]) -> MirDataType {
         if remaining.is_empty() {
             element.clone()
         } else {
@@ -572,7 +604,11 @@ impl MirDataType {
                     element: inner_element,
                     dimensions: inner_dimensions,
                 } = self
-                    && inner_dimensions == dimensions
+                    && inner_dimensions.len() == dimensions.len()
+                    && inner_dimensions
+                        .iter()
+                        .zip(dimensions.iter())
+                        .all(|(a, b)| a == b)
                 {
                     MirDataType::Array {
                         element: Box::new(inner_element.replace_dyn_from(element)),
@@ -690,6 +726,7 @@ impl MirDataType {
             MirDataType::Dynamic => "dyn".to_string(),
             MirDataType::Host => "host".to_string(),
             MirDataType::Struct { identifier, .. } => identifier.name().to_string(),
+            MirDataType::ConstInt(_) => "int".to_string(),
             MirDataType::List(inner) => format!("(list {})", inner.descriptor()),
             MirDataType::Array { element, .. } => {
                 format!("(list {})", element.descriptor())
@@ -760,6 +797,7 @@ impl MirDataType {
             MirDataType::Struct { .. } => 11,
             MirDataType::Result { .. } => 12,
             MirDataType::Option(_) => 13,
+            MirDataType::ConstInt(_) => 1,
             MirDataType::List(_) | MirDataType::Array { .. } => 14,
             MirDataType::Range => 15,
             MirDataType::Host => 16,
@@ -813,8 +851,9 @@ impl MirDataType {
                 dimensions,
             } => MirDataType::Array {
                 element: Box::new(element.unwrap_ffi()),
-                dimensions,
+                dimensions: dimensions.iter().map(|d| d.clone().unwrap_ffi()).collect(),
             },
+            MirDataType::ConstInt(v) => MirDataType::ConstInt(v),
             MirDataType::Ptr(x) => MirDataType::Ptr(Box::new(x.unwrap_ffi())),
             MirDataType::Option(x) => MirDataType::Option(Box::new(x.unwrap_ffi())),
             MirDataType::Mut(x) => MirDataType::Mut(Box::new(x.unwrap_ffi())),
@@ -1070,6 +1109,10 @@ impl MirDataType {
     }
 
     pub fn loose_eq(&self, other: &Self) -> bool {
+        self.loose_eq_with_generics(other, &UstrSet::default())
+    }
+
+    pub fn loose_eq_with_generics(&self, other: &Self, generics: &UstrSet) -> bool {
         const USUAL_GENERICS: [&str; 3] = ["K", "V", "T"];
 
         let result = other.is_host()
@@ -1098,17 +1141,21 @@ impl MirDataType {
                     || yn.as_str().starts_with(&format!("{}_", xn.as_str()))
                     || USUAL_GENERICS.contains(&xn.as_str())
                     || USUAL_GENERICS.contains(&yn.as_str())
+                    || generics.contains(&Ustr::from(xn.as_str()))
+                    || generics.contains(&Ustr::from(yn.as_str()))
             }
-            (MirDataType::Mut(a), MirDataType::Mut(b)) => a.loose_eq(b),
-            (MirDataType::Mut(a), b) => a.loose_eq(b),
-            (a, MirDataType::Mut(b)) => a.loose_eq(b),
+            (MirDataType::Mut(a), MirDataType::Mut(b)) => a.loose_eq_with_generics(b, generics),
+            (MirDataType::Mut(a), b) => a.loose_eq_with_generics(b, generics),
+            (a, MirDataType::Mut(b)) => a.loose_eq_with_generics(b, generics),
             (MirDataType::Struct { identifier: x, .. }, _) => {
                 USUAL_GENERICS.contains(&x.name().as_str())
+                    || generics.contains(&Ustr::from(x.name().as_str()))
             }
             (_, MirDataType::Struct { identifier: x, .. }) => {
                 USUAL_GENERICS.contains(&x.name().as_str())
+                    || generics.contains(&Ustr::from(x.name().as_str()))
             }
-            (MirDataType::List(a), MirDataType::List(b)) => a.loose_eq(b),
+            (MirDataType::List(a), MirDataType::List(b)) => a.loose_eq_with_generics(b, generics),
             (
                 MirDataType::Array {
                     element: ae,
@@ -1118,19 +1165,35 @@ impl MirDataType {
                     element: be,
                     dimensions: bd,
                 },
-            ) => ad == bd && ae.loose_eq(be),
-            (MirDataType::Option(a), MirDataType::Option(b)) => a.loose_eq(b),
-            (MirDataType::Result { ok: ao, err: ae }, MirDataType::Result { ok: bo, err: be }) => {
-                ao.loose_eq(bo) && ae.loose_eq(be)
+            ) => {
+                ad.len() == bd.len()
+                    && ad
+                        .iter()
+                        .zip(bd.iter())
+                        .all(|(a, b)| a.loose_eq_with_generics(b, generics))
+                    && ae.loose_eq_with_generics(be, generics)
             }
-            (MirDataType::Ptr(a), MirDataType::Ptr(b)) => a.loose_eq(b),
-            (MirDataType::FfiType(a), b) => MirDataType::from(a).loose_eq(b),
-            (a, MirDataType::FfiType(b)) => a.loose_eq(&MirDataType::from(b)),
+            (MirDataType::ConstInt(a), MirDataType::ConstInt(b)) => a == b,
+            (MirDataType::Option(a), MirDataType::Option(b)) => {
+                a.loose_eq_with_generics(b, generics)
+            }
+            (MirDataType::Result { ok: ao, err: ae }, MirDataType::Result { ok: bo, err: be }) => {
+                ao.loose_eq_with_generics(bo, generics) && ae.loose_eq_with_generics(be, generics)
+            }
+            (MirDataType::Ptr(a), MirDataType::Ptr(b)) => a.loose_eq_with_generics(b, generics),
+            (MirDataType::FfiType(a), b) => {
+                MirDataType::from(a).loose_eq_with_generics(b, generics)
+            }
+            (a, MirDataType::FfiType(b)) => {
+                a.loose_eq_with_generics(&MirDataType::from(b), generics)
+            }
             (MirDataType::Tuple(a), MirDataType::Tuple(b)) => {
                 if a.len() != b.len() {
                     return false;
                 }
-                a.iter().zip(b.iter()).all(|(x, y)| x.loose_eq(y))
+                a.iter()
+                    .zip(b.iter())
+                    .all(|(x, y)| x.loose_eq_with_generics(y, generics))
             }
             (
                 MirDataType::Function {
@@ -1150,9 +1213,12 @@ impl MirDataType {
                     parameters: py,
                 },
             ) => {
-                rx.loose_eq(ry)
+                rx.loose_eq_with_generics(ry, generics)
                     && px.len() == py.len()
-                    && px.iter().zip(py.iter()).all(|(x, y)| x.loose_eq(y))
+                    && px
+                        .iter()
+                        .zip(py.iter())
+                        .all(|(x, y)| x.loose_eq_with_generics(y, generics))
             }
             _ => false,
         }
@@ -1162,7 +1228,11 @@ impl MirDataType {
         match self {
             MirDataType::Tuple(xs) => xs.iter().any(|x| x.contains_auto()),
             MirDataType::List(x) => x.contains_auto(),
-            MirDataType::Array { element, .. } => element.contains_auto(),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => element.contains_auto() || dimensions.iter().any(|d| d.contains_auto()),
+            MirDataType::ConstInt(_) => false,
             MirDataType::Ptr(x) => x.contains_auto(),
             MirDataType::Option(x) => x.contains_auto(),
             MirDataType::Result { ok, err } => ok.contains_auto() || err.contains_auto(),
@@ -1275,7 +1345,15 @@ impl MirDataType {
                     element: be,
                     dimensions: bd,
                 },
-            ) => ad == bd && ae.matches(be, generic_params),
+            ) => {
+                ad.len() == bd.len()
+                    && ad
+                        .iter()
+                        .zip(bd.iter())
+                        .all(|(a, b)| a.matches(b, generic_params))
+                    && ae.matches(be, generic_params)
+            }
+            (MirDataType::ConstInt(a), MirDataType::ConstInt(b)) => a == b,
             (MirDataType::Option(a), MirDataType::Option(b)) => a.matches(b, generic_params),
             (MirDataType::Result { ok: ao, err: ae }, MirDataType::Result { ok: bo, err: be }) => {
                 ao.matches(bo, generic_params) && ae.matches(be, generic_params)
@@ -1357,7 +1435,14 @@ impl MirDataType {
             | MirDataType::Ptr(inner)
             | MirDataType::Option(inner)
             | MirDataType::Mut(inner) => inner.is_definite_type(generics),
-            MirDataType::Array { element, .. } => element.is_definite_type(generics),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => {
+                element.is_definite_type(generics)
+                    && dimensions.iter().all(|d| d.is_definite_type(generics))
+            }
+            MirDataType::ConstInt(_) => true,
             MirDataType::Result { ok, err } => {
                 ok.is_definite_type(generics) && err.is_definite_type(generics)
             }

@@ -60,4 +60,20 @@ const main := fn => {
 
     let words : str:<2> = .("hello", "world");
     print(words.1 & " = world");
+
+    const head := fn<N : int>(v : int:<N>) -> int =>
+        return v.0;
+
+    const row0 := fn<R : int, C : int>(m : int:<R, C>) -> int:<C> =>
+        return m.0;
+
+    const add := fn<N : int>(num : int) -> int =>
+        return num + N;
+
+    print(head(x) & " = 10");
+    print(head(big) & " = 1");
+    print(row0(m));
+    
+    print(add:<10>(100))
+    print(add:<20>(100))
 };

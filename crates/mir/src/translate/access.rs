@@ -113,8 +113,9 @@ impl MirLowering for AstField {
         if let MirDataType::Array { dimensions, .. } = ty.unwrap_all_muts()
             && let Ok(index) = field_name.parse::<usize>()
         {
-            let len = dimensions.first().copied().unwrap_or(0);
-            if index >= len {
+            if let Some(len) = dimensions.first().and_then(MirDataType::get_int)
+                && index >= len
+            {
                 return Err(env
                     .context
                     .err_at_span(span, MiddleErr::ArrayIndexOutOfBounds { index, len }));

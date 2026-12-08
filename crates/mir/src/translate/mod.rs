@@ -241,6 +241,7 @@ impl MiddleEnvironment {
             (Some(x), Some(y)) => {
                 // TODO Handle generics better
                 if x.loose_eq(&y)
+                    || x.loose_eq_with_generics(&y, &self.scoping.all_time_generics)
                     || self
                         .scoping
                         .all_time_generics
@@ -290,6 +291,7 @@ impl MiddleEnvironment {
             (Some(x), Some(y)) => {
                 // TODO Handle generics better
                 if x.loose_eq(y)
+                    || x.loose_eq_with_generics(y, &self.scoping.all_time_generics)
                     || self
                         .scoping
                         .all_time_generics
