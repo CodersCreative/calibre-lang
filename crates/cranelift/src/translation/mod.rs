@@ -10,7 +10,7 @@ use cranelift::codegen::ir::{FuncRef, SigRef};
 use cranelift::codegen::isa::TargetIsa;
 use cranelift::prelude::*;
 use cranelift_module::{FuncId, Module};
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use std::error::Error;
 use std::sync::Arc;
 use ustr::Ustr;
@@ -434,15 +434,23 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         let block_params = self.builder.block_params(entry_block).to_vec();
 
         let memo_hasher = if function.memo {
-            let new_hasher_func = *self
+            let hash_init_func = *self
                 .runtime_functions
-                .get("calibre_new_hasher")
-                .ok_or("calibre_new_hasher not found in runtime_functions")?;
-            let new_hasher_ref = self
+                .get("calibre_hash_init")
+                .ok_or("calibre_hash_init not found in runtime_functions")?;
+
+            let hasher_slot = self.builder.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot,
+                std::mem::size_of::<FxHasher>() as u32,
+                std::mem::align_of::<FxHasher>().trailing_zeros() as u8,
+            ));
+
+            let hasher = self.builder.ins().stack_addr(types::I64, hasher_slot, 0);
+            let hash_init_ref = self
                 .module
-                .declare_func_in_func(new_hasher_func, self.builder.func);
-            let hasher = self.builder.ins().call(new_hasher_ref, &[]);
-            let hasher = self.builder.inst_results(hasher)[0];
+                .declare_func_in_func(hash_init_func, self.builder.func);
+
+            self.builder.ins().call(hash_init_ref, &[hasher]);
 
             let counter = self.int_const(*self.counter);
             *self.counter += 1;

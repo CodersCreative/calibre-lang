@@ -1010,10 +1010,10 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
             ),
             // hasher
             (
-                "calibre_new_hasher",
+                "calibre_hash_init",
                 RuntimeFunction {
-                    params: Vec::new(),
-                    returns: Some(types::I64),
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
                     typed_return: None,
                 },
             ),

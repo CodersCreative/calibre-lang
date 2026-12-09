@@ -92,12 +92,8 @@ impl VMEvaluation for VMCallSelf {
                     return Ok(TerminateValue::None);
                 }
 
-                let value = vm.run_function_from_regs(
-                    func,
-                    self.args.iter().copied(),
-                    VM::empty_captures(),
-                    true,
-                )?;
+                let value =
+                    vm.run_function_from_regs(func, &self.args, VM::empty_captures(), true)?;
 
                 {
                     let cache_entry = vm
@@ -117,12 +113,8 @@ impl VMEvaluation for VMCallSelf {
             }
         }
 
-        let value = vm.run_function_from_regs(
-            func,
-            self.args.iter().copied(),
-            VM::empty_captures(),
-            self.dst.is_some(),
-        )?;
+        let value =
+            vm.run_function_from_regs(func, &self.args, VM::empty_captures(), self.dst.is_some())?;
 
         if let Some(dst) = &self.dst {
             vm.set_reg_value(*dst, value);

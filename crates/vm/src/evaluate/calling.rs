@@ -53,6 +53,10 @@ impl VM {
         &mut self,
         captures: &[(VariableKey, RuntimeValue)],
     ) -> Arc<Vec<(VariableKey, RuntimeValue)>> {
+        if captures.is_empty() {
+            return Self::empty_captures();
+        }
+
         let mut seen = FxHashSet::default();
         let mut names = FxHashSet::default();
         let mut refreshed = Vec::with_capacity(captures.len());
@@ -179,23 +183,19 @@ impl VM {
 
     #[instrument(skip_all, fields(function = %function.name))]
     #[inline]
-    pub(crate) fn run_function_from_regs<I>(
+    pub(crate) fn run_function_from_regs(
         &mut self,
         function: &VMFunction,
-        args: I,
+        args: &[Reg],
         captures: Arc<Vec<(VariableKey, RuntimeValue)>>,
         get_result: bool,
-    ) -> Result<RuntimeValue, RuntimeError>
-    where
-        I: IntoIterator<Item = Reg>,
-    {
+    ) -> Result<RuntimeValue, RuntimeError> {
         self.in_global = false;
         let mut state = TaskState::default();
-        let args = args.into_iter().collect::<Vec<_>>();
 
         match self.run_function_with_budget(
             function,
-            FunctionArgs::Regs(&args),
+            FunctionArgs::Regs(args),
             captures,
             None,
             &mut state,
@@ -412,12 +412,8 @@ impl VM {
                 let func = self.resolve_function_by_name(&name)?;
 
                 let refreshed = self.refresh_captures(captures.as_ref());
-                let value = self.run_function_from_regs(
-                    func.as_ref(),
-                    args.iter().copied(),
-                    refreshed,
-                    dst.is_some(),
-                )?;
+                let value =
+                    self.run_function_from_regs(func.as_ref(), args, refreshed, dst.is_some())?;
 
                 self.store_call_result(dst, value);
 

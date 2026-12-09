@@ -599,7 +599,7 @@ impl CompilerData {
             };
 
             Some((
-                get("calibre_new_hasher")?,
+                get("calibre_hash_init")?,
                 get("calibre_hash_add")?,
                 get("calibre_hash_finish")?,
                 get("calibre_memo_contains")?,
@@ -621,7 +621,7 @@ impl CompilerData {
             let block_params = builder.block_params(entry_block).to_vec();
 
             let memo_hash = if let Some((
-                new_hasher_id,
+                hash_init_id,
                 hash_add_id,
                 hash_finish_id,
                 memo_contains_id,
@@ -629,9 +629,16 @@ impl CompilerData {
                 _,
             )) = memo_funcs
             {
-                let hasher_ref = module.declare_func_in_func(new_hasher_id, builder.func);
-                let hasher_call = builder.ins().call(hasher_ref, &[]);
-                let hasher = builder.inst_results(hasher_call)[0];
+                let hasher_slot = builder.create_sized_stack_slot(StackSlotData::new(
+                    StackSlotKind::ExplicitSlot,
+                    std::mem::size_of::<rustc_hash::FxHasher>() as u32,
+                    std::mem::align_of::<rustc_hash::FxHasher>().trailing_zeros() as u8,
+                ));
+
+                let hasher = builder.ins().stack_addr(types::I64, hasher_slot, 0);
+
+                let hash_init_ref = module.declare_func_in_func(hash_init_id, builder.func);
+                builder.ins().call(hash_init_ref, &[hasher]);
 
                 let counter = builder.ins().iconst(types::I64, self.counter);
                 self.counter += 1;

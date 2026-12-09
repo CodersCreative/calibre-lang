@@ -1,38 +1,19 @@
-use crate::{
-    gc::calibre_gc_add_root,
-    values::{GcObject, Value, ValueTag, register_alloc},
-};
-use rustc_hash::FxHasher;
+use crate::values::{Value, ValueTag};
+use rustc_hash::{FxHashMap, FxHasher};
 use std::{
-    collections::HashMap,
     hash::{Hash, Hasher},
     sync::LazyLock,
 };
 use wasm_sync::Mutex;
 
-pub static MEMO_CACHE: LazyLock<Mutex<HashMap<u64, i64>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-pub fn alloc_hasher(value: Box<dyn Hasher>) -> *mut Box<dyn Hasher> {
-    let header = register_alloc(GcObject::Hasher(value));
-
-    unsafe {
-        let object = &mut (*header).inner;
-
-        let ptr = object as *mut GcObject as usize;
-        calibre_gc_add_root(ptr);
-
-        if let GcObject::Hasher(value) = object {
-            value as *mut Box<dyn Hasher>
-        } else {
-            std::ptr::null_mut()
-        }
-    }
-}
+pub static MEMO_CACHE: LazyLock<Mutex<FxHashMap<u64, i64>>> =
+    LazyLock::new(|| Mutex::new(FxHashMap::default()));
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_new_hasher() -> *mut Box<dyn Hasher> {
-    alloc_hasher(Box::new(FxHasher::default()))
+pub extern "C" fn calibre_hash_init(hasher: *mut FxHasher) {
+    unsafe {
+        hasher.write(FxHasher::default());
+    }
 }
 
 impl Hash for Value {
@@ -68,7 +49,7 @@ impl Hash for Value {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_hash_add(hasher: *mut Box<dyn Hasher>, tag: ValueTag, payload: i64) {
+pub extern "C" fn calibre_hash_add(hasher: *mut FxHasher, tag: ValueTag, payload: i64) {
     let value = Value::from_tag(tag, payload);
 
     unsafe {
@@ -77,7 +58,7 @@ pub extern "C" fn calibre_hash_add(hasher: *mut Box<dyn Hasher>, tag: ValueTag, 
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_hash_finish(hasher: *mut Box<dyn Hasher>) -> u64 {
+pub extern "C" fn calibre_hash_finish(hasher: *mut FxHasher) -> u64 {
     unsafe { (&*hasher).finish() }
 }
 
