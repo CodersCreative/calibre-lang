@@ -52,4 +52,76 @@ const main := fn => {
 	let mut tenny := ten.mut;
 	tenny := 16;
 	print(ten);
+
+	let nums := fn(x for x in 10);
+
+	print("zip : ");
+	for pair in nums.zip(fn(x for x in 5)) => {
+		print(pair as! str);
+	};
+
+	print("chain : " & nums.chain(fn(x for x in 3)).take(13).collect() as! str);
+
+	print("chunks : ");
+	for chunk in nums.chunks(4) => {
+		print(chunk as! str);
+	};
+
+	print("scan : " & nums.take(5).scan(0, fn(a : int, b : int) -> int => return a + b).collect() as! str);
+
+	print("find_map : " & nums.find_map(fn(x : int) -> int? => {
+		if (x % 3) = 0 => return some(x * 10);
+		return none;
+	}).take(3).collect() as! str);
+
+	print("take_while : " & nums.take_while(fn(x : int) -> bool => return x < 4).collect() as! str);
+
+	print("skip_while : " & nums.skip_while(fn(x : int) -> bool => return x < 7).collect() as! str);
+
+	print("nth : " & nums.nth(4));
+
+	print("last : " & nums.take(6).last());
+
+	let (evens, odds) := nums.take(10).partition(fn(x : int) -> bool => return (x % 2) = 0);
+	print("partition : " & evens as! str & " / " & odds as! str);
+
+	print("rev : " & nums.take(5).rev().collect() as! str);
+
+	print("cycle : " & nums.take(3).cycle().take(8).collect() as! str);
+
+	print("filter_map : " & nums.filter_map(fn(x : int) -> int? => {
+		if (x % 2) = 0 => return none;
+		return some(x * 10);
+	}).take(3).collect() as! str);
+
+	print("map_while : " & nums.map_while(fn(x : int) -> int? => {
+		if x > 4 => return none;
+		return some(x * 2);
+	}).collect() as! str);
+
+	print("reduce : " & nums.take(5).reduce(fn(a : int, b : int) -> int => return a + b));
+	print("reduce empty : " & fn(x for x in 0).reduce(fn(a : int, b : int) -> int => return a + b));
+
+	print("inspect : ");
+	for v in nums.take(3).inspect(fn(x : int) => print("  saw " & x)) => {
+		print("got " & v);
+	};
+
+	print("windows : ");
+	for w in nums.take(5).windows(3) => {
+		print(w as! str);
+	};
+
+	print("intersperse : " & nums.take(5).intersperse(99).collect() as! str);
+
+	print(some(10) as! gen:<int>.collect() as! str);
+	print(none as! gen:<int>.collect() as! str);
+
+	print(ok(11) as! gen:<int>.map(fn(x : int) -> int => return x ** 2 ).collect() as! str);
+	print(err("hello") as! gen:<int>.collect() as! str);
+
+	print(gen:<int>.once(100).collect() as! str);
+
+	print("gen join : " & ["a", "b", "c"] as! gen:<str>.join("-"));
+	print("gen join : " & [90, 100, 110] as! gen:<int>.join("-"));
 };

@@ -1,4 +1,9 @@
 impl<T> gen:<T> {
+	@pure
+	const once := fn (value : T) -> gen:<T> => {
+		return value;
+	}
+
 	const next := fn (mut self : Self.mut) -> T? => {
 		if self is host =>
 			return self.gen_next;
@@ -28,6 +33,25 @@ impl<T> gen:<T> {
 			};
 		};
 		
+		return out;
+	};
+
+	@pure
+	const join := fn (mut self : Self, sep : str = "") -> str => {
+		let mut out := "";
+		let mut first := true;
+
+		for => {
+			let v : T? = self.next();
+			if let .Some : let s <- v => {
+				if !first => out &= sep;
+				first := false;
+				out &= s;
+			} else => {
+				break;
+			};
+		};
+
 		return out;
 	};
 
@@ -221,6 +245,307 @@ impl<T> gen:<T> {
 			if let .Some : let value <- v => {
 				if (i % step) = 0 => return value;
 				i += 1;
+			} else => {
+				return;
+			};
+		};
+	};
+
+	@pure
+	const zip := fn<U>(mut self : Self, mut other : gen:<U>) -> gen:<<T, U>> => {
+		for => {
+			let a : T? = self.next();
+			let b : U? = other.next();
+
+			if let .Some : let x <- a => {
+				if let .Some : let y <- b => {
+					return (x, y);
+				} else => {
+					return;
+				};
+			} else => {
+				return;
+			};
+		};
+	};
+
+	@pure
+	const chain := fn (mut self : Self, mut other : gen:<T>) -> gen:<T> => {
+		let mut on_other := false;
+
+		for => {
+			let v : T? = if on_other => other.next() else => self.next();
+
+			if v.is_none() => {
+				if on_other => return;
+				on_other := true;
+				continue;
+			};
+
+			if let .Some : let value <- v => return value;
+		};
+	};
+
+	@pure
+	const chunks := fn (mut self : Self, n : int) -> gen:<list:<T>> => {
+		let mut buf := list:<T>[];
+
+		for => {
+			let v : T? = self.next();
+
+			if let .Some : let value <- v => {
+				buf.push_back(value);
+
+				if buf.len() = n => {
+					let out := buf;
+					buf := list:<T>[];
+					return out;
+				};
+			} else => {
+				if buf.len() > 0 => return buf;
+				return;
+			};
+		};
+	};
+
+	@pure
+	const scan := fn<U>(mut self : Self, init : U, op : fn(U, T) -> U) -> gen:<U> => {
+		let mut acc := init;
+
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				acc := op(acc, value);
+				return acc;
+			} else => {
+				return;
+			};
+		};
+	};
+
+	@pure
+	const find_map := fn<U>(mut self : Self, op : fn(T) -> U?) -> gen:<U> => {
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				let mapped : U? = op(value);
+				if let .Some : let out <- mapped => {
+					return out;
+				};
+			} else => {
+				return;
+			};
+		};
+	};
+
+	@pure
+	const take_while := fn (mut self : Self, pred : fn(T) -> bool) -> gen:<T> => {
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				if !pred(value) => return;
+				return value;
+			} else => {
+				return;
+			};
+		};
+	};
+
+	@pure
+	const skip_while := fn (mut self : Self, pred : fn(T) -> bool) -> gen:<T> => {
+		let mut skipping := true;
+
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				if skipping => {
+					if !pred(value) => {
+						skipping := false;
+						return value;
+					};
+				} else => {
+					return value;
+				};
+			} else => {
+				return;
+			};
+		};
+	};
+
+	@pure
+	const nth := fn (mut self : Self, n : int) -> T? => {
+		let mut i := 0;
+
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				if i = n => return some(value);
+				i += 1;
+			} else => {
+				return none;
+			};
+		};
+	};
+
+	@pure
+	const last := fn (mut self : Self) -> T? => {
+		let mut result : T? = none;
+
+		for => {
+			let v : T? = self.next();
+			if v.is_some() => {
+				result := v;
+			} else => {
+				break;
+			};
+		};
+
+		return result;
+	};
+
+	@pure
+	const partition := fn (mut self : Self, pred : fn(T) -> bool) -> <list:<T>, list:<T>> => {
+		let mut yes := list:<T>[];
+		let mut no := list:<T>[];
+
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				if pred(value) => {
+					yes.push_back(value);
+				} else => {
+					no.push_back(value);
+				};
+			} else => {
+				break;
+			};
+		};
+
+		return (yes, no);
+	};
+
+	@pure
+	const rev := fn (mut self : Self) -> gen:<T> => {
+		let items := self.collect();
+		let mut i := items.len();
+
+		for i > 0 => {
+			i -= 1;
+			return items[i]!;
+		};
+	};
+
+	@pure
+	const cycle := fn (mut self : Self) -> gen:<T> => {
+		let items := self.collect();
+
+		if items.len() = 0 => return;
+
+		let mut i := 0;
+
+		for => {
+			return items[i]!;
+			i := (i + 1) % items.len();
+		};
+	};
+
+	@pure
+	const filter_map := fn<U>(mut self : Self, op : fn(T) -> U?) -> gen:<U> => {
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				let mapped : U? = op(value);
+				if let .Some : let out <- mapped => {
+					return out;
+				};
+			} else => {
+				return;
+			};
+		};
+	};
+
+	@pure
+	const map_while := fn<U>(mut self : Self, op : fn(T) -> U?) -> gen:<U> => {
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				let mapped : U? = op(value);
+				if let .Some : let out <- mapped => {
+					return out;
+				} else => {
+					return;
+				};
+			} else => {
+				return;
+			};
+		};
+	};
+
+	@pure
+	const reduce := fn (mut self : Self, op : fn(T, T) -> T) -> T? => {
+		let mut acc : T? = none;
+
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				if let .Some : let a <- acc => {
+					acc := some(op(a, value));
+				} else => {
+					acc := some(value);
+				};
+			} else => {
+				break;
+			};
+		};
+
+		return acc;
+	};
+
+	// Not pure because op may have side effects
+	const inspect := fn (mut self : Self, op : fn(T)) -> gen:<T> => {
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				op(value);
+				return value;
+			} else => {
+				return;
+			};
+		};
+	};
+
+	@pure
+	const windows := fn (mut self : Self, n : int) -> gen:<list:<T>> => {
+		let mut buf := list:<T>[];
+
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				buf.push_back(value);
+
+				if buf.len() > n => {
+					buf.pop_front();
+				};
+
+				if buf.len() = n => {
+					return buf[0..n]!;
+				};
+			} else => {
+				return;
+			};
+		};
+	};
+
+	@pure
+	const intersperse := fn (mut self : Self, sep : T) -> gen:<T> => {
+		let mut first := true;
+
+		for => {
+			let v : T? = self.next();
+			if let .Some : let value <- v => {
+				if !first => return sep;
+				first := false;
+				return value;
 			} else => {
 				return;
 			};

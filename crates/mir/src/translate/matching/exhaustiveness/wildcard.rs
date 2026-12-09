@@ -4,7 +4,7 @@ pub struct WildcardChecker;
 
 impl WildcardChecker {
     pub fn has_wildcard_in_patterns(patterns: &[MatchArmType]) -> bool {
-        patterns.iter().any(MatchArmType::has_wildcard)
+        patterns.iter().any(|p| p.has_wildcard() || p.is_wildcard())
     }
 
     pub fn has_full_wildcard_in_patterns(patterns: &[MatchArmType]) -> bool {

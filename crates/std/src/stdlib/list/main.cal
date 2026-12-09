@@ -109,13 +109,42 @@ impl<T> list:<T> {
 	};
 
 	@pure
-	const sort := fn (self : list:<T>, compare : fn (T, T) -> int) -> list:<T> => return sort_by(self, compare);
+	const sort_by := fn (self : list:<T>, compare : fn (T, T) -> int) -> list:<T> => {
+		let mut out : list:<T> = self;
+
+		for i in 1..len(self) => {
+			let v := self[i]!;
+			let mut j := i;
+
+			for => {
+				if j = 0 => break;
+				if compare(out[j - 1]!, v) <= 0 => break;
+				out[j] := out[j - 1]!;
+				j -= 1;
+			};
+
+			out[j] := v;
+		};
+
+		return out;
+	};
+
+	@pure
+	const sort := fn (self : list:<T>, ascending : bool = true) -> list:<T> => {
+		return self.sort_by(fn (a : T, b : T) -> int => {
+			let mut c := 0;
+			if a < b => c := -1;
+			if a > b => c := 1;
+			if ascending => return c;
+			return -c;
+		});
+	};
 
 	@pure
 	const binary_search := fn (self : list:<T>, needle : T, compare : fn (T, T) -> int) -> int? => return binary_search_by(self, needle, compare);
 
 	@pure
-	const join := fn (self : list:<str>, sep : str = "") -> str => {
+	const join := fn (self : list:<T>, sep : str = "") -> str => {
 		let mut out := "";
 		
 		for i in len(self) => {

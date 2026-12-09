@@ -12,6 +12,51 @@ impl<T, N : int> T:<N> {
 
 	@pure
 	const size := fn (self : T:<N>) -> int => return N;
+
+	@pure
+	const join := fn (self : T:<N>, sep : str = "") -> str => {
+		let mut out := "";
+
+		for i in len(self) => {
+			if i > 0 => out &= sep;
+			out &= self[i]!;
+		};
+
+		return out;
+	};
+
+
+	@pure
+	const sort_by := fn (self : T:<N>, compare : fn (T, T) -> int) -> T:<N> => {
+		let mut out : T:<N> = self;
+
+		for i in 1..len(self) => {
+			let v := self[i]!;
+			let mut j := i;
+
+			for => {
+				if j = 0 => break;
+				if compare(out[j - 1]!, v) <= 0 => break;
+				out[j] := out[j - 1]!;
+				j -= 1;
+			};
+
+			out[j] := v;
+		};
+
+		return out;
+	};
+
+	@pure
+	const sort := fn (self : T:<N>, ascending : bool = true) -> T:<N> => {
+		return self.sort_by(fn (a : T, b : T) -> int => {
+			let mut c := 0;
+			if a < b => c := -1;
+			if a > b => c := 1;
+			if ascending => return c;
+			return -c;
+		});
+	};
 }
 
 impl<N : int> int:<N> {

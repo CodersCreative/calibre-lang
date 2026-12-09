@@ -1,3 +1,9 @@
+@pure
+@overload("as") fn<E, T>(self : E!T) -> gen:<T> => match self {
+	.Ok : let x => return x,
+	.Err : _ => return
+};
+
 impl<E, T> result:<E, T> {
 	@pure
 	const is_ok := fn (self : E!T) -> bool => match self {

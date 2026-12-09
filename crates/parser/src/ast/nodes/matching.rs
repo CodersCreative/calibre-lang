@@ -131,7 +131,7 @@ impl MatchArmType {
     }
 
     pub fn is_wildcard(&self) -> bool {
-        matches!(self, MatchArmType::Wildcard(_))
+        matches!(self, MatchArmType::Wildcard(_) | MatchArmType::Let { .. })
     }
 
     pub fn is_wildcard_or_rest(&self) -> bool {

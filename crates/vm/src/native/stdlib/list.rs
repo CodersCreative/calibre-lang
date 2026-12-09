@@ -5,7 +5,7 @@ use crate::{
         NativeFunction,
         utils::{expect_num_args, pop_or_null, resolve_int, resolve_list, update_list_mut},
     },
-    value::{GcVec, RuntimeValue, ValueSlot},
+    value::{RuntimeValue, ValueSlot},
 };
 use std::cmp::Ordering;
 
@@ -17,46 +17,6 @@ fn compare_callback_result(env: &VM, result: RuntimeValue) -> Result<Ordering, R
         other => Err(RuntimeError::ExpectedNumericFound {
             found: Box::new(other),
         }),
-    }
-}
-
-pub struct ListSortBy;
-
-impl NativeFunction for ListSortBy {
-    fn name(&self) -> String {
-        String::from("list.sort_by")
-    }
-
-    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        expect_num_args(&args, &[2])?;
-
-        let comparator = pop_or_null(&mut args);
-
-        let list = resolve_list(env, pop_or_null(&mut args))?;
-        let mut list: Vec<RuntimeValue> = list.iter().cloned().map(RuntimeValue::from).collect();
-
-        let mut compare_error = None;
-        list.sort_by(|a, b| {
-            if compare_error.is_some() {
-                return Ordering::Equal;
-            }
-            match env
-                .call_runtime_callable(comparator.clone(), vec![a.clone(), b.clone()], true)
-                .and_then(|x| compare_callback_result(env, x))
-            {
-                Ok(ordering) => ordering,
-                Err(err) => {
-                    compare_error = Some(err);
-                    Ordering::Equal
-                }
-            }
-        });
-
-        if let Some(err) = compare_error {
-            return Err(err);
-        }
-
-        Ok(RuntimeValue::List(GcVec::new(list)))
     }
 }
 

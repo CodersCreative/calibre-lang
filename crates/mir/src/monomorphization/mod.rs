@@ -944,11 +944,6 @@ impl FromStr for GenericNativeSpec {
                 MirDataType::option(generic("T")),
             ),
 
-            "list.sort_by" => function(
-                &["T"],
-                vec![MirDataType::list(generic("T"))],
-                MirDataType::list(generic("T")),
-            ),
             "list.raw_remove" => function(
                 &["T"],
                 vec![

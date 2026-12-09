@@ -1,3 +1,9 @@
+@pure
+@overload("as") fn<T>(self : T?) -> gen:<T> => match self {
+	.Some : let x => return x,
+	.None => return
+};
+
 impl<T> option:<T> {
 	@pure
 	const is_some := fn (self : T?) -> bool => match self {

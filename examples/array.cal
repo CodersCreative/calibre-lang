@@ -76,4 +76,18 @@ const main := fn => {
     
     print(add:<10>(100))
     print(add:<20>(100))
+
+    match int:<3>(10, 30, 50) {
+        (10, 40, let x) => print("1. " & x),
+        (10, 30, let x) => print("2. " & x),
+        let x => print("Backup. " & x),
+    };
+
+    print("join : " & str:<3>("a", "b", "c").join("-"));
+    print("join : " & list:<int>:<3>([10, 20, 30], [40, 50, 60], [70, 80, 90]).join("-"));
+
+    print("sort : " & int:<5>(5, 2, 9, 1, 7).sort());
+    print("sort desc : " & int:<5>(5, 2, 9, 1, 7).sort(false));
+    print("sort_by : " & int:<5>(5, 2, 9, 1, 7).sort_by(fn(a : int, b : int) -> int => return b - a));
+    print("str sort : " & str:<3>("pear", "apple", "fig").sort());
 };

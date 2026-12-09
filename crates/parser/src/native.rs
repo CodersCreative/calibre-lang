@@ -680,13 +680,6 @@ impl ParserDataType {
                     ParserInnerType::Null,
                 ),
                 (
-                    "list.sort_by",
-                    vec![ParserInnerType::List(Box::new(Self::native_type(
-                        ParserInnerType::Dynamic,
-                    )))],
-                    ParserInnerType::List(Box::new(Self::native_type(ParserInnerType::Dynamic))),
-                ),
-                (
                     "list.binary_search_by",
                     vec![ParserInnerType::List(Box::new(Self::native_type(
                         ParserInnerType::Dynamic,
