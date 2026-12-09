@@ -222,8 +222,13 @@ impl NativeFunction for EnvTerminalSize {
     }
 
     fn run(&self, _env: &mut VM, _args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        Ok(RuntimeValue::Option( terminal_size::terminal_size().map(|(terminal_size::Width(w), terminal_size::Height(h))| {
-            ValueSlot::from(RuntimeValue::List(GcVec::new(vec![RuntimeValue::UInt(w as usize), RuntimeValue::UInt(h as usize)])))
-        })))
+        Ok(RuntimeValue::Option(terminal_size::terminal_size().map(
+            |(terminal_size::Width(w), terminal_size::Height(h))| {
+                ValueSlot::from(RuntimeValue::List(GcVec::new(vec![
+                    RuntimeValue::UInt(w as usize),
+                    RuntimeValue::UInt(h as usize),
+                ])))
+            },
+        )))
     }
 }

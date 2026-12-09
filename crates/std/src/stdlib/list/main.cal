@@ -62,7 +62,11 @@ impl<T> list:<T> {
 		return out;
 	};
 
-	const pop := fn (self : list:<T>.mut) -> T? => {
+	const pop_front := fn (self : list:<T>.mut) -> T? => {
+		return raw_pop_front(self);
+	};
+
+	const pop_back := fn (self : list:<T>.mut) -> T? => {
 		let l := len(self);
 		if l = 0u => return none;
 		return raw_remove(self, l - 1);
@@ -86,7 +90,11 @@ impl<T> list:<T> {
 		return raw_insert(self, idx, value);
 	};
 
-	const push := fn (self : list:<T>.mut, value : T) => {
+	const push_front := fn (self : list:<T>.mut, value : T) => {
+		raw_push_front(self, value);
+	};
+
+	const push_back := fn (self : list:<T>.mut, value : T) => {
 		raw_push(self, value);
 	};
 

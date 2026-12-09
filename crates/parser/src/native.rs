@@ -212,7 +212,10 @@ impl ParserDataType {
                 (
                     "env.terminal_size",
                     vec![],
-                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Array { element: Box::new(Self::native_type(ParserInnerType::UInt)), dimensions: vec![Self::native_type(ParserInnerType::ConstInt(2))] }))),
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Array {
+                        element: Box::new(Self::native_type(ParserInnerType::UInt)),
+                        dimensions: vec![Self::native_type(ParserInnerType::ConstInt(2))],
+                    }))),
                 ),
                 #[cfg(feature = "native")]
                 (
@@ -730,6 +733,25 @@ impl ParserDataType {
                         ParserInnerType::Dynamic,
                     ],
                     ParserInnerType::Null,
+                ),
+                (
+                    "list.raw_push_front",
+                    vec![
+                        ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::List(
+                            Box::new(Self::native_type(ParserInnerType::Dynamic)),
+                        )))),
+                        ParserInnerType::Dynamic,
+                    ],
+                    ParserInnerType::Null,
+                ),
+                (
+                    "list.raw_pop_front",
+                    vec![ParserInnerType::Mut(Box::new(Self::native_type(
+                        ParserInnerType::List(Box::new(Self::native_type(
+                            ParserInnerType::Dynamic,
+                        ))),
+                    )))],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Dynamic))),
                 ),
                 #[cfg(feature = "native")]
                 (

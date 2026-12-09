@@ -14,7 +14,7 @@ const main := fn => {
 		5
 	];
 	
-	print("pop => " & nums.pop());
+	print("pop_back => " & nums.pop_back());
 	nums.insert(2, 99);
 	nums.remove_value(4);
 	print("nums => " & nums);

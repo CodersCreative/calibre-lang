@@ -58,7 +58,7 @@ pub static VALID_BINARY_GENERAL: LazyLock<[(MirDataType, MirDataType); 17]> = La
     ]
 });
 
-pub static VALID_BINARY: LazyLock<[(MirDataType, BinaryOperator, MirDataType); 9]> =
+pub static VALID_BINARY: LazyLock<[(MirDataType, BinaryOperator, MirDataType); 10]> =
     LazyLock::new(|| {
         [
             (MirDataType::Int, BinaryOperator::Pow, MirDataType::Float),
@@ -71,6 +71,11 @@ pub static VALID_BINARY: LazyLock<[(MirDataType, BinaryOperator, MirDataType); 9
             (
                 MirDataType::List(Box::new(MirDataType::Dynamic)),
                 BinaryOperator::Shl,
+                MirDataType::Dynamic,
+            ),
+            (
+                MirDataType::List(Box::new(MirDataType::Dynamic)),
+                BinaryOperator::Shr,
                 MirDataType::Dynamic,
             ),
             (

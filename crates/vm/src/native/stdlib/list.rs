@@ -118,10 +118,12 @@ impl NativeFunction for ListRawRemove {
 
         update_list_mut(env, &mut pop_or_null(&mut args), |list| {
             if index >= 0 && index.cast_unsigned() < list.len() {
-                let value = list.remove(index.cast_unsigned());
-                Ok(RuntimeValue::Option(Some(ValueSlot::new(
-                    RuntimeValue::from(value),
-                ))))
+                Ok(match list.remove(index.cast_unsigned()) {
+                    Some(value) => {
+                        RuntimeValue::Option(Some(ValueSlot::new(RuntimeValue::from(value))))
+                    }
+                    None => RuntimeValue::Option(None),
+                })
             } else {
                 Ok(RuntimeValue::Option(None))
             }
@@ -142,8 +144,48 @@ impl NativeFunction for ListRawPush {
         let value = pop_or_null(&mut args);
 
         update_list_mut(env, &mut pop_or_null(&mut args), |list| {
-            list.push(value.into());
+            list.push_back(value.into());
             Ok(RuntimeValue::Null)
+        })
+    }
+}
+
+pub struct ListRawPushFront;
+
+impl NativeFunction for ListRawPushFront {
+    fn name(&self) -> String {
+        String::from("list.raw_push_front")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[2])?;
+
+        let value = pop_or_null(&mut args);
+
+        update_list_mut(env, &mut pop_or_null(&mut args), |list| {
+            list.push_front(value.into());
+            Ok(RuntimeValue::Null)
+        })
+    }
+}
+
+pub struct ListRawPopFront;
+
+impl NativeFunction for ListRawPopFront {
+    fn name(&self) -> String {
+        String::from("list.raw_pop_front")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        update_list_mut(env, &mut pop_or_null(&mut args), |list| {
+            Ok(match list.pop_front() {
+                Some(value) => {
+                    RuntimeValue::Option(Some(ValueSlot::new(RuntimeValue::from(value))))
+                }
+                None => RuntimeValue::Option(None),
+            })
         })
     }
 }

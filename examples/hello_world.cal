@@ -1,4 +1,32 @@
-@current_context const main := fn => {
-	print(5 / 2)
-	print("Hello, World! at " & current_context.path);
-};
+const fib := fn(n: int) -> int? => {
+    // A function declared inside another function does not pollute the outer namespace.
+    const actual_fib := fn(n: int) -> int =>
+		return n if n < 2 else actual_fib(n - 1) + actual_fib(n - 2);
+
+	return actual_fib(n) if? n >= 0
+}
+
+const main := fn => {
+    print("Fib(-1)\t=\t", fib(-1));
+    print("Fib(0)\t=\t", fib(0));
+    print("Fib(1)\t=\t", fib(1));
+    print("Fib(2)\t=\t", fib(2));
+    print("Fib(3)\t=\t", fib(3));
+    print("Fib(4)\t=\t", fib(4));
+    print("Fib(5)\t=\t", fib(5));
+    print("Fib(10)\t=\t", fib(10));
+}
+
+test "fib" => {
+    assert((try!! fib(0)) = 0);
+    assert((try!! fib(1)) = 1);
+    assert((try!! fib(2)) = 1);
+    assert((try!! fib(3)) = 2);
+    assert((try!! fib(4)) = 3);
+    assert((try!! fib(5)) = 5);
+    assert((try!! fib(10)) = 55);
+}
+
+test "invalid argument" => {
+    assert(fib(-1) = none);
+}

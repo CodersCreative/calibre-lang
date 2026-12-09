@@ -421,6 +421,14 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_list_raw_push",
             ptr: native::list::calibre_list_raw_push as *const u8,
         },
+        RuntimeSymbol {
+            name: "calibre_list_raw_push_front",
+            ptr: native::list::calibre_list_raw_push_front as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_list_raw_pop_front",
+            ptr: native::list::calibre_list_raw_pop_front as *const u8,
+        },
         // native array
         RuntimeSymbol {
             name: "calibre_array_matmul",

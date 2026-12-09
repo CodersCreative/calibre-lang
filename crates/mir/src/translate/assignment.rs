@@ -128,14 +128,21 @@ impl MirLowering for AstAssignment {
         if let AstNodeType::BinaryExpression(AstBinary {
             left,
             right,
-            operator: BinaryOperator::Shl,
+            operator,
         }) = &self.value.node_type
+            && matches!(operator, BinaryOperator::Shl | BinaryOperator::Shr)
             && left.node_type == self.identifier.as_ref().node_type
             && identifier_type
                 .clone()
                 .map(|x| x.unwrap_all_muts().clone())
                 .is_some_and(|x| x.is_list())
         {
+            let method = if matches!(operator, BinaryOperator::Shl) {
+                "push_back"
+            } else {
+                "push_front"
+            };
+
             let identifier =
                 PotentialDollarIdentifier::new(span, env.context.get_temp("list_append"));
             let target = (*self.identifier).clone();
@@ -153,7 +160,7 @@ impl MirLowering for AstAssignment {
                 ),
                 AstNode::call(
                     span,
-                    AstNode::member(span, target, "push"),
+                    AstNode::member(span, target, method),
                     vec![CallArg::Value(AstNode::identifier(span, &identifier))],
                 ),
                 AstNode::new(span, AstNodeType::EmptyLine),

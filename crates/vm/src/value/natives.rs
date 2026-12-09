@@ -262,6 +262,14 @@ impl RuntimeValue {
                 ("list.raw_remove", Arc::new(stdlib::list::ListRawRemove)),
                 ("list.raw_insert", Arc::new(stdlib::list::ListRawInsert)),
                 ("list.raw_push", Arc::new(stdlib::list::ListRawPush)),
+                (
+                    "list.raw_push_front",
+                    Arc::new(stdlib::list::ListRawPushFront),
+                ),
+                (
+                    "list.raw_pop_front",
+                    Arc::new(stdlib::list::ListRawPopFront),
+                ),
                 ("array.matmul", Arc::new(stdlib::array::ArrayMatmul)),
                 ("array.transpose", Arc::new(stdlib::array::ArrayTranspose)),
                 #[cfg(feature = "native")]

@@ -19,7 +19,7 @@ use serde_json::Value as JsonValue;
 use ustr::Ustr;
 
 use dyn_hash::DynHash;
-use std::{any::Any, io::BufRead, ops::DerefMut, sync::MutexGuard};
+use std::{any::Any, collections::VecDeque, io::BufRead, ops::DerefMut, sync::MutexGuard};
 use std::{
     fmt::{Debug, Display},
     ops::Deref,
@@ -99,7 +99,7 @@ unsafe impl<V: Visitor> TraceWith<V> for ValueSlot {
 }
 
 #[derive(Debug, Clone)]
-pub struct GcVec(pub Arc<Vec<ValueSlot>>);
+pub struct GcVec(pub Arc<VecDeque<ValueSlot>>);
 
 impl GcVec {
     pub fn new(values: Vec<RuntimeValue>) -> Self {
@@ -108,7 +108,7 @@ impl GcVec {
 }
 
 impl Deref for GcVec {
-    type Target = Vec<ValueSlot>;
+    type Target = VecDeque<ValueSlot>;
 
     fn deref(&self) -> &Self::Target {
         &self.0
@@ -123,6 +123,12 @@ impl DerefMut for GcVec {
 
 impl From<Vec<ValueSlot>> for GcVec {
     fn from(value: Vec<ValueSlot>) -> Self {
+        Self(Arc::new(value.into()))
+    }
+}
+
+impl From<VecDeque<ValueSlot>> for GcVec {
+    fn from(value: VecDeque<ValueSlot>) -> Self {
         Self(Arc::new(value))
     }
 }

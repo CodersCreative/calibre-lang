@@ -5,11 +5,12 @@ use crate::{
         invalid_index_panic, normalize_index, register_alloc, resolve_slice_range,
     },
 };
+use std::collections::VecDeque;
 
 #[repr(C)]
 #[derive(Default, Clone)]
 pub struct GcList {
-    pub data: Vec<Value>,
+    pub data: VecDeque<Value>,
 }
 
 impl GcList {
@@ -47,7 +48,7 @@ pub extern "C" fn calibre_list_deep_clone(lst: *mut GcList) -> *mut GcList {
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_gc_alloc_list(capacity: usize) -> *mut GcList {
     GcList {
-        data: Vec::with_capacity(capacity),
+        data: VecDeque::with_capacity(capacity),
     }
     .alloc()
 }
@@ -61,10 +62,8 @@ pub extern "C" fn calibre_list_set_index(
 ) {
     unsafe {
         if !lst.is_null() {
-            let data = (*lst).data.as_mut_ptr();
-
-            if index < (*lst).data.capacity() {
-                *data.add(index) = Value::from_tag(tag, payload);
+            if index < (*lst).data.len() {
+                (&mut (*lst).data)[index] = Value::from_tag(tag, payload);
             }
         }
     }
@@ -74,7 +73,7 @@ pub extern "C" fn calibre_list_set_index(
 pub extern "C" fn calibre_list_push(lst: *mut GcList, tag: ValueTag, payload: i64) {
     unsafe {
         if !lst.is_null() {
-            (*lst).data.push(Value::from_tag(tag, payload));
+            (*lst).data.push_back(Value::from_tag(tag, payload));
         }
     }
 }
@@ -144,11 +143,16 @@ fn list_slice(lst: *mut GcList, slice: i64) -> Option<*mut GcList> {
     let end = (slice >> 32) as i32 as i64;
 
     unsafe {
-        let items = &mut (*lst).data;
+        let items = &(*lst).data;
         if let Some((start, end)) = resolve_slice_range(items.len(), start, end) {
             Some(
                 GcList {
-                    data: items[start..end].to_vec(),
+                    data: items
+                        .iter()
+                        .skip(start)
+                        .take(end - start)
+                        .cloned()
+                        .collect(),
                 }
                 .alloc(),
             )

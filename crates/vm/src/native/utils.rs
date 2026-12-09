@@ -11,8 +11,8 @@ use calibre_parser::{
     Span,
     ast::types::{ParserDataType, ParserInnerType},
 };
-use std::ops::Range;
 use std::sync::Arc;
+use std::{collections::VecDeque, ops::Range};
 use ustr::Ustr;
 
 pub fn panic_message_arg(value: &RuntimeValue) -> String {
@@ -182,7 +182,7 @@ pub fn update_list_mut<'a, T, F>(
     func: F,
 ) -> Result<T, RuntimeError>
 where
-    F: FnOnce(&mut Vec<ValueSlot>) -> Result<T, RuntimeError>,
+    F: FnOnce(&mut VecDeque<ValueSlot>) -> Result<T, RuntimeError>,
 {
     env.update_value(value, |value| match value {
         RuntimeValue::List(x) => func(x),

@@ -151,10 +151,10 @@ pub extern "C" fn calibre_array_matmul(a: *mut GcList, b: *mut GcList) -> *mut G
 
         let rows: Vec<Value> = result
             .into_iter()
-            .map(|row| Value::List(GcList { data: row }.alloc()))
+            .map(|row| Value::List(GcList { data: row.into() }.alloc()))
             .collect();
 
-        GcList { data: rows }.alloc()
+        GcList { data: rows.into() }.alloc()
     }
 }
 
@@ -184,7 +184,7 @@ pub extern "C" fn calibre_array_transpose(matrix: *mut GcList) -> *mut GcList {
 
         let data = out
             .into_iter()
-            .map(|row| Value::List(GcList { data: row }.alloc()))
+            .map(|row| Value::List(GcList { data: row.into() }.alloc()))
             .collect();
 
         GcList { data }.alloc()

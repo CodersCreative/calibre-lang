@@ -57,7 +57,7 @@ impl<'a> Testing<'a> {
         let mut ignored = 0usize;
 
         for (path, registry, mappings, test) in cases {
-            let label = format!("{:?} ({})", test.name, path);
+            let label = format!("\"{}\" ({})", test.name, path);
 
             if test.skip || test.todo {
                 ignored += 1;

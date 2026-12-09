@@ -5,7 +5,7 @@ use crate::{
 };
 use astro_float::BigFloat;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{
         LazyLock,
         atomic::{AtomicUsize, Ordering},
@@ -355,7 +355,7 @@ impl Value {
                 },
             ) => {
                 let mut data = if ptr.is_null() {
-                    Vec::new()
+                    VecDeque::new()
                 } else {
                     unsafe { (*ptr).data.clone() }
                 };
@@ -387,7 +387,7 @@ impl Value {
             }
             (Value::List(ptr), TargetType::List(inner)) => {
                 let data = if ptr.is_null() {
-                    Vec::new()
+                    VecDeque::new()
                 } else {
                     unsafe { (*ptr).data.clone() }
                 };

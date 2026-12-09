@@ -496,6 +496,12 @@ impl RuntimeValue {
         _vm: &mut VM,
         rhs: Self,
     ) -> Result<RuntimeValue, (RuntimeValue, RuntimeValue)> {
+        if let Self::List(data) = self {
+            let mut data = data.clone();
+            data.push_front(rhs.into());
+            return Ok(Self::List(data));
+        }
+
         match rhs {
             Self::Aggregate(None, data) => {
                 let mut data = data.clone();
@@ -506,7 +512,7 @@ impl RuntimeValue {
             }
             Self::List(data) => {
                 let mut data = data.clone();
-                data.push(self.into());
+                data.push_front(self.into());
                 Ok(Self::List(data))
             }
             _ => Err((self, rhs)),
@@ -528,7 +534,7 @@ impl RuntimeValue {
             }
             Self::List(data) => {
                 let mut data = data.clone();
-                data.push(rhs.into());
+                data.push_back(rhs.into());
                 Ok(Self::List(data))
             }
             _ => Err((self, rhs)),

@@ -72,9 +72,11 @@ impl RuntimeValue {
                 let items = &list.0;
                 match index {
                     RuntimeValue::Range(start, end) => {
-                        resolve_slice_range(items.len(), *start, *end)
-                            .and_then(|(s, e)| items.get(s..e))
-                            .map(|x| ValueSlot::new(RuntimeValue::List(GcVec::from(x.to_vec()))))
+                        resolve_slice_range(items.len(), *start, *end).map(|(s, e)| {
+                            ValueSlot::new(RuntimeValue::List(GcVec(Arc::new(
+                                items.iter().skip(s).take(e - s).cloned().collect(),
+                            ))))
+                        })
                     }
                     other => {
                         let resolved = resolve_element_index(items.len(), other)?;

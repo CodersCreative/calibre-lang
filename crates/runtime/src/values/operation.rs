@@ -444,6 +444,13 @@ impl Value {
     }
 
     fn special_shr(self, rhs: Self) -> Result<Value, (Value, Value)> {
+        if let Self::List(data) = self {
+            let data = unsafe { &*data };
+            let mut data = data.data.clone();
+            data.push_front(rhs);
+            return Ok(Self::List(GcList { data }.alloc()));
+        }
+
         match rhs {
             Self::Tuple(data) => {
                 let data_ref = unsafe { &*data };
@@ -454,7 +461,7 @@ impl Value {
             Self::List(data) => {
                 let data = unsafe { &*data };
                 let mut data = data.data.clone();
-                data.push(self);
+                data.push_front(self);
                 Ok(Self::List(GcList { data }.alloc()))
             }
             _ => Err((self, rhs)),
@@ -472,7 +479,7 @@ impl Value {
             Self::List(data) => {
                 let data = unsafe { &*data };
                 let mut data = data.data.clone();
-                data.push(rhs);
+                data.push_back(rhs);
                 Ok(Self::List(GcList { data }.alloc()))
             }
             _ => Err((self, rhs)),

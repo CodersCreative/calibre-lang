@@ -332,7 +332,7 @@ pub extern "C" fn calibre_fs_path_read_dir(path: *mut GcHost) -> *mut GcAggregat
                 }
             }
 
-            Value::List(GcList { data: out }.alloc()).ok()
+            Value::List(GcList { data: out.into() }.alloc()).ok()
         }
         Err(e) => Value::String(
             GcString {

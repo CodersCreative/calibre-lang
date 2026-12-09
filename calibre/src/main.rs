@@ -159,6 +159,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     .verbose(verbose)
                     .profiling(profile)
                     .profiling_output(profile_output)
+                    .backtrace(args.backtrace)
                     .build()?
                     .execute()
                     .await

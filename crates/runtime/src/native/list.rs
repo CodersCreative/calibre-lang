@@ -9,12 +9,13 @@ pub extern "C" fn calibre_list_raw_remove(lst: *mut GcList, index: u64) -> *mut 
     }
 
     unsafe {
-        if (index as usize) < (*lst).data.len() {
-            let value = (*lst).data.remove(index as usize);
-            value.some()
-        } else {
-            calibre_option_none()
+        if (index as usize) < (*lst).data.len()
+            && let Some(value) = (*lst).data.remove(index as usize)
+        {
+            return value.some();
         }
+
+        calibre_option_none()
     }
 }
 
@@ -25,7 +26,32 @@ pub extern "C" fn calibre_list_raw_push(lst: *mut GcList, tag: ValueTag, payload
     }
 
     unsafe {
-        (*lst).data.push(Value::from_tag(tag, payload));
+        (*lst).data.push_back(Value::from_tag(tag, payload));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_list_raw_push_front(lst: *mut GcList, tag: ValueTag, payload: i64) {
+    if lst.is_null() {
+        return;
+    }
+
+    unsafe {
+        (*lst).data.push_front(Value::from_tag(tag, payload));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_list_raw_pop_front(lst: *mut GcList) -> *mut GcAggregate {
+    if lst.is_null() {
+        return calibre_option_none();
+    }
+
+    unsafe {
+        match (*lst).data.pop_front() {
+            Some(value) => value.some(),
+            None => calibre_option_none(),
+        }
     }
 }
 

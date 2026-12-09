@@ -400,7 +400,7 @@ impl Value {
     }
 
     pub fn list(data: Vec<Value>) -> Value {
-        Value::List(GcList { data }.alloc())
+        Value::List(GcList { data: data.into() }.alloc())
     }
 
     pub fn ok(self) -> *mut GcAggregate {

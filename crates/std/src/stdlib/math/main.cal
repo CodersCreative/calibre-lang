@@ -171,6 +171,8 @@ impl float {
 
 	const trunc := fn (x : float) -> int => try x as int => return 0;
 
+	const is_int := fn (x : float) -> bool => return x as! int as! float = x;
+
 	const floor := fn (x : float) -> int => {
 		let t := float.trunc(x);
 		if (x < 0f) && ((try t as float => emit 0f) != x) => return t - 1 else => return t;

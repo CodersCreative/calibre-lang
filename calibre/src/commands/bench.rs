@@ -70,11 +70,11 @@ impl<'a> Benchmarks<'a> {
                 let reason = test.skip_reason.as_ref().or(test.todo_reason.as_ref());
                 if let Some(reason) = reason {
                     println!(
-                        "benchmark {:?} ({})... ignored: {}",
+                        "benchmark \"{}\" ({})... ignored: {}",
                         test.name, path, reason
                     );
                 } else {
-                    println!("benchmark {:?} ({})... ignored", test.name, path);
+                    println!("benchmark \"{}\" ({})... ignored", test.name, path);
                 }
                 ignored.push(test.name);
                 continue;

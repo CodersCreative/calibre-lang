@@ -163,6 +163,6 @@ pub extern "C" fn calibre_env_terminal_size() -> *mut GcAggregate {
         Some((terminal_size::Width(w), terminal_size::Height(h))) => {
             Value::list(vec![Value::UInt(w as u64), Value::UInt(h as u64)]).some()
         }
-        _ => calibre_option_none()
+        _ => calibre_option_none(),
     }
 }

@@ -786,7 +786,10 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 RuntimeFunction {
                     params: Vec::new(),
                     returns: Some(types::I64),
-                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Array { element: Box::new(MirDataType::UInt), dimensions: vec![MirDataType::ConstInt(2)] }))),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Array {
+                        element: Box::new(MirDataType::UInt),
+                        dimensions: vec![MirDataType::ConstInt(2)],
+                    }))),
                 },
             ),
             // str
@@ -933,6 +936,25 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     ],
                     returns: None,
                     typed_return: Some(MirDataType::Null),
+                },
+            ),
+            (
+                "calibre_list_raw_push_front",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: None,
+                    typed_return: Some(MirDataType::Null),
+                },
+            ),
+            (
+                "calibre_list_raw_pop_front",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Dynamic))),
                 },
             ),
             // array
@@ -2115,6 +2137,8 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("list.raw_remove", "calibre_list_raw_remove"),
             ("list.raw_insert", "calibre_list_raw_insert"),
             ("list.raw_push", "calibre_list_raw_push"),
+            ("list.raw_push_front", "calibre_list_raw_push_front"),
+            ("list.raw_pop_front", "calibre_list_raw_pop_front"),
             // array
             ("array.matmul", "calibre_array_matmul"),
             ("array.transpose", "calibre_array_transpose"),
