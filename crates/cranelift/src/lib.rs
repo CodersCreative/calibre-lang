@@ -56,6 +56,7 @@ fn create_target_isa() -> Result<Arc<dyn isa::TargetIsa>, Box<dyn Error>> {
     let mut flag_builder = settings::builder();
     flag_builder.set("use_colocated_libcalls", "false")?;
     flag_builder.set("is_pic", "false")?;
+    flag_builder.set("opt_level", "speed")?;
     flag_builder.set("enable_verifier", "true")?;
 
     let isa_builder = cranelift_native::builder()

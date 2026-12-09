@@ -463,6 +463,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: hasher::calibre_hash_add as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_hash_single",
+            ptr: hasher::calibre_hash_single as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_hash_finish",
             ptr: hasher::calibre_hash_finish as *const u8,
         },

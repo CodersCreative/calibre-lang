@@ -433,45 +433,87 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
 
         let block_params = self.builder.block_params(entry_block).to_vec();
 
+        let mut selected_memo_param = None;
+        let mut multiple_memo_params = false;
+
+        if function.memo {
+            for (i, param) in function.params.iter().enumerate() {
+                if function.memo_params == 0 || (function.memo_params & (1 << i) != 0) {
+                    if selected_memo_param.is_some() {
+                        multiple_memo_params = true;
+                        break;
+                    }
+                    selected_memo_param = Some((i, param));
+                }
+            }
+        }
+        
+        let single_memo_param = if multiple_memo_params {
+            None
+        } else {
+            selected_memo_param
+        };
+        
+        let mut memo_hash = None;
+
         let memo_hasher = if function.memo {
-            let hash_init_func = *self
-                .runtime_functions
-                .get("calibre_hash_init")
-                .ok_or("calibre_hash_init not found in runtime_functions")?;
+            if let Some((i, param)) = single_memo_param {
+                let value = block_params
+                    .get(i + param_offset)
+                    .copied()
+                    .ok_or("memo parameter not found in compiled function parameters")?;
+                
+                let counter = self.int_const(*self.counter);
+                *self.counter += 1;
+                
+                let tag = self.int_const(param.data_type.type_tag(self.registry.enums()) as i64);
+                
+                let value =
+                    self.convert_to_i64(CompiledValue::new(value, param.data_type.clone()))?;
+                
+                memo_hash = Some(self.runtime_call("calibre_hash_single", &[counter, tag, value])?);
+                
+                None
+            } else {
+                let hash_init_func = *self
+                    .runtime_functions
+                    .get("calibre_hash_init")
+                    .ok_or("calibre_hash_init not found in runtime_functions")?;
 
-            let hasher_slot = self.builder.create_sized_stack_slot(StackSlotData::new(
-                StackSlotKind::ExplicitSlot,
-                std::mem::size_of::<FxHasher>() as u32,
-                std::mem::align_of::<FxHasher>().trailing_zeros() as u8,
-            ));
+                let hasher_slot = self.builder.create_sized_stack_slot(StackSlotData::new(
+                    StackSlotKind::ExplicitSlot,
+                    std::mem::size_of::<FxHasher>() as u32,
+                    std::mem::align_of::<FxHasher>().trailing_zeros() as u8,
+                ));
 
-            let hasher = self.builder.ins().stack_addr(types::I64, hasher_slot, 0);
-            let hash_init_ref = self
-                .module
-                .declare_func_in_func(hash_init_func, self.builder.func);
+                let hasher = self.builder.ins().stack_addr(types::I64, hasher_slot, 0);
+                let hash_init_ref = self
+                    .module
+                    .declare_func_in_func(hash_init_func, self.builder.func);
 
-            self.builder.ins().call(hash_init_ref, &[hasher]);
+                self.builder.ins().call(hash_init_ref, &[hasher]);
 
-            let counter = self.int_const(*self.counter);
-            *self.counter += 1;
+                let counter = self.int_const(*self.counter);
+                *self.counter += 1;
 
-            let tag = MirDataType::Int.type_tag(self.registry.enums()) as i64;
-            let tag = self.int_const(tag);
+                let tag = MirDataType::Int.type_tag(self.registry.enums()) as i64;
+                let tag = self.int_const(tag);
 
-            let hash_add_func = *self
-                .runtime_functions
-                .get("calibre_hash_add")
-                .ok_or("calibre_hash_add not found in runtime_functions")?;
+                let hash_add_func = *self
+                    .runtime_functions
+                    .get("calibre_hash_add")
+                    .ok_or("calibre_hash_add not found in runtime_functions")?;
 
-            let hash_add_ref = self
-                .module
-                .declare_func_in_func(hash_add_func, self.builder.func);
+                let hash_add_ref = self
+                    .module
+                    .declare_func_in_func(hash_add_func, self.builder.func);
 
-            self.builder
-                .ins()
-                .call(hash_add_ref, &[hasher, tag, counter]);
+                self.builder
+                    .ins()
+                    .call(hash_add_ref, &[hasher, tag, counter]);
 
-            Some(hasher)
+                Some(hasher)
+            }
         } else {
             None
         };
@@ -654,26 +696,34 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 .insert(name, CompiledValue::new(cell, data_type));
         }
 
-        if function.memo
-            && let Some(hasher_ptr) = memo_hasher
-        {
-            let hash_finish_func = *self
-                .runtime_functions
-                .get("calibre_hash_finish")
-                .ok_or("calibre_hash_finish not found in runtime_functions")?;
-            let hash_finish_ref = self
-                .module
-                .declare_func_in_func(hash_finish_func, self.builder.func);
-            let hash = self.builder.ins().call(hash_finish_ref, &[hasher_ptr]);
-            let hash = self.builder.inst_results(hash)[0];
+        let memo_hash = match (memo_hash, memo_hasher) {
+            (Some(hash), _) => Some(hash),
+            (None, Some(hasher_ptr)) => {
+                let hash_finish_func = *self
+                    .runtime_functions
+                    .get("calibre_hash_finish")
+                    .ok_or("calibre_hash_finish not found in runtime_functions")?;
 
+                let hash_finish_ref = self
+                    .module
+                    .declare_func_in_func(hash_finish_func, self.builder.func);
+                
+                let hash = self.builder.ins().call(hash_finish_ref, &[hasher_ptr]);
+                Some(self.builder.inst_results(hash)[0])
+            }
+            (None, None) => None,
+        };
+
+        if let Some(hash) = memo_hash {
             let memo_contains_func = *self
                 .runtime_functions
                 .get("calibre_memo_contains")
                 .ok_or("calibre_memo_contains not found in runtime_functions")?;
+            
             let memo_contains_ref = self
                 .module
                 .declare_func_in_func(memo_contains_func, self.builder.func);
+
             let contains = self.builder.ins().call(memo_contains_ref, &[hash]);
             let contains = self.builder.inst_results(contains)[0];
 
@@ -689,9 +739,11 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 .runtime_functions
                 .get("calibre_memo_get")
                 .ok_or("calibre_memo_get not found in runtime_functions")?;
+
             let memo_get_ref = self
                 .module
                 .declare_func_in_func(memo_get_func, self.builder.func);
+            
             let value = self.builder.ins().call(memo_get_ref, &[hash]);
             let value = self.builder.inst_results(value)[0];
 
@@ -788,6 +840,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                         .brif(condition_value.value, then_dest, &[], else_dest, &[]);
                 } else {
                     let fallthrough = self.builder.create_block();
+                    
                     self.builder.ins().brif(
                         condition_value.value,
                         then_dest,
@@ -795,6 +848,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                         fallthrough,
                         &[],
                     );
+
                     self.builder.switch_to_block(fallthrough);
                 }
             }

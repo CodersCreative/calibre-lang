@@ -58,6 +58,14 @@ pub extern "C" fn calibre_hash_add(hasher: *mut FxHasher, tag: ValueTag, payload
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn calibre_hash_single(counter: i64, tag: ValueTag, payload: i64) -> u64 {
+    let mut hasher = FxHasher::default();
+    Value::Int(counter).hash(&mut hasher);
+    Value::from_tag(tag, payload).hash(&mut hasher);
+    hasher.finish()
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn calibre_hash_finish(hasher: *mut FxHasher) -> u64 {
     unsafe { (&*hasher).finish() }
 }

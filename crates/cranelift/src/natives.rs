@@ -1030,6 +1030,18 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
+                "calibre_hash_single",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: None,
+                },
+            ),
+            (
                 "calibre_hash_finish",
                 RuntimeFunction {
                     params: vec![(types::I64, ArgumentKind::Direct)],

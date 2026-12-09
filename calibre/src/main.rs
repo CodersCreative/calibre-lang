@@ -192,6 +192,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     .type_check(!no_type_check)
                     .profiling(profile)
                     .profiling_output(profile_output)
+                    .backtrace(args.backtrace)
                     .build()?
                     .execute()
                     .await
