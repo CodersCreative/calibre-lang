@@ -3,6 +3,9 @@ import Path from std::fs;
 type Args := struct { };
 type Vars := struct { };
 
+const get_terminal_size := fn -> uint:<2>? =>
+	return terminal_size(); 
+
 impl Args {
 	@pure
 	const nth := fn (idx : uint) -> str? => return get(idx);

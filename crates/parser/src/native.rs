@@ -209,6 +209,11 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::UInt)),
                     },
                 ),
+                (
+                    "env.terminal_size",
+                    vec![],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Array { element: Box::new(Self::native_type(ParserInnerType::UInt)), dimensions: vec![Self::native_type(ParserInnerType::ConstInt(2))] }))),
+                ),
                 #[cfg(feature = "native")]
                 (
                     "fs.dir_create",

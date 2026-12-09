@@ -781,6 +781,14 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     }),
                 },
             ),
+            (
+                "calibre_env_terminal_size",
+                RuntimeFunction {
+                    params: Vec::new(),
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Array { element: Box::new(MirDataType::UInt), dimensions: vec![MirDataType::ConstInt(2)] }))),
+                },
+            ),
             // str
             (
                 "calibre_str_char_lowercase",
@@ -2084,6 +2092,7 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("env.remove_var", "calibre_env_remove_var"),
             ("env.vars", "calibre_env_vars"),
             ("env.load_all", "calibre_env_load_all"),
+            ("env.terminal_size", "calibre_env_terminal_size"),
             // str
             ("str.split", "calibre_str_split"),
             ("str.contains", "calibre_str_contains"),

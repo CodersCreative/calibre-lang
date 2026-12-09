@@ -50,6 +50,7 @@ pub struct VMFrame {
     pub var_map: Arc<FxHashMap<VariableKey, Reg>>,
     pub alias_slots: Vec<Reg>,
     pub mut_slots: Arc<FxHashSet<Reg>>,
+    pub captures: Arc<Vec<(VariableKey, RuntimeValue)>>,
     profiler_call_id: Option<u64>,
 }
 
@@ -361,6 +362,7 @@ impl VM {
             frame.var_map = Arc::clone(&function.var_map);
             frame.mut_slots = Arc::clone(&function.mut_regs);
             frame.alias_slots.clear();
+            frame.captures = Self::empty_captures();
             frame.profiler_call_id = profiler_call_id;
             self.frames.push(frame);
         } else {
@@ -373,13 +375,14 @@ impl VM {
                 var_map: Arc::clone(&function.var_map),
                 alias_slots: Vec::new(),
                 mut_slots: Arc::clone(&function.mut_regs),
+                captures: Self::empty_captures(),
                 profiler_call_id,
             });
         }
     }
 
     fn pop_frame(&mut self) {
-        if let Some(frame) = self.frames.pop() {
+        if let Some(mut frame) = self.frames.pop() {
             if !self.pinned_frames.borrow().contains(&frame.id) {
                 self.reg_top = frame.reg_start;
                 self.frame_locations.remove(&frame.id);
@@ -391,6 +394,7 @@ impl VM {
                 profiler.record_function_exit(self.current_task_id, call_id);
             }
 
+            frame.captures = Self::empty_captures();
             self.frame_pool.push(frame);
         }
     }

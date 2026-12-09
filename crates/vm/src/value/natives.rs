@@ -57,6 +57,7 @@ impl RuntimeValue {
                 ("env.remove_var", Arc::new(stdlib::env::EnvRemoveVar)),
                 ("env.vars", Arc::new(stdlib::env::EnvVars)),
                 ("env.load_all", Arc::new(stdlib::env::EnvLoadAll)),
+                ("env.terminal_size", Arc::new(stdlib::env::EnvTerminalSize)),
                 #[cfg(feature = "native")]
                 ("fs.dir_create", Arc::new(stdlib::fs::FsDirCreate)),
                 #[cfg(feature = "native")]

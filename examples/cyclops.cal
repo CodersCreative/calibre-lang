@@ -150,7 +150,7 @@ const first_palindrome_cyclops_primes := fn (n : int) -> list:<int> => {
 	let mut i := 0;
 	
 	for len(result) < n => {
-		if is_cyclops_number(i) && is_prime(i) && is_palindrome(i) => result <<= i;
+		if is_cyclops_number(i) && is_palindrome(i) && is_prime(i) => result <<= i;
 		i += 1;
 	};
 	

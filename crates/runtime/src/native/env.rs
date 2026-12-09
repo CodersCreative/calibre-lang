@@ -156,3 +156,13 @@ pub extern "C" fn calibre_env_load_all(path: *mut GcHost) -> *mut GcAggregate {
         .err(),
     }
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_env_terminal_size() -> *mut GcAggregate {
+    match terminal_size::terminal_size() {
+        Some((terminal_size::Width(w), terminal_size::Height(h))) => {
+            Value::list(vec![Value::UInt(w as u64), Value::UInt(h as u64)]).some()
+        }
+        _ => calibre_option_none()
+    }
+}

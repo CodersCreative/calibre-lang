@@ -447,13 +447,13 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 }
             }
         }
-        
+
         let single_memo_param = if multiple_memo_params {
             None
         } else {
             selected_memo_param
         };
-        
+
         let mut memo_hash = None;
 
         let memo_hasher = if function.memo {
@@ -462,17 +462,17 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                     .get(i + param_offset)
                     .copied()
                     .ok_or("memo parameter not found in compiled function parameters")?;
-                
+
                 let counter = self.int_const(*self.counter);
                 *self.counter += 1;
-                
+
                 let tag = self.int_const(param.data_type.type_tag(self.registry.enums()) as i64);
-                
+
                 let value =
                     self.convert_to_i64(CompiledValue::new(value, param.data_type.clone()))?;
-                
+
                 memo_hash = Some(self.runtime_call("calibre_hash_single", &[counter, tag, value])?);
-                
+
                 None
             } else {
                 let hash_init_func = *self
@@ -707,7 +707,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 let hash_finish_ref = self
                     .module
                     .declare_func_in_func(hash_finish_func, self.builder.func);
-                
+
                 let hash = self.builder.ins().call(hash_finish_ref, &[hasher_ptr]);
                 Some(self.builder.inst_results(hash)[0])
             }
@@ -719,7 +719,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 .runtime_functions
                 .get("calibre_memo_contains")
                 .ok_or("calibre_memo_contains not found in runtime_functions")?;
-            
+
             let memo_contains_ref = self
                 .module
                 .declare_func_in_func(memo_contains_func, self.builder.func);
@@ -743,7 +743,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             let memo_get_ref = self
                 .module
                 .declare_func_in_func(memo_get_func, self.builder.func);
-            
+
             let value = self.builder.ins().call(memo_get_ref, &[hash]);
             let value = self.builder.inst_results(value)[0];
 
@@ -840,7 +840,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                         .brif(condition_value.value, then_dest, &[], else_dest, &[]);
                 } else {
                     let fallthrough = self.builder.create_block();
-                    
+
                     self.builder.ins().brif(
                         condition_value.value,
                         then_dest,

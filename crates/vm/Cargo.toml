@@ -36,6 +36,7 @@ blake3 = "1.5"
 hex = "0.4"
 dyn-hash = "1"
 serde_json = { workspace = true }
+terminal_size = { version = "0.4", optional = true }
 
 ureq = {version = "3", optional = true }
 socket2 = {version = "0.6", optional = true }
@@ -44,5 +45,5 @@ astro-float = "0.9"
 
 [features]
 default = ["native"]
-native = ["errno", "libffi", "libloading", "ureq", "socket2", "calibre-parser/native", "calibre-lir/native"]
+native = ["errno", "libffi", "libloading", "ureq", "socket2", "terminal_size", "calibre-parser/native", "calibre-lir/native"]
 wasm = ["calibre-parser/wasm", "calibre-lir/wasm"]

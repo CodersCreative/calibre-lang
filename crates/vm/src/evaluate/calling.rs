@@ -256,18 +256,18 @@ impl VM {
         }
 
         let prev_vars = if state.block.is_none() {
-            let resolved_captures;
-
-            let captures: &[(VariableKey, RuntimeValue)] =
-                if captures.is_empty() && !function.captures.is_empty() {
-                    let mut seen = FxHashSet::default();
-                    resolved_captures = self.capture_values(&function.captures, &mut seen);
-                    resolved_captures.as_slice()
-                } else {
-                    captures.as_ref()
-                };
+            let captures = if captures.is_empty() && !function.captures.is_empty() {
+                let mut seen = FxHashSet::default();
+                Arc::new(self.capture_values(&function.captures, &mut seen))
+            } else {
+                captures
+            };
 
             self.push_frame(function);
+
+            if let Some(frame) = self.frames.last_mut() {
+                frame.captures = captures.clone();
+            }
 
             match args {
                 FunctionArgs::Values(args) => {
@@ -411,9 +411,8 @@ impl VM {
             RuntimeValue::Function { name, captures } => {
                 let func = self.resolve_function_by_name(&name)?;
 
-                let refreshed = self.refresh_captures(captures.as_ref());
                 let value =
-                    self.run_function_from_regs(func.as_ref(), args, refreshed, dst.is_some())?;
+                    self.run_function_from_regs(func.as_ref(), args, captures, dst.is_some())?;
 
                 self.store_call_result(dst, value);
 
