@@ -134,13 +134,29 @@ impl ParserDataType {
             ParserInnerType::StructWithGenerics {
                 identifier,
                 generic_types,
-            } => ParserInnerType::StructWithGenerics {
-                identifier: identifier.clone(),
-                generic_types: generic_types
+            } => {
+                let generic_types = generic_types
                     .into_iter()
                     .map(|g| g.substitute(subst))
-                    .collect(),
-            },
+                    .collect::<Vec<_>>();
+
+                if let Some(element) = subst.get(&identifier)
+                    && !generic_types.is_empty()
+                    && generic_types
+                        .iter()
+                        .all(|g| matches!(g.data_type, ParserInnerType::ConstInt(_)))
+                {
+                    ParserInnerType::Array {
+                        element: Box::new(element.clone()),
+                        dimensions: generic_types,
+                    }
+                } else {
+                    ParserInnerType::StructWithGenerics {
+                        identifier,
+                        generic_types,
+                    }
+                }
+            }
             x => x,
         };
 
