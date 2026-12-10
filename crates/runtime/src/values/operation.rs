@@ -83,6 +83,33 @@ fn comparison_value_handle<T: PartialEq + PartialOrd>(
     }
 }
 
+fn range_int_comparison(
+    op: &ComparisonOperator,
+    bounds: (i64, i64),
+    scalar: i64,
+    range_on_left: bool,
+) -> Value {
+    let bound = if range_on_left {
+        match op {
+            ComparisonOperator::Greater | ComparisonOperator::GreaterEqual => bounds.0,
+            _ => bounds.1,
+        }
+    } else {
+        match op {
+            ComparisonOperator::Lesser | ComparisonOperator::LesserEqual => bounds.0,
+            _ => bounds.1,
+        }
+    };
+
+    let (left, right) = if range_on_left {
+        (bound, scalar)
+    } else {
+        (scalar, bound)
+    };
+
+    Value::Bool(comparison_value_handle(op, left, right))
+}
+
 pub fn comparison(op: &ComparisonOperator, left: Value, right: Value) -> Result<Value, String> {
     match (left, right, op) {
         (Value::Null, right, op) | (right, Value::Null, op) => match op {
@@ -122,6 +149,45 @@ pub fn comparison(op: &ComparisonOperator, left: Value, right: Value) -> Result<
                 )),
             }
         }
+        (Value::Range(a), Value::Range(b), op) => {
+            let (a_from, a_to) = Value::range_bounds(a);
+            let (b_from, b_to) = Value::range_bounds(b);
+            Ok(Value::Bool(comparison_value_handle(
+                op,
+                (a_from, a_to),
+                (b_from, b_to),
+            )))
+        }
+        (Value::Range(a), Value::Int(b), op) => {
+            Ok(range_int_comparison(op, Value::range_bounds(a), b, true))
+        }
+        (Value::Int(a), Value::Range(b), op) => {
+            Ok(range_int_comparison(op, Value::range_bounds(b), a, false))
+        }
+        (Value::Range(a), Value::UInt(b), op) => Ok(range_int_comparison(
+            op,
+            Value::range_bounds(a),
+            b as i64,
+            true,
+        )),
+        (Value::UInt(a), Value::Range(b), op) => Ok(range_int_comparison(
+            op,
+            Value::range_bounds(b),
+            a as i64,
+            false,
+        )),
+        (Value::Range(a), Value::Byte(b), op) => Ok(range_int_comparison(
+            op,
+            Value::range_bounds(a),
+            b as i64,
+            true,
+        )),
+        (Value::Byte(a), Value::Range(b), op) => Ok(range_int_comparison(
+            op,
+            Value::range_bounds(b),
+            a as i64,
+            false,
+        )),
         (Value::Big(x), Value::Big(y), op) => Ok(Value::Bool(comparison_value_handle(
             op,
             unsafe { &*x },

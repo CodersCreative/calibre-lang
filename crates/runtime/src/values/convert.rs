@@ -266,12 +266,18 @@ impl Value {
             (Value::Float(x), TargetType::Big) => {
                 Ok(Value::Big(alloc_big(BigFloat::from_f64(x, BIG_PRECISION))))
             }
-            (Value::Range(from, to), TargetType::Range) => Ok(Value::Range(from, to)),
-            (Value::Range(_, to), TargetType::Int) => Ok(Value::Int(to)),
-            (Value::Range(_, x), TargetType::Bool) => Ok(Value::Bool(x > 0)),
-            (Value::Range(_, x), TargetType::UInt) => Ok(Value::UInt(x.cast_unsigned())),
-            (Value::Range(_, x), TargetType::Byte) => Ok(Value::Byte(x.cast_unsigned() as u8)),
-            (Value::Range(_, x), TargetType::Float) => Ok(Value::Float(x as f64)),
+            (Value::Range(x), TargetType::Range) => Ok(Value::Range(x)),
+            (Value::Range(x), TargetType::Int) => Ok(Value::Int(Value::range_bounds(x).1)),
+            (Value::Range(x), TargetType::Bool) => Ok(Value::Bool(Value::range_bounds(x).1 > 0)),
+            (Value::Range(x), TargetType::UInt) => {
+                Ok(Value::UInt(Value::range_bounds(x).1.cast_unsigned()))
+            }
+            (Value::Range(x), TargetType::Byte) => {
+                Ok(Value::Byte(Value::range_bounds(x).1.cast_unsigned() as u8))
+            }
+            (Value::Range(x), TargetType::Float) => {
+                Ok(Value::Float(Value::range_bounds(x).1 as f64))
+            }
             (Value::Bool(x), TargetType::Bool) => Ok(Value::Bool(x)),
             (Value::Bool(x), TargetType::Int) => Ok(Value::Int(if x { 1 } else { 0 })),
             (Value::Bool(x), TargetType::UInt) => Ok(Value::UInt(if x { 1 } else { 0 })),

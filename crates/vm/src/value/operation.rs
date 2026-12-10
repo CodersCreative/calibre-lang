@@ -23,6 +23,33 @@ fn comparison_value_handle<T: PartialEq + PartialOrd>(
     }
 }
 
+fn range_int_comparison(
+    op: &ComparisonOperator,
+    bounds: (isize, isize),
+    scalar: isize,
+    range_on_left: bool,
+) -> RuntimeValue {
+    let bound = if range_on_left {
+        match op {
+            ComparisonOperator::Greater | ComparisonOperator::GreaterEqual => bounds.0,
+            _ => bounds.1,
+        }
+    } else {
+        match op {
+            ComparisonOperator::Lesser | ComparisonOperator::LesserEqual => bounds.0,
+            _ => bounds.1,
+        }
+    };
+
+    let (left, right) = if range_on_left {
+        (bound, scalar)
+    } else {
+        (scalar, bound)
+    };
+
+    RuntimeValue::Bool(comparison_value_handle(op, left, right))
+}
+
 pub fn comparison(
     op: &ComparisonOperator,
     left: RuntimeValue,
@@ -159,6 +186,27 @@ pub fn comparison(
                 *op,
             )),
         },
+        (RuntimeValue::Range(a_from, a_to), RuntimeValue::Range(b_from, b_to), op) => Ok(
+            RuntimeValue::Bool(comparison_value_handle(op, (a_from, a_to), (b_from, b_to))),
+        ),
+        (RuntimeValue::Range(from, to), RuntimeValue::Int(x), op) => {
+            Ok(range_int_comparison(op, (from, to), x, true))
+        }
+        (RuntimeValue::Int(x), RuntimeValue::Range(from, to), op) => {
+            Ok(range_int_comparison(op, (from, to), x, false))
+        }
+        (RuntimeValue::Range(from, to), RuntimeValue::UInt(x), op) => {
+            Ok(range_int_comparison(op, (from, to), x as isize, true))
+        }
+        (RuntimeValue::UInt(x), RuntimeValue::Range(from, to), op) => {
+            Ok(range_int_comparison(op, (from, to), x as isize, false))
+        }
+        (RuntimeValue::Range(from, to), RuntimeValue::Byte(x), op) => {
+            Ok(range_int_comparison(op, (from, to), x as isize, true))
+        }
+        (RuntimeValue::Byte(x), RuntimeValue::Range(from, to), op) => {
+            Ok(range_int_comparison(op, (from, to), x as isize, false))
+        }
         (RuntimeValue::Big(x), RuntimeValue::Big(y), op) => {
             Ok(RuntimeValue::Bool(comparison_value_handle(op, x, y)))
         }

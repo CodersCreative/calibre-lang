@@ -378,19 +378,20 @@ impl CraneliftTranslation for LirRange {
         let to = (*self.to).translate(translator, Some(MirDataType::Int))?;
 
         let from = translator.convert_to_i64(from)?;
-        let from = translator.builder.ins().ireduce(types::I32, from);
-
-        let from = translator
-            .builder
-            .ins()
-            .uextend(translator.types.int(), from);
-
         let to = translator.convert_to_i64(to)?;
-        let to = translator.builder.ins().ireduce(types::I32, to);
-        let to = translator.builder.ins().sextend(translator.types.int(), to);
-        let to = translator.builder.ins().ishl_imm_u(to, 32);
 
-        let value = translator.builder.ins().iadd(from, to);
-        Ok(CompiledValue::new(value, MirDataType::Range))
+        let field_count = translator.int_const(2);
+        let range = translator.runtime_call("calibre_gc_alloc_aggregate", &[field_count])?;
+
+        let tag = MirDataType::Int.type_tag(translator.registry.enums()) as i64;
+        let tag = translator.int_const(tag);
+
+        let index = translator.int_const(0);
+        translator.runtime_call_void("calibre_aggregate_set_field", &[range, index, tag, from])?;
+
+        let index = translator.int_const(1);
+        translator.runtime_call_void("calibre_aggregate_set_field", &[range, index, tag, to])?;
+
+        Ok(CompiledValue::new(range, MirDataType::Range))
     }
 }

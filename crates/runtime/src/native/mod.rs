@@ -1,4 +1,4 @@
-use crate::values::{Value, ValueTag, string::GcString};
+use crate::values::{Value, ValueTag, aggregate::GcAggregate, string::GcString};
 use std::{
     io::{self, BufRead, Write},
     process::exit,
@@ -79,7 +79,10 @@ pub extern "C" fn calibre_console_output(handle_type: i64, value: *mut GcString)
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_len(tag: ValueTag, value: i64) -> u64 {
     match Value::from_tag(tag, value) {
-        Value::Range(from, to) => to.abs_diff(from),
+        Value::Range(x) => {
+            let (from, to) = Value::range_bounds(x);
+            to.abs_diff(from)
+        }
         Value::String(string) => {
             let string = unsafe { &*string };
             string.data.len() as u64
@@ -114,7 +117,7 @@ pub extern "C" fn calibre_len(tag: ValueTag, value: i64) -> u64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_min_or_zero(tag: ValueTag, value: i64) -> i64 {
     match tag {
-        ValueTag::Range => value as i32 as i64,
+        ValueTag::Range => Value::range_bounds(value as *mut GcAggregate).0,
         _ => 0,
     }
 }

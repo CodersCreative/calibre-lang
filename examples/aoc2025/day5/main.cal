@@ -1,0 +1,102 @@
+import (Path, File) from std::fs;
+
+const parse_ranges := fn (lines : list:<str>) -> list:<range> => {
+	let mut ranges : list:<range> = [];
+	let mut is_handling_ranges := true;
+
+	for line in lines => {
+		if line.trim().is_empty() => {
+			is_handling_ranges := false;
+			break;
+		}
+
+		let split := line.trim().split("-");
+		ranges <<= (split[0]! as! int)..=(split[1]! as! int);
+	}
+
+	return ranges.sort();
+};
+
+const parse_targets := fn (lines : list:<str>) -> list:<int> => {
+	let mut targets : list:<int> = [];
+	let mut is_handling_targets := false;
+
+	for line in lines => {
+		if line.trim().is_empty() => {
+			is_handling_targets := true;
+			continue;
+		}
+
+		if is_handling_targets => targets <<= line.trim() as! int;
+	}
+
+	return targets;
+};
+
+const merge_coverage := fn (ranges : list:<range>) -> <list:<int>, list:<int>> => {
+	let mut coverage_start : list:<int> = [];
+	let mut coverage_end : list:<int> = [];
+
+	for r in ranges => {
+		let start := r.start();
+		let end := r.end();
+
+		if coverage_start.len() > 0 => {
+			let last := coverage_start.len() - 1;
+			if start <= coverage_end[last]! => {
+				if end > coverage_end[last]! => coverage_end[last]! := end;
+				continue;
+			}
+		}
+
+		coverage_start <<= start;
+		coverage_end <<= end;
+	}
+
+	return (coverage_start, coverage_end);
+};
+
+const solve_part1 := fn (ranges : list:<range>, targets : list:<int>) -> int => {
+	let mut fresh := 0;
+
+	for t in targets => {
+		let mut covered := false;
+
+		for r in ranges =>
+			if t in r => {
+				covered := true;
+				break;
+			}
+
+		if covered => fresh += 1;
+	}
+
+	return fresh;
+};
+
+const solve_part2 := fn (ranges : list:<range>) -> int => {
+	let (coverage_start, coverage_end) := merge_coverage(ranges);
+
+	let mut total := 0;
+	for i in 0..coverage_start.len() =>
+		total += coverage_end[i]! - coverage_start[i]!;
+
+	return total;
+};
+
+@current_context const main := fn => {
+	let file : File = try File.open_read(Path.new(current_context.path.replace("main.cal", "input.txt"))) : end => {
+		try File.open_read(Path.new(current_context.path.replace("main.cal", "custom_input.txt"))) => {
+			print(end);
+			return;
+		};
+	};
+	
+	let lines := try file.read_lines() => panic("Failed to read file.");
+
+	let ranges := parse_ranges(lines);
+	let targets := parse_targets(lines);
+
+	print("Part 1 - " & solve_part1(ranges, targets) & " available IDs are fresh");
+	print("Part 2 - " & solve_part2(ranges) & " IDs are fresh");
+};

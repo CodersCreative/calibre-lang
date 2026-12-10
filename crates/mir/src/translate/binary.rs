@@ -36,7 +36,7 @@ use calibre_parser::{
 use std::sync::LazyLock;
 use tracing::instrument;
 
-pub static VALID_BINARY_GENERAL: LazyLock<[(MirDataType, MirDataType); 17]> = LazyLock::new(|| {
+pub static VALID_BINARY_GENERAL: LazyLock<[(MirDataType, MirDataType); 21]> = LazyLock::new(|| {
     [
         (MirDataType::Int, MirDataType::Int),
         (MirDataType::Int, MirDataType::Float),
@@ -55,6 +55,10 @@ pub static VALID_BINARY_GENERAL: LazyLock<[(MirDataType, MirDataType); 17]> = La
         (MirDataType::Byte, MirDataType::Float),
         (MirDataType::Byte, MirDataType::UInt),
         (MirDataType::Big, MirDataType::Big),
+        (MirDataType::Range, MirDataType::Range),
+        (MirDataType::Range, MirDataType::Int),
+        (MirDataType::Range, MirDataType::UInt),
+        (MirDataType::Range, MirDataType::Byte),
     ]
 });
 

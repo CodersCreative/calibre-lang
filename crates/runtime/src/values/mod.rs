@@ -220,7 +220,7 @@ pub enum Value {
     Result(*mut GcAggregate),
     Option(*mut GcAggregate),
     List(*mut GcList),
-    Range(i64, i64),
+    Range(*mut GcAggregate),
     Host(*mut GcHost),
     Func(i64),
     Reader(*mut GcReader),
@@ -262,7 +262,8 @@ impl PartialEq for Value {
             | (Value::Option(a), Value::Option(b))
             | (Value::Result(a), Value::Result(b))
             | (Value::Struct(a), Value::Struct(b))
-            | (Value::Tuple(a), Value::Tuple(b)) => {
+            | (Value::Tuple(a), Value::Tuple(b))
+            | (Value::Range(a), Value::Range(b)) => {
                 if a.is_null() || b.is_null() {
                     return a.is_null() && b.is_null();
                 }
@@ -316,7 +317,7 @@ impl From<&Value> for ValueTag {
             Value::Result(_) => Self::Result,
             Value::Option(_) => Self::Option,
             Value::List(_) => Self::List,
-            Value::Range(_, _) => Self::Range,
+            Value::Range(_) => Self::Range,
             Value::Host(_) => Self::Host,
             Value::Reader(_) => Self::Reader,
             Value::Func(_) => Self::Func,
@@ -361,11 +362,7 @@ impl Value {
             ValueTag::Result => Self::Result(value.cast_unsigned() as *mut GcAggregate),
             ValueTag::Option => Self::Option(value.cast_unsigned() as *mut GcAggregate),
             ValueTag::List => Self::List(value.cast_unsigned() as *mut GcList),
-            ValueTag::Range => {
-                let from = value as i32 as i64;
-                let to = (value >> 32) as i32 as i64;
-                Self::Range(from, to)
-            }
+            ValueTag::Range => Self::Range(value.cast_unsigned() as *mut GcAggregate),
             ValueTag::Host => Self::Host(value.cast_unsigned() as *mut GcHost),
             ValueTag::Reader => Self::Reader(value.cast_unsigned() as *mut GcReader),
             ValueTag::Func => Self::Func(value),
@@ -401,6 +398,27 @@ impl Value {
 
     pub fn list(data: Vec<Value>) -> Value {
         Value::List(GcList { data: data.into() }.alloc())
+    }
+
+    pub fn range(from: i64, to: i64) -> Value {
+        Value::Range(GcAggregate::new(vec![Value::Int(from), Value::Int(to)]).alloc())
+    }
+
+    pub fn range_bounds(ptr: *mut GcAggregate) -> (i64, i64) {
+        if ptr.is_null() {
+            return (0, 0);
+        }
+
+        unsafe {
+            let data = &(*ptr).data;
+            let bound = |index: usize| match data.get(index) {
+                Some(Value::Int(x)) => *x,
+                Some(Value::UInt(x)) => *x as i64,
+                _ => 0,
+            };
+
+            (bound(0), bound(1))
+        }
     }
 
     pub fn ok(self) -> *mut GcAggregate {
@@ -582,11 +600,7 @@ impl From<Value> for i64 {
             Value::Option(x) => x as i64,
             Value::List(x) => x as i64,
             Value::Host(x) => x as i64,
-            Value::Range(from, to) => {
-                let from_i32 = from as i32;
-                let to_i32 = to as i32;
-                ((to_i32 as i64) << 32) | (from_i32 as i64 & 0xFFFFFFFF)
-            }
+            Value::Range(x) => x as i64,
             Value::Func(x) => x,
             Value::Reader(x) => x as i64,
         }
@@ -808,8 +822,13 @@ impl Display for Value {
                     write!(f, "{:?}", value.data)
                 }
             }
-            Value::Range(from, to) => {
-                write!(f, "{}..{}", from, to)
+            Value::Range(ptr) => {
+                if ptr.is_null() {
+                    write!(f, "null")
+                } else {
+                    let (from, to) = Self::range_bounds(*ptr);
+                    write!(f, "{}..{}", from, to)
+                }
             }
             Value::Func(_) => write!(f, "Func"),
             Value::Reader(_) => write!(f, "Reader"),

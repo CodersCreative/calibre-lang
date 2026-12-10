@@ -32,9 +32,10 @@ impl Hash for Value {
             Value::Float(v) => v.to_bits().hash(state),
             Value::Big(v) => unsafe { &**v }.to_string().hash(state),
             Value::Ptr(v) | Value::Dynamic(v) => v.hash(state),
-            Value::Range(a, b) => {
-                a.hash(state);
-                b.hash(state);
+            Value::Range(a) => {
+                let (from, to) = Value::range_bounds(*a);
+                from.hash(state);
+                to.hash(state);
             }
             Value::List(v) => unsafe { &**v }.data.hash(state),
             Value::Host(v) => unsafe { &**v }.data.hash(state),

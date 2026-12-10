@@ -23,7 +23,6 @@ impl Value {
                 | Value::Byte(_)
                 | Value::Float(_)
                 | Value::Char(_)
-                | Value::Range(_, _)
                 | Value::Func(_)
         ) {
             return self;
@@ -36,7 +35,9 @@ impl Value {
         }
 
         let old_ptr = match &self {
-            Value::Enum(p) | Value::Struct(p) | Value::Tuple(p) => Some(*p as usize),
+            Value::Enum(p) | Value::Struct(p) | Value::Tuple(p) | Value::Range(p) => {
+                Some(*p as usize)
+            }
             Value::List(p) => Some(*p as usize),
             _ => None,
         };
@@ -47,6 +48,7 @@ impl Value {
             Value::List(value) => Value::List(calibre_list_deep_clone(value)),
             Value::Struct(value) => Value::Struct(calibre_aggregate_deep_clone(value)),
             Value::Tuple(value) => Value::Tuple(calibre_aggregate_deep_clone(value)),
+            Value::Range(value) => Value::Range(calibre_aggregate_deep_clone(value)),
             x => x,
         };
 
@@ -55,7 +57,7 @@ impl Value {
         };
 
         let new_ptr = match &value {
-            Value::Enum(p) | Value::Struct(p) | Value::Tuple(p) => *p as usize,
+            Value::Enum(p) | Value::Struct(p) | Value::Tuple(p) | Value::Range(p) => *p as usize,
             Value::List(p) => *p as usize,
             _ => return value,
         };
