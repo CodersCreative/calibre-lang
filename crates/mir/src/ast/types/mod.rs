@@ -1,16 +1,21 @@
 use crate::scoping::Scoping;
 use crate::symbols::TypeKey;
 use crate::{MirRenamable, MirRenameState, MirTypeKeysUsed, scoping::FullyQualifiedPath};
+use calibre_parser::ast::idents::{PotentialDollarIdentifier, PotentialGenericTypeIdentifier};
+use calibre_parser::ast::nodes::access::AstIdentifier;
+use calibre_parser::ast::nodes::literals::{AstBig, AstFloat};
+use calibre_parser::ast::nodes::memory::AstMut;
 use calibre_parser::{
     Span,
     ast::{
+        ObjectType,
         ffi::ParserFfiInnerType,
         idents::ParserText,
         nodes::{
             AstNode, AstNodeType,
             functions::CallArg,
             lists::AstList,
-            literals::{AstChar, AstRange, AstString, AstTuple},
+            literals::{AstChar, AstRange, AstString, AstStruct, AstTuple},
         },
         types::{ParserDataType, ParserInnerType},
     },
@@ -934,11 +939,45 @@ impl MirDataType {
         )
     }
 
-    pub fn default_node(&self, span: Span) -> Option<AstNode> {
-        match self {
+    pub fn default_node(self, span: Span) -> Option<AstNode> {
+        match self.unwrap_ffi() {
+            MirDataType::ConstInt(x) => Some(AstNode::int(span, x)),
             MirDataType::Int => Some(AstNode::int(span, 0)),
             MirDataType::UInt => Some(AstNode::int(span, "0u")),
             MirDataType::Byte => Some(AstNode::int(span, "0b")),
+            MirDataType::Never => Some(AstNode::call(
+                span,
+                AstNode::identifier(span, "panic"),
+                vec![CallArg::Value(AstNode::new(
+                    span,
+                    AstNodeType::StringLiteral(AstString {
+                        value: ParserText::new(
+                            span,
+                            "a default value (panic) was created for a never type.",
+                        ),
+                    }),
+                ))],
+            )),
+            MirDataType::Mut(x) => Some(AstNode::new(
+                span,
+                AstNodeType::Mut(AstMut {
+                    value: Box::new(x.default_node(span)?),
+                }),
+            )),
+            MirDataType::Big => Some(AstNode::new(
+                span,
+                AstNodeType::BigLiteral(AstBig {
+                    value: ParserText::new(span, "0"),
+                    format: None,
+                }),
+            )),
+            MirDataType::Float => Some(AstNode::new(
+                span,
+                AstNodeType::FloatLiteral(AstFloat {
+                    value: 0.0,
+                    format: None,
+                }),
+            )),
             MirDataType::Str => Some(AstNode::new(
                 span,
                 AstNodeType::StringLiteral(AstString {
@@ -970,7 +1009,10 @@ impl MirDataType {
             MirDataType::Tuple(values) => Some(AstNode::new(
                 span,
                 AstNodeType::TupleLiteral(AstTuple {
-                    values: values.iter().filter_map(|x| x.default_node(span)).collect(),
+                    values: values
+                        .iter()
+                        .filter_map(|x| x.clone().default_node(span))
+                        .collect(),
                 }),
             )),
             MirDataType::Option(_) => Some(AstNode::none(span)),
@@ -979,7 +1021,52 @@ impl MirDataType {
                 AstNode::identifier(span, "ok"),
                 vec![CallArg::Value(ok.default_node(span)?)],
             )),
-            _ => None,
+            MirDataType::Struct {
+                identifier,
+                generic_types,
+            } => Some(AstNode::member(
+                span,
+                AstNode::new(
+                    span,
+                    AstNodeType::Identifier(AstIdentifier {
+                        value: if generic_types.is_empty() {
+                            PotentialGenericTypeIdentifier::new(span, identifier.name())
+                        } else {
+                            PotentialGenericTypeIdentifier::Generic {
+                                identifier: PotentialDollarIdentifier::new(span, identifier.name()),
+                                generic_types: generic_types
+                                    .iter()
+                                    .map(|x| x.clone().into())
+                                    .collect(),
+                            }
+                        },
+                    }),
+                ),
+                AstNode::call(span, AstNode::identifier(span, "default"), Vec::new()),
+            )),
+
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => {
+                let len = dimensions.first()?.get_int()?;
+                let sub_type =
+                    MirDataType::array_index_type(&element, dimensions.get(1..).unwrap_or(&[]));
+                let value = sub_type.default_node(span)?;
+
+                Some(AstNode::new(
+                    span,
+                    AstNodeType::StructLiteral(AstStruct {
+                        identifier: None,
+                        value: ObjectType::Tuple((0..len).map(|_| value.clone()).collect()),
+                    }),
+                ))
+            }
+            MirDataType::Host
+            | MirDataType::Function { .. }
+            | MirDataType::NativeFunction { .. }
+            | MirDataType::Ptr(_)
+            | MirDataType::FfiType(_) => None,
         }
     }
 

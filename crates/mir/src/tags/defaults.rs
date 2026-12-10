@@ -94,7 +94,7 @@ impl MiddleEnvironment {
                     .map(|(field_name, (resolved, default_value))| {
                         if let Some(default) = default_value {
                             (*field_name, *default.clone())
-                        } else if let Some(default) = resolved.default_node(span) {
+                        } else if let Some(default) = resolved.clone().default_node(span) {
                             (*field_name, default)
                         } else {
                             let type_name = resolved.impl_name();

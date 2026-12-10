@@ -1229,6 +1229,19 @@ fn lower_basic_call(
             let value = env.rewrite_curry_call(scope, span, value.into())?;
             Ok(Some(value.lower(env, scope, span, None)?))
         }
+        "default"
+            if call.args.is_empty()
+                && call.reverse_args.is_empty()
+                && let Some(data_type) = data_type
+                && let Some(node) = data_type.clone().default_node(span) =>
+        {
+            Ok(Some(node.lower(
+                env,
+                scope,
+                span,
+                Some(data_type.clone()),
+            )?))
+        }
         _ => {
             let Ok(Key::TypeKey(caller)) =
                 env.resolve(scope, &caller.value, ResolutionOptions::typing())
@@ -1624,6 +1637,9 @@ impl MirLowering for AstCall {
                 }
                 "discriminant" => {
                     return Some(MirDataType::UInt);
+                }
+                "default" if self.args.is_empty() && self.reverse_args.is_empty() => {
+                    return None;
                 }
                 _ => {}
             }

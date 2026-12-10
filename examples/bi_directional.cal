@@ -53,8 +53,10 @@ const takes_in_coerced_vec := fn(vec : Vector2) =>
 const above_60 := fn(num : int) -> int? => return num if? num > 60;
 
 const main := fn => {
-    let lst : list:<int> = [];
-    print([lst as! str]);
+    let lst : list:<int> = default();
+    let x : float:<3, 3, 3> = default();
+    print(x);
+    print(lst as! str);
     let vec2 : Vector2 = .{
         x : 100,
         y : 4
