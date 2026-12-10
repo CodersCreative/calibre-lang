@@ -9,7 +9,7 @@ type Input := struct {
 };
 
 impl Input {
-	const parse := fn (input : list:<str>) -> Self => {
+	const parse1 := fn (input : list:<str>) -> Self => {
 		let mut rows : list:<list:<str>> = input as! gen:<str>.map(fn(x : str) -> list:<str> => return x.trim().split_consecutive(" ")).collect();
 		let mut input := Input.default();
 
@@ -33,64 +33,109 @@ impl Input {
 
 		}
 		return input
-	} 
+	}
+
+	const parse2 := fn (lines : list:<str>) -> Self => {
+		let mut w := 0u;
+		for line in lines => if line.len() > w =>
+			w := line.len();
+
+		let mut grid : list:<str> = [];
+		for line in lines => {
+			let mut row := line;
+			for w - line.len() => row &= " ";
+			grid <<= row;
+		}
+
+		let rows_n := grid.len();
+		let mut input := Input.default();
+		let mut nums : list:<int> = [];
+
+		for i in 0..w => {
+			let c := w - 1 - i;
+			let mut digits := "";
+			let mut op := ' ';
+
+			for r in 0..rows_n => {
+				let ch := grid[r]![c]!;
+				
+				if ch.is_digit() => digits &= ch;
+				else if ch != ' ' => op := ch;
+			}
+
+			if digits.is_empty() = false => nums <<= digits as! int;
+
+			match op {
+				' ' => continue,
+				'+' => input.add <<= nums,
+				'-' => input.sub <<= nums,
+				'*' => input.mul <<= nums,
+				'/' => input.div <<= nums,
+				_ => {}
+			}
+			
+			nums := list:<int>[];
+		}
+
+		return input;
+	}
+
+	const solve := fn (self : Input) -> int => {
+		let mut total := 0;
+
+		for op in self.div => {
+			let mut num := 0;
+
+			for value in op => {
+				if num = 0 => {
+					num := value;
+					continue
+				};
+
+				num /= value;
+			}
+
+			total += num;
+		}
+
+		for op in self.mul => {
+			let mut num := 0;
+
+			for value in op => {
+				if num = 0 => {
+					num := value;
+					continue
+				};
+
+				num *= value;
+			}
+
+			total += num;
+		}
+
+		for op in self.sub => {
+			let mut num := 0;
+			
+			for value in op => {
+				if num = 0 => {
+					num := value;
+					continue
+				};
+
+				num -= value;
+			}
+
+			total += num;
+		}
+
+		for op in self.add =>
+			for value in op => {
+				total += value;
+			}
+
+		return total;
+	};
 }
-
-const solve_part1 := fn (input : Input) -> int => {
-	let mut total := 0;
-
-	for op in input.div => {
-		let mut num := 0;
-
-		for value in op => {
-			if num = 0 => {
-				num := value;
-				continue
-			};
-
-			num /= value;
-		}
-
-		total += num;
-	}
-
-	for op in input.mul => {
-		let mut num := 0;
-
-		for value in op => {
-			if num = 0 => {
-				num := value;
-				continue
-			};
-
-			num *= value;
-		}
-
-		total += num;
-	}
-
-	for op in input.sub => {
-		let mut num := 0;
-		
-		for value in op => {
-			if num = 0 => {
-				num := value;
-				continue
-			};
-
-			num -= value;
-		}
-
-		total += num;
-	}
-
-	for op in input.add =>
-		for value in op => {
-			total += value;
-		}
-
-	return total;
-};
 
 @current_context const main := fn => {
 	let file : File = try File.open_read(Path.new(current_context.path.replace("main.cal", "input.txt"))) : end => {
@@ -102,5 +147,6 @@ const solve_part1 := fn (input : Input) -> int => {
 	
 	let lines := try file.read_lines() => panic("Failed to read file.");
 
-	print("Part 1 - The puzzle answer was : " & solve_part1(Input.parse(lines)));
+	print("Part 1 - The puzzle answer was : " & Input.parse1(lines).solve());
+	print("Part 2 - The puzzle answer is : " & Input.parse2(lines).solve());
 };
