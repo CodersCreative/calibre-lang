@@ -88,6 +88,55 @@ impl str {
 		return out;
 	};
 
+
+	@pure
+	const split_using := fn (self : str, pred : fn(char) -> bool) -> list:<str> => {
+		let mut parts : list:<str> = [];
+		let mut cur := "";
+
+		for i in len(self) => {
+			let c := self[i]!;
+			if pred(c) => {
+				parts <<= cur;
+				cur := "";
+			} else => {
+				cur &= c;
+			}
+		};
+
+		parts <<= cur;
+		return parts;
+	};
+
+	@pure
+	const split_consecutive := fn (self delim : str) -> list:<str> => {
+		if delim.is_empty() => return self.split(delim);
+
+		let mut s := self;
+		let pair := delim & delim;
+		for s.contains(pair) => s := s.replace(pair, delim);
+		return s.split(delim);
+	};
+
+	@pure
+	const split_consecutive_using := fn (self : str, pred : fn(char) -> bool) -> list:<str> => {
+		let mut collapsed := "";
+		let mut in_delim := false;
+
+		for i in len(self) => {
+			let c := self[i]!;
+			if pred(c) => {
+				if !in_delim => collapsed &= c;
+				in_delim := true;
+			} else => {
+				collapsed &= c;
+				in_delim := false;
+			}
+		};
+
+		return collapsed.split_using(pred);
+	};
+
 	@pure
 	const strip_prefix := fn (self prefix : str) -> str? => {
 		if !self.starts_with(prefix) => return none;
