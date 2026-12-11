@@ -472,13 +472,11 @@ impl MiddleEnvironment {
         span: Span,
         base: &AstNode,
     ) -> (Option<MirDataType>, bool) {
+        let named_type = self.resolve_named_base_type(scope, base);
         let value_type = base.type_of(self, scope, span);
-        let is_instance_call = value_type.is_some();
+        let is_instance_call = value_type.is_some() && named_type.is_none();
 
-        (
-            value_type.or_else(|| self.resolve_named_base_type(scope, base)),
-            is_instance_call,
-        )
+        (value_type.or_else(|| named_type), is_instance_call)
     }
 
     fn range_len(&mut self, scope: ScopeId, index: &AstNode) -> Option<usize> {

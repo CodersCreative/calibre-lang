@@ -7,6 +7,7 @@ const EPSILON := 0.000000001;
 
 const HEX_DIGITS := "0123456789abcdef";
 const BINARY_DIGITS := "01";
+const OCTAL_DIGITS := "01234567";
 
 @pure
 const digit_value := fn (c : char, digits : str) -> uint? => {
@@ -136,10 +137,10 @@ impl int {
 			return none;
 
 		let value := magnitude as! int;
-		return some(if negative => -value else => value);
+		return some(-value if negative else value);
 	};
 
-	const hex := fn (self : int) -> str => {
+	const to_hex := fn (self : int) -> str => {
 		if self < 0 =>
 			return "-" & format_digits((-self) as! uint, 16u, HEX_DIGITS);
 
@@ -159,14 +160,37 @@ impl int {
 			return none;
 
 		let value := magnitude as! int;
-		return some(if negative => -value else => value);
+		return some(-value if negative else value);
 	};
 
-	const binary := fn (self : int) -> str => {
+	const to_binary := fn (self : int) -> str => {
 		if self < 0 =>
 			return "-" & format_digits((-self) as! uint, 2u, BINARY_DIGITS);
 
 		return format_digits(self as! uint, 2u, BINARY_DIGITS);
+	};
+
+	const from_octal := fn (text : str) -> int? => {
+		let mut body := text.trim();
+		let mut negative := false;
+
+		if body.starts_with("-") => {
+			negative := true;
+			body := body[1..len(body)]!;
+		};
+
+		let magnitude := try parse_digits(body.strip_prefix("0o"), 8u, OCTAL_DIGITS) =>
+			return none;
+
+		let value := magnitude as! int;
+		return some(-value if negative else value);
+	};
+
+	const to_octal := fn (self : int) -> str => {
+		if self < 0 =>
+			return "-" & format_digits((-self) as! uint, 8u, OCTAL_DIGITS);
+
+		return format_digits(self as! uint, 8u, OCTAL_DIGITS);
 	};
 };
 
@@ -244,14 +268,20 @@ impl uint {
 	const from_hex := fn (text : str) -> uint? =>
 		return parse_digits(text.strip_prefix("0x"), 16u, HEX_DIGITS);
 
-	const hex := fn (self : uint) -> str =>
+	const to_hex := fn (self : uint) -> str =>
 		return format_digits(self, 16u, HEX_DIGITS);
 
 	const from_binary := fn (text : str) -> uint? =>
 		return parse_digits(text.strip_prefix("0b"), 2u, BINARY_DIGITS);
 
-	const binary := fn (self : uint) -> str =>
+	const to_binary := fn (self : uint) -> str =>
 		return format_digits(self, 2u, BINARY_DIGITS);
+
+	const from_octal := fn (text : str) -> uint? =>
+		return parse_digits(text.strip_prefix("0o"), 8u, OCTAL_DIGITS);
+
+	const to_octal := fn (self : uint) -> str =>
+		return format_digits(self, 8u, OCTAL_DIGITS);
 };
 
 @pure
@@ -262,7 +292,7 @@ impl byte {
 		return some(value as! byte);
 	};
 
-	const hex := fn (self : byte) -> str =>
+	const to_hex := fn (self : byte) -> str =>
 		return format_digits(self as! uint, 16u, HEX_DIGITS);
 
 	const from_binary := fn (text : str) -> byte? => {
@@ -271,8 +301,16 @@ impl byte {
 		return some(value as! byte);
 	};
 
-	const binary := fn (self : byte) -> str =>
+	const to_binary := fn (self : byte) -> str =>
 		return format_digits(self as! uint, 2u, BINARY_DIGITS);
+
+	const from_octal := fn (text : str) -> byte? => {
+		let value := try uint.from_octal(text);
+		return value as! byte if? value <= 255u;
+	};
+
+	const to_octal := fn (self : byte) -> str =>
+		return format_digits(self as! uint, 8u, OCTAL_DIGITS);
 };
 
 @pure
@@ -283,7 +321,7 @@ impl char {
 		return some(value as! char);
 	};
 
-	const hex := fn (self : char) -> str =>
+	const to_hex := fn (self : char) -> str =>
 		return format_digits(self as! uint, 16u, HEX_DIGITS);
 
 	const from_binary := fn (text : str) -> char? => {
@@ -292,8 +330,16 @@ impl char {
 		return some(value as! char);
 	};
 
-	const binary := fn (self : char) -> str =>
+	const to_binary := fn (self : char) -> str =>
 		return format_digits(self as! uint, 2u, BINARY_DIGITS);
+
+	const from_octal := fn (text : str) -> char? => {
+		let value := try uint.from_octal(text);
+		return value as! char if? value <= 255u;
+	};
+
+	const to_octal := fn (self : char) -> str =>
+		return format_digits(self as! uint, 8u, OCTAL_DIGITS);
 };
 
 @pure
