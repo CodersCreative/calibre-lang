@@ -1,0 +1,12 @@
+type Point := struct { x : int, y : int };
+type Marker := struct;
+
+impl Marker {
+	const kind := fn (_self : Marker) -> str => return "Marker[]";
+}
+
+const PI2 := 6.283185307179586;
+
+const add := fn (a b : int) -> int => a + b;
+
+const describe := fn (p : Point) -> str => "Point(" & p.x & ", " & p.y & ")";

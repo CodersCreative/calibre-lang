@@ -1,0 +1,55 @@
+import helpers as h;
+import * from constants;
+import (Point, Marker as Pin, add as plus) from helpers;
+import describe from helpers;
+
+// Aliased imports from the stdlib.
+import TAU as TAU_MATH from std::math;
+import (DateTime, Duration as Dur) from std::time;
+import std::time as time;
+import Args as Arguments from std::env;
+import (clear as clear_console) from std::console;
+
+@default
+type Local := struct;
+
+impl Local {
+	const kind := fn (_self : Local) -> str => return "Local[]";
+}
+
+@default type Config := struct {
+	name : str = "calibre",
+	tries : int = 3
+};
+
+const main := fn => {
+	print(h::add(20, 22));
+	print(h::PI2);
+
+	print(ANSWER);
+	print(GREETING);
+
+	let pt := Point { x : 3, y : 4 };
+	print(describe(pt));
+	print(plus(pt.x, pt.y));
+
+	let pin := Pin;
+	print(pin.kind());
+
+	let local := Local.default();
+	print(local.kind());
+
+	let cfg := Config.default();
+	print(cfg.name & " / " & cfg.tries);
+
+	let d : Dur = Dur.from_s(1);
+	print(d.as_s());
+
+	let dt : DateTime = DateTime.now();
+	print(dt.elapsed().as_ms() >= 0);
+	print(TAU_MATH);
+
+	print(time::Duration.from_ms(7).as_ms());
+	clear_console();
+	print(Arguments.nth(0) as! str);
+};

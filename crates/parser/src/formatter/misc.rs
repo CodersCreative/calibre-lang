@@ -44,7 +44,7 @@ impl AstFormatting for AstImport {
             txt.push_str(&get_module(&self.module));
             txt.push_str(&format!(" as {}", alias));
         } else {
-            if self.values.len() == 1 && self.values[0].text().as_str() == "*" {
+            if self.values.len() == 1 && self.values[0].name.text().as_str() == "*" {
                 txt.push('*');
             } else if self.values.len() == 1 {
                 txt.push_str(&self.values[0].to_string());

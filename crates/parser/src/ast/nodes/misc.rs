@@ -3,6 +3,7 @@ use crate::ast::{
     nodes::AstNode,
 };
 use serde::{Deserialize, Serialize};
+use std::fmt::Display;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AstParen {
@@ -16,10 +17,25 @@ pub struct AstTest {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AstImportValue {
+    pub name: PotentialDollarIdentifier,
+    pub alias: Option<PotentialDollarIdentifier>,
+}
+
+impl Display for AstImportValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.alias {
+            Some(alias) => write!(f, "{} as {}", self.name, alias),
+            None => write!(f, "{}", self.name),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AstImport {
     pub module: Vec<PotentialDollarIdentifier>,
     pub alias: Option<PotentialDollarIdentifier>,
-    pub values: Vec<PotentialDollarIdentifier>,
+    pub values: Vec<AstImportValue>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

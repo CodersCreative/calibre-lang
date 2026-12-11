@@ -143,10 +143,15 @@ impl MirLowering for AstImport {
         span: Span,
         _data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
-        let values: Vec<Ustr> = self
+        let values: Vec<(Ustr, Option<Ustr>)> = self
             .values
             .into_iter()
-            .map(|val| Ustr::from(&val.to_string()))
+            .map(|val| {
+                (
+                    Ustr::from(&val.name.to_string()),
+                    val.alias.map(|alias| Ustr::from(&alias.to_string())),
+                )
+            })
             .collect();
 
         let module_path: Vec<Ustr> = self
@@ -215,7 +220,7 @@ impl MirLowering for AstImport {
             )
         };
 
-        if &values[0] == "*" {
+        if values[0].0.as_str() == "*" {
             let scope = env.scoping.scope_mut_or_err(scope)?;
 
             for (key, value) in ident_map {
@@ -235,19 +240,21 @@ impl MirLowering for AstImport {
         } else {
             let scope = env.scoping.scope_mut_or_err(scope)?;
 
-            for key in values {
+            for (key, alias) in values {
+                let name = alias.unwrap_or(key);
+
                 if let Some(value) = ident_map.get(&key).cloned() {
-                    scope.mappings.insert(key, value);
+                    scope.mappings.insert(name, value);
                     continue;
                 }
 
                 if let Some(value) = type_map.get(&key).cloned() {
-                    scope.type_mappings.insert(key, value);
+                    scope.type_mappings.insert(name, value);
 
                     if alias_set.contains(&key) {
-                        scope.type_aliases.insert(key);
+                        scope.type_aliases.insert(name);
                     } else {
-                        scope.type_aliases.remove(&key);
+                        scope.type_aliases.remove(&name);
                     }
                 } else {
                     return Err(MiddleErr::At(

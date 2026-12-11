@@ -1,5 +1,7 @@
 use crate::ast::idents::{ParserText, PotentialDollarIdentifier};
-use crate::ast::nodes::misc::{AstImport, AstParen, AstTag, AstTest, StandaloneTag};
+use crate::ast::nodes::misc::{
+    AstImport, AstImportValue, AstParen, AstTag, AstTest, StandaloneTag,
+};
 use crate::parse::{MapWithSpanExt, StatementData, potential_new_line};
 use crate::{
     lexer::Token,
@@ -38,25 +40,44 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
             })
     }
 }
+impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, I>
+    for AstImportValue
+{
+    type Data = Boxed<'a, 'a, I, PotentialDollarIdentifier, AstParserErr<'a>>;
+
+    fn parser(data: Self::Data) -> impl Parser<'a, I, Self, AstParserErr<'a>> {
+        data.clone()
+            .then(
+                just(Token::As)
+                    .padded_by(potential_new_line())
+                    .ignore_then(data)
+                    .or_not(),
+            )
+            .map(|(name, alias)| AstImportValue { name, alias })
+    }
+}
 
 impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, I> for AstImport {
     type Data = StatementData<'a, I>;
 
     fn parser(data: Self::Data) -> impl Parser<'a, I, Self, AstParserErr<'a>> {
+        let star = just(Token::Mul).map_with_span(|_, span| AstImportValue {
+            name: PotentialDollarIdentifier::new(span, "*"),
+            alias: None,
+        });
+
         select! { Token::Import => () }
             .ignore_then(choice((
                 // import ... from module::path
                 choice((
-                    data.dollar_ident
-                        .clone()
+                    AstImportValue::parser(data.dollar_ident.clone())
                         .separated_by(just(Token::Comma).padded_by(potential_new_line()))
                         .allow_trailing()
                         .collect::<Vec<_>>()
                         .padded_by(potential_new_line())
                         .delimited_by(just(Token::LeftParen), just(Token::RightParen)),
-                    just(Token::Mul)
-                        .map_with_span(|_, span| vec![PotentialDollarIdentifier::new(span, "*")]),
-                    data.dollar_ident.clone().map(|x| vec![x]),
+                    choice((star, AstImportValue::parser(data.dollar_ident.clone())))
+                        .map(|x| vec![x]),
                 ))
                 .then_ignore(just(Token::From).padded_by(potential_new_line()))
                 .then(
