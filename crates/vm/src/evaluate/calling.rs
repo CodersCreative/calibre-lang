@@ -379,7 +379,10 @@ impl VM {
             result = self.get_reg_value(function.ret_reg).clone();
         }
 
-        if let RuntimeValue::RegRef { frame, reg } = result {
+        let current_frame = self.frames.len().saturating_sub(1) as u64;
+        if let RuntimeValue::RegRef { frame, reg } = result
+            && frame == current_frame
+        {
             result = self
                 .resolve_frame_slot(frame, reg)
                 .map(|pos| self.reg_arena[pos].clone())

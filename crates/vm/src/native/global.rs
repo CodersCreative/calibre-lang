@@ -94,12 +94,16 @@ impl NativeFunction for ErrFn {
         String::from("err")
     }
 
-    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+    fn run(
+        &self,
+        _env: &mut VM,
+        mut args: Vec<RuntimeValue>,
+    ) -> Result<RuntimeValue, RuntimeError> {
         expect_num_args(&args, &[1])?;
 
-        Ok(RuntimeValue::Result(Err(ValueSlot::new(
-            env.resolve_value(pop_or_null(&mut args))?,
-        ))))
+        Ok(RuntimeValue::Result(Err(ValueSlot::new(pop_or_null(
+            &mut args,
+        )))))
     }
 }
 
@@ -110,12 +114,16 @@ impl NativeFunction for OkFn {
         String::from("ok")
     }
 
-    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+    fn run(
+        &self,
+        _env: &mut VM,
+        mut args: Vec<RuntimeValue>,
+    ) -> Result<RuntimeValue, RuntimeError> {
         expect_num_args(&args, &[1])?;
 
-        Ok(RuntimeValue::Result(Ok(ValueSlot::new(
-            env.resolve_value(pop_or_null(&mut args))?,
-        ))))
+        Ok(RuntimeValue::Result(Ok(ValueSlot::new(pop_or_null(
+            &mut args,
+        )))))
     }
 }
 
@@ -157,12 +165,16 @@ impl NativeFunction for SomeFn {
     fn name(&self) -> String {
         String::from("some")
     }
-    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+    fn run(
+        &self,
+        _env: &mut VM,
+        mut args: Vec<RuntimeValue>,
+    ) -> Result<RuntimeValue, RuntimeError> {
         expect_num_args(&args, &[1])?;
 
-        Ok(RuntimeValue::Option(Some(ValueSlot::new(
-            env.resolve_value(pop_or_null(&mut args))?,
-        ))))
+        Ok(RuntimeValue::Option(Some(ValueSlot::new(pop_or_null(
+            &mut args,
+        )))))
     }
 }
 

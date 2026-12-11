@@ -1136,6 +1136,18 @@ impl MirDataType {
         matches!(self, Self::Mut(_))
     }
 
+    pub fn mut_depth(&self) -> usize {
+        let mut depth = 0;
+        let mut current = self;
+
+        while let MirDataType::Mut(inner) = current {
+            depth += 1;
+            current = inner;
+        }
+
+        depth
+    }
+
     pub fn contains_mut(&self) -> bool {
         match self {
             Self::Mut(_) => true,

@@ -128,6 +128,25 @@ pub extern "C" fn calibre_deref(val: *mut Value) -> i64 {
     unsafe { i64::from((*val).clone()) }
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_deref_ref(val: *mut Value) -> i64 {
+    if val.is_null() {
+        return 0;
+    }
+
+    let value = unsafe { &*val };
+    let ptr = match value {
+        Value::Ptr(id) if *id > 4096 => Some(*id),
+        Value::Dynamic(payload) => match dyn_box_inner(*payload) {
+            Some(Value::Ptr(id)) if id > 4096 => Some(id),
+            _ => None,
+        },
+        _ => None,
+    };
+
+    ptr.map_or(val as i64, |id| id as i64)
+}
+
 // TODO Remove, eventually implemented a proper system for is expressions
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_is_host(val: *mut Value) -> bool {

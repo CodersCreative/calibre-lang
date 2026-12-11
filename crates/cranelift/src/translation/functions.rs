@@ -197,7 +197,15 @@ impl CraneliftTranslation for LirCall {
                 ))?;
 
                 let value = arg.clone().translate(translator, None)?;
-                let value = translator.unwrap_ref_value(value, &MirDataType::Dynamic)?;
+                let value = if matches!(
+                    runtime_name,
+                    "calibre_option_some" | "calibre_result_ok" | "calibre_result_err"
+                ) && value.data_type.is_mut()
+                {
+                    translator.coerce_to_dyn(value)?
+                } else {
+                    translator.unwrap_ref_value(value, &MirDataType::Dynamic)?
+                };
 
                 arg_types.push(value.data_type.clone());
 

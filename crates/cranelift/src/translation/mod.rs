@@ -306,6 +306,14 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             return Ok(value);
         }
 
+        if value.data_type.is_mut() {
+            let tag = self.int_const(value.data_type.type_tag(self.registry.enums()) as i64);
+            let payload = self.convert_to_i64(value)?;
+            let value = self.runtime_call("calibre_dyn_box", &[tag, payload])?;
+
+            return Ok(CompiledValue::new(value, MirDataType::Dynamic));
+        }
+
         let value = self.unwrap_ref_value(value, &MirDataType::Dynamic)?;
 
         if let Some(value) = self.box_dyn_if_scalar(&MirDataType::Dynamic, &value)? {
@@ -353,22 +361,35 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         boxed: CompiledValue,
         value: CompiledValue,
     ) -> Result<Value, Box<dyn Error>> {
-        let value = self.unwrap_ref_value(value, &boxed.data_type)?;
-
-        let value = if let Some(value) = self.box_dyn_if_scalar(&boxed.data_type, &value)? {
-            value
-        } else {
-            self.convert_to_i64(value)?
-        };
-
-        let tag = self.int_const(boxed.data_type.type_tag(self.registry.enums()) as i64);
-
         let func_id = *self
             .runtime_functions
             .get("calibre_set_ref")
             .ok_or("calibre_set_ref not found in runtime_functions")?;
 
         let func_ref = self.module.declare_func_in_func(func_id, self.builder.func);
+
+        let target = if boxed.data_type.is_mut() {
+            boxed.data_type.unwrap_all_muts().clone()
+        } else {
+            boxed.data_type.clone()
+        };
+
+        let value =
+            if !boxed.data_type.is_mut() && boxed.data_type.is_dyn() && value.data_type.is_mut() {
+                self.coerce_to_dyn(value)?
+            } else {
+                value
+            };
+
+        let value = self.unwrap_ref_value(value, &target)?;
+
+        let value = if let Some(value) = self.box_dyn_if_scalar(&target, &value)? {
+            value
+        } else {
+            self.convert_to_i64(value)?
+        };
+
+        let tag = self.int_const(target.type_tag(self.registry.enums()) as i64);
 
         let call = self
             .builder
@@ -381,6 +402,22 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             .first()
             .copied()
             .ok_or_else(|| "calibre_set_ref returned no value".into())
+    }
+
+    fn translate_boxed_var(
+        &mut self,
+        value: CompiledValue,
+    ) -> Result<CompiledValue, Box<dyn Error>> {
+        let data_type = value.data_type.unwrap_ffi();
+
+        if data_type.is_mut() {
+            return Ok(CompiledValue::new(value.value, data_type));
+        }
+
+        let value = self.runtime_call("calibre_deref", &[value.value])?;
+        let value = self.convert_from_i64(value, &data_type);
+
+        Ok(CompiledValue::new(value, data_type))
     }
 
     pub fn translate_function(mut self, function: LirFunction) -> Result<(), Box<dyn Error>> {
@@ -575,15 +612,22 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                     };
 
                 if needs_box {
-                    let value = self.box_value(
-                        &param.data_type,
-                        CompiledValue::new(value, param.data_type.clone()),
-                    )?;
+                    if param.data_type.is_mut() {
+                        self.boxed_vars.insert(
+                            param.identifier.clone(),
+                            CompiledValue::new(value, param.data_type.clone()),
+                        );
+                    } else {
+                        let value = self.box_value(
+                            &param.data_type,
+                            CompiledValue::new(value, param.data_type.clone()),
+                        )?;
 
-                    self.boxed_vars.insert(
-                        param.identifier.clone(),
-                        CompiledValue::new(value, param.data_type.clone()),
-                    );
+                        self.boxed_vars.insert(
+                            param.identifier.clone(),
+                            CompiledValue::new(value, param.data_type.clone()),
+                        );
+                    }
                 } else {
                     self.builder.def_var(var, value);
                 }
@@ -670,6 +714,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             .filter_map(|node| match &node.node_type {
                 LirNodeType::Declare(decl)
                     if (decl.is_referenced || self.mutable_captures.contains(&decl.dest))
+                        && !decl.data_type.is_mut()
                         && !self.boxed_vars.contains_key(&decl.dest)
                         && !self.variables.contains_key(&decl.dest)
                         && !self.globals.contains_key(&decl.dest)

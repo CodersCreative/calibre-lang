@@ -1,0 +1,190 @@
+import * from std::list;
+import * from std::str;
+import * from std::json;
+import * from std::array;
+
+type MutVec := struct { x y : int };
+
+type MutOuter := struct {
+	inner : MutVec,
+	n : int
+};
+
+type MutEnum := enum {
+	@get_mut @get
+	Wrap : MutVec,
+	Empty,
+};
+
+type Vec2 := struct { x y : int }
+
+@overload("[]") fn (self : Vec2, idx : int) -> int? => {
+	if idx = 0 => return some(self.x);
+	if idx = 1 => return some(self.y);
+	return none;
+};
+
+@overload("[]=") fn (self : Vec2.mut, idx value : int) -> Vec2 => {
+	if idx = 0 => self.x := value;
+	if idx = 1 => self.y := value;
+	return self;
+};
+
+type Pair := struct { left right : Vec2 }
+
+@pure
+@overload("[]") fn (self : Pair.mut, idx : int) -> Vec2.mut? => {
+	if idx = 0 => return some(self.left);
+	if idx = 1 => return some(self.right);
+	return none;
+};
+
+@overload("[]=") fn (self : Pair.mut, idx : int, value : Vec2) => {
+	if idx = 0 => self.left := value;
+	if idx = 1 => self.right := value;
+};
+
+const set_ref := fn(x : int.mut) => x := 9;
+
+const set_vec_x := fn(v : MutVec.mut, value : int) => v.x := value;
+
+const identity_mut := fn(x : int.mut) -> int.mut => x;
+
+const check_list_mut_gen := fn => {
+	let mut a := [1, 2, 3];
+	
+	for x in a.mut as! gen:<int.mut> => {
+		x := 9;
+	};
+
+	if a[0]! != 9 =>
+		panic("list mutable generator did not write 0");
+	
+	if a[1]! != 9 =>
+		panic("list mutable generator did not write 1");
+	
+	if a[2]! != 9 =>
+		panic("list mutable generator did not write 2");
+};
+
+const check_array_mut_gen := fn => {
+	let mut a : int:<3> = int:<3>(1, 2, 3);
+	
+	for x in a.mut as! gen:<int.mut> => {
+		x := 9;
+	};
+
+	if a[0]! != 9 =>
+		panic("array mutable generator did not write 0");
+
+	if a[1]! != 9 =>
+		panic("array mutable generator did not write 1");
+
+	if a[2]! != 9 =>
+		panic("array mutable generator did not write 2");
+};
+
+const check_returned_mut := fn => {
+	let mut a := 1;
+
+	let r := identity_mut(a.mut);
+	r := 9;
+	
+	if a != 9 => panic("mutable reference returned from function lost aliasing");
+};
+
+const check_fn_mut_param := fn => {
+	let mut a := 1;
+	set_ref(a.mut);
+	if a != 9 => panic("mutable function parameter lost aliasing");
+};
+
+const check_aggregate_muts := fn => {
+	let mut outer := MutOuter { inner : MutVec { x : 1, y : 2 }, n : 3 };
+	
+	let r : int.mut = outer.inner.x.mut;
+	r := 9;
+	
+	if outer.inner.x != 9 => panic("nested struct field mutable ref failed");
+	if outer.inner.y != 2 => panic("nested struct sibling changed");
+
+	set_vec_x(outer.inner.mut, 8);
+	if outer.inner.x != 8 => panic("struct mutable parameter failed");
+
+	let mut e : MutEnum = .Wrap : MutVec { x : 10, y : 20 };
+	
+	match e.get_Wrap_mut() {
+		.Some : mut w => w.x := 7,
+		.None => panic("missing enum payload")
+	};
+	
+	match e {
+		.Wrap : let w => if w.x != 7 => panic("enum payload mutable ref failed"),
+		.Empty => panic("wrong enum variant")
+	};
+
+	let mut v := MutVec { x : 30, y : 40 };
+	let opt : MutVec.mut? = some(v.mut);
+	
+	match opt {
+		.Some : mut inner => inner.y := 5,
+		.None => panic("missing option payload")
+	};
+
+	if v.x != 30 => panic("option mutable ref changed x");
+	if v.y != 5 => panic("option mutable ref failed");
+};
+
+const main := fn => {
+	let mut rows := list:<list:<int>>[[1, 2], [3, 4]];
+
+	for row in rows.mut as! gen:<list:<int>.mut> => {
+		row[0] := 9;
+		row[1] := 8;
+	};
+
+	print(rows as! str);
+
+	let mut vecs := list:<Vec2>[Vec2 { x : 1, y : 2 }, Vec2 { x : 3, y : 4 }];
+	vecs[0][0] := 7;
+	vecs[1][1] := 6;
+
+	print(vecs[0]!.x & "," & vecs[0]!.y);
+	print(vecs[1]!.x & "," & vecs[1]!.y);
+
+	let mut pair := Pair { left : Vec2 { x : 10, y : 20 }, right : Vec2 { x : 30, y : 40 } };
+
+	let first := try pair[0] => panic("missing pair element");
+	first[0] := 11;
+	
+	print(pair.left.x & "," & pair.left.y);
+
+	pair[1] := Vec2 { x : 50, y : 60 };
+	print(pair.right.x & "," & pair.right.y);
+
+	let mut doc := try JsonValue.parse("{\"answer\":1,\"flag\":false}") : e => panic(e);
+	doc["answer"] := 42 as! JsonValue;
+	doc["flag"] := true as! JsonValue;
+
+	match doc["answer"] {
+		.Some : let n => match n as? int {
+			.Some : let i => print("json answer = " & i),
+			.None => print("json answer not int")
+		},
+		_ => print("json answer missing")
+	};
+
+	match doc["flag"] {
+		.Some : let n => match n as? bool {
+			.Some : let b => print("json flag = " & (b as! str)),
+			.None => print("json flag not bool")
+		},
+		_ => print("json flag missing")
+	};
+
+	check_list_mut_gen();
+	check_array_mut_gen();
+	check_returned_mut();
+	check_fn_mut_param();
+	check_aggregate_muts();
+};

@@ -95,6 +95,7 @@ impl VMEvaluation for VMStoreVar {
             let frame = vm.current_frame();
 
             let is_alias = (frame.alias_slots.contains(&reg) || frame.mut_slots.contains(&reg))
+                && !stored.is_ref_like()
                 && matches!(
                     current,
                     RuntimeValue::RegRef { .. } | RuntimeValue::Ref(_) | RuntimeValue::GcRef(_)

@@ -566,6 +566,33 @@ impl VM {
         self.resolve_value(self.resolve_value_ref(value).map(RuntimeValue::from)?)
     }
 
+    #[inline]
+    pub(crate) fn resolve_value_shallow(
+        &self,
+        value: &RuntimeValue,
+    ) -> Result<RuntimeValue, RuntimeError> {
+        match value {
+            RuntimeValue::Ref(name) => {
+                if let Some(value) = self.variables.get(name) {
+                    Ok(value.clone())
+                } else if let Some(value) = self.get_function_ref(name) {
+                    Ok(self.make_runtime_function(value))
+                } else {
+                    Err(RuntimeError::DanglingRef(name.to_string()))
+                }
+            }
+            RuntimeValue::RegRef { frame, reg } => self
+                .resolve_frame_slot(*frame, *reg)
+                .map(|pos| self.reg_arena[pos].clone())
+                .ok_or_else(|| {
+                    RuntimeError::DanglingRef(format!("regref-dead({}:{})", frame, reg))
+                }),
+            RuntimeValue::MutexGuard(guard) => Ok(guard.get_clone()),
+            RuntimeValue::GcRef(x) => Ok(x.get().clone()),
+            other => Ok(other.clone()),
+        }
+    }
+
     #[instrument(skip_all)]
     pub(crate) fn resolve_value_ref<'a>(
         &'a self,

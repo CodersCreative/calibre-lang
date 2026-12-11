@@ -71,11 +71,7 @@ impl CraneliftTranslation for LirLoad {
                 }
             }
         } else if let Some(value) = translator.boxed_vars.get(&self.value).cloned() {
-            let data_type = value.data_type.unwrap_ffi();
-            let value = translator.runtime_call("calibre_deref", &[value.value])?;
-            let value = translator.convert_from_i64(value, &data_type);
-
-            Ok(CompiledValue::new(value, data_type))
+            translator.translate_boxed_var(value)
         } else if let Some((ty, var, _)) = translator.variables.get(&self.value).cloned() {
             let value = translator.builder.use_var(var);
 
@@ -138,11 +134,7 @@ impl CraneliftTranslation for LirMove {
     ) -> Result<CompiledValue, Box<dyn Error>> {
         // TODO Dropping
         if let Some(value) = translator.boxed_vars.get(&self.value).cloned() {
-            let data_type = value.data_type.unwrap_ffi();
-            let value = translator.runtime_call("calibre_deref", &[value.value])?;
-            let value = translator.convert_from_i64(value, &data_type);
-
-            Ok(CompiledValue::new(value, data_type))
+            translator.translate_boxed_var(value)
         } else if let Some((data_type, var, _)) = translator.variables.get(&self.value) {
             let value = translator.builder.use_var(*var);
             Ok(CompiledValue::new(value, data_type.clone()))

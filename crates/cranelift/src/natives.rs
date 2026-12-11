@@ -175,6 +175,14 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
+                "calibre_deref_ref",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Mut(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
                 "calibre_gc_set_type",
                 RuntimeFunction {
                     params: vec![

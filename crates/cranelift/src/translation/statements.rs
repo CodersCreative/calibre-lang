@@ -4,7 +4,7 @@ use crate::{
 };
 use calibre_lir::{
     MirDataType,
-    ast::{LirAssign, LirDeclare, LirLValue, LirNodeType},
+    ast::{LirAssign, LirDeclare, LirLValue},
 };
 use cranelift::codegen::ir::MachMemFlags;
 use cranelift::prelude::*;
@@ -17,32 +17,19 @@ impl CraneliftTranslation for LirDeclare {
         translator: &mut FunctionTranslator<'a, M>,
         _data_type: Option<MirDataType>,
     ) -> Result<CompiledValue, Box<dyn Error>> {
-        let data_type = if self.data_type.is_mut()
-            && let LirNodeType::Deref(deref) = &*self.value
-            && matches!(
-                &*deref.value,
-                LirNodeType::Index(_) | LirNodeType::Member(_)
-            ) {
-            Some(self.data_type.unwrap_all_muts().clone())
+        let value = self
+            .value
+            .translate(translator, Some(self.data_type.clone()))?;
+
+        let value = if self.data_type.is_dyn() && value.data_type.is_mut() {
+            value
         } else {
-            None
-        };
-
-        let value = if let Some(data_type) = data_type {
-            let value = self.value.translate(translator, Some(data_type.clone()))?;
-            let value = translator.unwrap_ref_value(value, &data_type)?;
-            let value = translator.box_value(&data_type, value)?;
-
-            CompiledValue::new(value, self.data_type.clone())
-        } else {
-            let value = self
-                .value
-                .translate(translator, Some(self.data_type.clone()))?;
-
             translator.unwrap_ref_value(value, &self.data_type)?
         };
 
-        if self.is_referenced || translator.mutable_captures.contains(&self.dest) {
+        if !self.data_type.is_mut()
+            && (self.is_referenced || translator.mutable_captures.contains(&self.dest))
+        {
             if let Some(existing) = translator.boxed_vars.get(&self.dest).cloned() {
                 translator.store_boxed(existing.clone(), value)?;
                 return Ok(CompiledValue::new(existing.value, self.data_type.clone()));
@@ -56,6 +43,15 @@ impl CraneliftTranslation for LirDeclare {
             );
 
             return Ok(CompiledValue::new(value, self.data_type.clone()));
+        }
+
+        if self.data_type.is_mut() && translator.mutable_captures.contains(&self.dest) {
+            translator.boxed_vars.insert(
+                self.dest.clone(),
+                CompiledValue::new(value.value, self.data_type.clone()),
+            );
+
+            return Ok(CompiledValue::new(value.value, self.data_type.clone()));
         }
 
         let value = if self.data_type.is_dyn() {

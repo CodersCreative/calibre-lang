@@ -470,14 +470,16 @@ impl CraneliftTranslation for LirDeref {
         )?;
 
         if matches!(&ptr.data_type, MirDataType::Mut(_)) {
-            if data_type
-                .as_ref()
-                .is_some_and(|x| matches!(x, MirDataType::Mut(_)))
-            {
-                return Ok(CompiledValue::new(
-                    ptr.value,
-                    data_type.unwrap_or(ptr.data_type),
-                ));
+            if let Some(expected) = data_type.clone().filter(|x| x.is_mut()) {
+                let ptr_depth = ptr.data_type.mut_depth();
+                let expected_depth = expected.mut_depth();
+                let mut value = ptr.value;
+
+                for _ in expected_depth..ptr_depth {
+                    value = translator.runtime_call("calibre_deref_ref", &[value])?;
+                }
+
+                return Ok(CompiledValue::new(value, expected));
             }
 
             let runtime_name = "calibre_deref";

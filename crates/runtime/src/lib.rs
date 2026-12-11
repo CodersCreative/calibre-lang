@@ -47,6 +47,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: values::calibre_deref as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_deref_ref",
+            ptr: values::calibre_deref_ref as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_gc_set_type",
             ptr: values::calibre_gc_set_type as *const u8,
         },
