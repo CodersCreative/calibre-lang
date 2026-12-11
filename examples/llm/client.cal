@@ -1,6 +1,6 @@
 import (stdin, stdout) from std::console;
 import JsonValue from std::json;
-import * from std::net;
+import * from std::net::tcp;
 import * from std::str;
 
 const HOST := "127.0.0.1";
@@ -73,7 +73,7 @@ const main := fn => {
 						.None => print(reply.trim())
 					};
 				},
-				.Err : _ => print("Error : " & reply.trim())
+				_ => print("Error : " & reply.trim())
 			};
 		};
 	};

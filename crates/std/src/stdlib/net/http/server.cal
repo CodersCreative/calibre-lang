@@ -1,0 +1,67 @@
+import * from std::net::tcp;
+import * from client;
+import * from request;
+import * from response;
+
+impl Http {
+	const read_request := fn (stream : TcpStream) -> str!HttpRequest =>
+		return HttpRequest.read(stream);
+
+	const serve_once := fn (listener : TcpListener, handler : fn(HttpRequest) -> str!HttpResponse) -> str!null => {
+		let stream := try Tcp.accept(listener) =>
+			return err("tcp accept failed");
+			
+		let req := try HttpRequest.read(stream);
+		
+		let resp := try handler(req);
+		let _ := try resp.write(stream);
+
+		try stream.close() =>
+			return err("tcp close failed");
+
+		return ok(null);
+	};
+
+	const serve_once_with_stream := fn (listener : TcpListener, handler : fn(HttpRequest, TcpStream) -> str!null) -> str!null => {
+		let stream := try Tcp.accept(listener) =>
+			return err("tcp accept failed");
+
+		let req := try HttpRequest.read(stream);
+		return handler(req, stream);
+	};
+
+	const serve := fn (listener : TcpListener, handler : fn(HttpRequest) -> str!HttpResponse) -> str!null => {
+		for true => {
+			let stream := try Tcp.accept(listener) =>
+				return err("tcp accept failed");
+
+			match HttpRequest.read(stream) {
+				.Ok : let req => {
+					match handler(req) {
+						.Ok : let resp => {
+							try resp.write(stream) =>
+								stream.close();
+						},
+						_ => stream.close(),
+					};
+				},
+				_ => stream.close(),
+			};
+		};
+	};
+
+	const serve_with_stream := fn (listener : TcpListener, handler : fn(HttpRequest, TcpStream) -> str!null) -> str!null => {
+		for true => {
+			let stream := try Tcp.accept(listener) =>
+				return err("tcp accept failed");
+
+			match HttpRequest.read(stream) {
+				.Ok : let req => {
+					try handler(req, stream) =>
+						stream.close();
+				},
+				_ => stream.close(),
+			};
+		};
+	};
+}

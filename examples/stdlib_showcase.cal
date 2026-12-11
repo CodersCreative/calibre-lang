@@ -3,7 +3,7 @@ import * from std::option;
 import * from std::crypto;
 import * from std::regex;
 import * from std::math;
-import * from std::net;
+import * from std::net::tcp;
 
 const main := fn => {
 	let mut nums := list:<int>[

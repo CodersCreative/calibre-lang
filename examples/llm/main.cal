@@ -2,7 +2,8 @@ import Vars from std::env;
 import Path from std::fs;
 import JsonValue from std::json;
 import Channel from std::async;
-import * from std::net;
+import * from std::net::tcp;
+import * from std::net::http;
 import * from std::str;
 
 const WORKER_COUNT := 8;

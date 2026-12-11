@@ -3,6 +3,7 @@ use calibre_parser::{
     Location, Span,
     ast::{idents::PotentialDollarIdentifier, nodes::AstNode},
 };
+use calibre_std::get_stdlib_file;
 use indextree::{Arena, Node, NodeId};
 use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
@@ -255,7 +256,7 @@ impl Scoping {
         let mut path1 = folder.clone();
         path1 = path1.join(format!("{extra}{namespace}/build.cal"));
 
-        if path1.exists() {
+        if path1.exists() || get_stdlib_file(&path1.to_string_lossy()).is_some() {
             Some(self.new_scope(Some(parent), path1, Some(namespace)))
         } else {
             None
@@ -330,7 +331,7 @@ impl Scoping {
             .collect();
 
         for path in paths.clone() {
-            if path.exists() {
+            if path.exists() || get_stdlib_file(&path.to_string_lossy()).is_some() {
                 return Ok(self.new_scope(Some(parent), path, Some(namespace)));
             }
         }

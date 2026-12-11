@@ -80,7 +80,7 @@ const main := fn => {
 
 	match JsonValue.parse("{bad json") {
 		.Ok : _ => print("bad parse"),
-		.Err : _ => print("err ok")
+		_ => print("err ok")
 	};
 
 	match JsonValue.parse("[1,2]") {

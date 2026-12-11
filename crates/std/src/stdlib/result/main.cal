@@ -1,20 +1,20 @@
 @pure
 @overload("as") fn<E, T>(self : E!T) -> gen:<T> => match self {
 	.Ok : let x => return x,
-	.Err : _ => return
+	_ => return
 };
 
 impl<E, T> result:<E, T> {
 	@pure
 	const is_ok := fn (self : E!T) -> bool => match self {
 		.Ok : _ => return true,
-		.Err : _ => return false
+		_ => return false
 	};
 
 	@pure
 	const is_err := fn (self : E!T) -> bool => match self {
 		.Ok : _ => return false,
-		.Err : _ => return true
+		_ => return true
 	};
 
 	@pure

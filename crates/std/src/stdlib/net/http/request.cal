@@ -1,0 +1,77 @@
+import * from std::str;
+import * from std::net::tcp;
+import * from header;
+
+type HttpRequest := struct {
+	method : str,
+	path : str,
+	query : str,
+	version : str,
+	headers : Header,
+	body : str
+};
+
+impl HttpRequest {
+	const read := fn (stream : TcpStream) -> str!HttpRequest => {
+		let request_line := try stream.read_line() =>
+			return err("failed to read request line");
+
+		let parts := split(request_line.trim(), " ");
+
+		if len(parts) < 3 =>
+			return err("invalid request line");
+
+		let qp := split(parts[1]!, "?");
+		let mut query := "";
+		
+		for i in 1..len(qp) => {
+			query &= if i > 1 => "?" else => "";
+			query &= qp[i]!;
+		};
+
+		let mut raw_headers := list:<str>[];
+		let mut done := false;
+
+		for !done => {
+			let line := try stream.read_line() =>
+				return err("failed to read header");
+
+			let trimmed := line.trim();
+
+			if trimmed = "" => done := true
+			else => raw_headers <<= trimmed;
+		};
+
+		let headers := Header { data : raw_headers };
+
+		let content_length : uint = match headers["content-length"] {
+			.Some : let v => v as! uint,
+			_ => 0u,
+		};
+
+		let mut body := "";
+		for len(body) < content_length => {
+			let chunk := try stream.read((content_length - len(body)) as! int) => return err("failed to read body");
+			if len(chunk) = 0u => break else => body &= chunk;
+		};
+
+		return ok(HttpRequest {
+			method : parts[0]!,
+			path : qp[0]!,
+			query : query,
+			version : parts[2]!,
+			headers,
+			body : body,
+		});
+	};
+
+	const header := fn (self : Self, name : str) -> str? =>
+		return self.headers[name];
+
+	const content_length := fn (self : Self) -> uint => {
+		match self.headers["content-length"] {
+			.Some : let v => return v as! uint,
+			_ => return 0u,
+		};
+	};
+}

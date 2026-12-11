@@ -1,0 +1,72 @@
+import * from std::str;
+
+// TODO Get a complete list. This is just a few I think will be helpful for now
+type MimeType := enum {
+	Text,
+	Html,
+	Css,
+	Csv,
+	Markdown,
+	Json,
+	Xml,
+	Javascript,
+	FormUrlEncoded,
+	MultipartFormData,
+	OctetStream,
+	Pdf,
+	Png,
+	Jpeg,
+	Gif,
+	Webp,
+	Svg,
+	EventStream,
+	Custom : str,
+}
+
+@overload("as") fn(self : MimeType) -> null!str => {
+	match self {
+		.Text => return ok("text/plain"),
+		.Html => return ok("text/html"),
+		.Css => return ok("text/css"),
+		.Csv => return ok("text/csv"),
+		.Markdown => return ok("text/markdown"),
+		.Json => return ok("application/json"),
+		.Xml => return ok("application/xml"),
+		.Javascript => return ok("text/javascript"),
+		.FormUrlEncoded => return ok("application/x-www-form-urlencoded"),
+		.MultipartFormData => return ok("multipart/form-data"),
+		.OctetStream => return ok("application/octet-stream"),
+		.Pdf => return ok("application/pdf"),
+		.Png => return ok("image/png"),
+		.Jpeg => return ok("image/jpeg"),
+		.Gif => return ok("image/gif"),
+		.Webp => return ok("image/webp"),
+		.Svg => return ok("image/svg+xml"),
+		.EventStream => return ok("text/event-stream"),
+		.Custom : let x => return ok(x),
+	}
+}
+
+@overload("as") fn(self : str) -> str!MimeType => {
+	match self.trim().lowercase() {
+		"text/plain" => return ok(MimeType.Text),
+		"text/html" => return ok(MimeType.Html),
+		"text/css" => return ok(MimeType.Css),
+		"text/csv" => return ok(MimeType.Csv),
+		"text/markdown" => return ok(MimeType.Markdown),
+		"application/json" => return ok(MimeType.Json),
+		"application/xml" => return ok(MimeType.Xml),
+		"text/javascript" => return ok(MimeType.Javascript),
+		"application/x-www-form-urlencoded" => return ok(MimeType.FormUrlEncoded),
+		"multipart/form-data" => return ok(MimeType.MultipartFormData),
+		"application/octet-stream" => return ok(MimeType.OctetStream),
+		"application/pdf" => return ok(MimeType.Pdf),
+		"image/png" => return ok(MimeType.Png),
+		"image/jpeg" => return ok(MimeType.Jpeg),
+		"image/gif" => return ok(MimeType.Gif),
+		"image/webp" => return ok(MimeType.Webp),
+		"image/svg+xml" => return ok(MimeType.Svg),
+		"text/event-stream" => return ok(MimeType.EventStream),
+		let e => return ok(MimeType.Custom : e),
+	}
+}

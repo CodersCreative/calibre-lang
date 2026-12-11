@@ -122,7 +122,7 @@ const to_json := fn <T> (value : T) -> str!JsonValue => {
 		.Some : let n => {
 			match n as int {
 				.Ok : let i => return ok(i),
-				.Err : _ => return err("json number is not representable as int")
+				_ => return err("json number is not representable as int")
 			};
 		},
 		.None => return err("json value is not a number")

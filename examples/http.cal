@@ -1,5 +1,18 @@
-import * from std::net;
+import * from std::net::tcp;
+import * from std::net::http;
 import * from std::time;
+
+const handler := fn (req : HttpRequest) -> str!HttpResponse => {
+	print("server saw => " & req.method & " " & req.path);
+	match req.header("host") {
+		.Some : let v => print("host header => " & v),
+		_ => {},
+	};
+
+	return ok(HttpResponse.new(HttpStatus.OK, "hello from calibre http server")
+		.with_content_type(MimeType.Text)
+		.with_header("Connection", "close"));
+};
 
 const main := fn => {
 	let listener := try Tcp.listen("127.0.0.1", 41001) => panic("tcp listen failed");
@@ -15,21 +28,11 @@ const main := fn => {
 	
 	defer wg.wait()
 	
-	let stream := try Tcp.accept(listener) => panic("tcp accept failed");
-	print("server accepted connection");
-	let body := "hello from calibre http server";
-	
-	let resp := HttpResponse.new(HttpStatus.OK, body)
-		.with_content_type(MimeType.Text)
-		.with_header("Connection", "close");
-
-	let _ := try resp.write(stream) => panic("http write failed");
-	print("server sent => " & body);
-	try stream.close() => panic("tcp close failed");
+	try Http.serve_once(listener, handler) => panic("http serve failed");
 	
 	let real := Http.client("api.namefake.com", 443);
 	let resp := try real.get("/") => panic("http request failed");
 	print("namefake status => " & (resp.status as! uint) & " " & (resp.status as! str));
-	print("namefake headers => " & resp.headers.join("\n"));
+	print("namefake headers => " & resp.headers.data.join("\n"));
 	print("namefake body => " & resp.body);
 };

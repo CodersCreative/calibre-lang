@@ -1,0 +1,56 @@
+import * from std::str;
+import * from std::option;
+
+@default
+type Header := struct {
+	data : list:<str>
+}
+
+@overload("[]") fn(self : Header, name : str) -> str? => {
+	let prefix := name.trim().lowercase() & ":";
+	
+	for h in self.data => {
+		let lower := h.lowercase();
+
+		if starts_with(lower, prefix) =>
+			return some(h.split_at(len(prefix) as! int).1.trim());
+	};
+
+	return none;
+};
+
+impl Header {
+	const new := fn () -> Self =>
+		return Self { data : list:<str>[] };
+
+	const push := fn (self : Self.mut, name : str, value : str) =>
+		self.data <<= name & ": " & value;
+
+	const with := fn (self : Self, name : str, value : str) -> Self => {
+		let mut next := Self {
+			data : list:<str>[h for h in self.data]
+		};
+		
+		next.push(name, value);
+		return next;
+	};
+
+	const has := fn (self : Self, name : str) -> bool =>
+		return self[name].is_some();
+
+	const is_empty := fn (self : Self) -> bool =>
+		return len(self.data) = 0u;
+
+	const len := fn (self : Self) -> uint =>
+		return len(self.data);
+
+	const build := fn (self : Self) -> str => {
+		let mut out := "";
+		
+		for h in self.data => {
+			out &= h & "\n";
+		};
+
+		return out;
+	};
+}

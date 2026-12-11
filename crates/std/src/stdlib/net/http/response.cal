@@ -1,0 +1,67 @@
+import * from std::str;
+import * from std::net::tcp;
+import * from header;
+import * from status;
+import * from mime;
+
+@builder
+type HttpResponse := struct {
+	status : HttpStatus,
+	headers : Header,
+	body : str
+};
+
+impl HttpResponse {
+	const from_parts := fn(parts : <uint, list:<str>, str>) -> Self => 
+		return Self {
+			status : parts.0 as! HttpStatus,
+			headers : Header { data : parts.1 },
+			body : parts.2,
+		};
+
+	const new := fn (status : HttpStatus, body : str = "") -> Self => 
+		return Self {
+			status,
+			headers : Header { data : list:<str>[] },
+			body
+		};
+
+	const with_header := fn (self : Self, name : str, value : str) -> Self => {
+		let mut headers := Header {
+			data : list:<str>[h for h in self.headers.data]
+		};
+		
+		headers.push(name, value);
+
+		return Self {
+			status : self.status,
+			headers,
+			body : self.body
+		};
+	};
+
+	const with_content_type := fn (self : Self, mime : MimeType) -> Self =>
+		return self.with_header("Content-Type", mime as! str);
+
+	const redirect := fn (status : HttpStatus, url : str) -> Self =>
+		return Self { status : status, headers : Header.default(), body : "" }.with_header("Location", url);
+
+	const build := fn (self : Self) -> str => {
+		let mut out := "HTTP/1.1 " & (self.status as! uint) & " " & (self.status as! str) & "\r\n";
+
+		for h in self.headers.data =>
+			out &= h & "\r\n";
+
+		if !self.headers.has("content-length") =>
+			out &= "Content-Length: " & len(self.body) & "\r\n";
+			
+		out &= "\r\n" & self.body;
+
+		return out;
+	};
+
+	const write := fn (self : Self, stream : TcpStream) -> str!uint => {
+		let n : uint = try tcp_write(stream.inner, self.build());
+		return ok(n);
+	};
+}

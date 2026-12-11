@@ -1,0 +1,212 @@
+import * from std::str;
+import Header from header;
+import * from method;
+import * from response;
+
+type HttpClient := struct {
+	host : str,
+	port : int,
+	headers : Header,
+	scheme : str
+};
+
+type Http := struct;
+
+@pure
+const strip_prefix := fn (s prefix : str) -> str => {
+	let parts := split(s, prefix);
+	
+	if len(parts) <= 1 =>
+		return s;
+
+	let mut out := "";
+	let mut idx := 1;
+	
+	for idx < len(parts) => {
+		if idx > 1 =>
+			out &= prefix;
+
+		out &= parts[idx]!;
+		idx += 1;
+	};
+	
+	return out;
+};
+
+@pure
+const default_port := fn (scheme : str) -> int => if scheme = "https" => return 443 else => return 80;
+
+@pure
+const normalize_host := fn (mut host : str) -> str => {
+	if starts_with(host, "https://") =>
+		host := strip_prefix(host, "https://");
+	
+	if starts_with(host, "http://") =>
+		host := strip_prefix(host, "http://");
+
+	return host;
+};
+
+@pure
+const infer_scheme :=
+	fn (host : str, port : int) -> str => {
+		if starts_with(host, "https://") || port = 443 =>
+			return "https"
+		else =>
+			return "http"
+	};
+
+@pure
+const build_url := fn (scheme host : str, port : int, path : str) -> str => {
+	let mut url := scheme & "://" & host;
+
+	if port != default_port(scheme) =>
+		url &= ":" & port;
+
+	if starts_with(path, "/") =>
+		url &= path else => url &= "/" & path;
+	
+	return url;
+};
+
+const merge_headers := fn (base extra : Header) -> Header => {
+	let mut data := list:<str>[h for h in base.data];
+	
+	for h in extra.data =>
+		data <<= h;
+
+	return Header { data };
+};
+
+impl Http {
+	const client := fn (host : str, port : int = 0) -> HttpClient => {
+		let scheme := infer_scheme(host, port);
+		let resolved_port := default_port(scheme) if port <= 0 else port;
+		
+		let client := HttpClient {
+			host : normalize_host(host),
+			port : resolved_port,
+			headers : Header.default(),
+			scheme
+		};
+
+		return client;
+	};
+
+	@pure
+	const with_scheme := fn (host : str, port : int = 0, scheme : str) -> HttpClient => {
+		let resolved_port := default_port(scheme) if port <= 0 else port;
+		
+		let client := HttpClient {
+			host : normalize_host(host),
+			port : resolved_port,
+			headers : Header.default(),
+			scheme
+		};
+
+		return client;
+	};
+
+
+	const get := fn (url : str) -> str!HttpResponse => {
+		let parts : <uint, list:<str>, str> =
+			try http_request_headers("GET", url, "", "");
+
+		return ok(HttpResponse.from_parts(parts));
+	};
+
+	const post := fn (url payload : str = "") -> str!HttpResponse => {
+		let parts : <uint, list:<str>, str> =
+			try http_request_headers("POST", url, payload, "");
+
+		return ok(HttpResponse.from_parts(parts));
+	};
+
+	const request := fn (method : HttpMethod, url : str, payload : str = "", headers : Header = Header.default()) -> str!HttpResponse =>
+		return Http.request_str(method as! str, url, payload, headers);
+
+	const request_str := fn (method : str, url : str, payload : str = "", headers : Header = Header.default()) -> str!HttpResponse => {
+		let parts : <uint, list:<str>, str> =
+			try http_request_headers(method, url, payload, headers.build());
+
+		return ok(HttpResponse.from_parts(parts));
+	};
+};
+
+impl HttpClient {
+	const new := fn (host : str, port : int = 0) -> HttpClient => return Http.client(host, port);
+
+	const with_scheme := fn (host : str, port : int = 0, scheme : str) -> HttpClient =>
+		return Http.with_scheme(host, port, scheme);
+
+	const with_header := fn (self : HttpClient, name : str, value : str) -> HttpClient =>
+		return HttpClient {
+			host : self.host,
+			port : self.port,
+			headers : self.headers.with(name, value),
+			scheme : self.scheme
+		};
+
+	const header := fn (self : HttpClient.mut, name : str, value : str) =>
+		self.headers.push(name, value);
+
+	const base_url := fn (self : HttpClient) -> str => return build_url(
+		self.scheme,
+		self.host,
+		self.port,
+		"/"
+	);
+
+	const request := fn (self : HttpClient, method : HttpMethod, path : str, body : str = "", headers : Header = Header.default()) -> str!HttpResponse =>
+		return self.request_str(
+			method as! str,
+			path,
+			body,
+			headers
+		);
+
+	const request_str := fn (self : HttpClient, method : str, path : str, body : str = "", headers : Header = Header.default()) -> str!HttpResponse => {
+		let url := build_url(
+			self.scheme,
+			self.host,
+			self.port,
+			path
+		);
+
+		let parts : <uint, list:<str>, str> =
+			try http_request_headers(
+				method,
+				url,
+				body,
+				merge_headers(self.headers, headers).build()
+			);
+
+		return ok(HttpResponse.from_parts(parts));
+	};
+
+	const get := fn (self : HttpClient, path : str) -> str!HttpResponse =>
+		return self.request(HttpMethod.Get, path, "");
+
+	const head := fn (self : HttpClient, path : str) -> str!HttpResponse =>
+		return self.request(HttpMethod.Head, path, "");
+
+	const post := fn (self : HttpClient, path body : str = "") -> str!HttpResponse =>
+		return self.request(HttpMethod.Post, path, body);
+
+	const put := fn (self : HttpClient, path body : str = "") -> str!HttpResponse =>
+		return self.request(HttpMethod.Put, path, body);
+
+	const patch := fn (self : HttpClient, path body : str = "") -> str!HttpResponse =>
+		return self.request(HttpMethod.Patch, path, body);
+
+	const delete := fn (self : HttpClient, path : str) -> str!HttpResponse =>
+		return self.request(HttpMethod.Delete, path, "");
+};
+
+const request_headers := fn (method url body headers : str) -> str!str => {
+	let parts := try http_request_headers(method, url, body, headers);
+	return ok(parts.2);
+};
+
+@pure
+const http := fn (host : str, port : int = 0) -> HttpClient => return Http.client(host, port);

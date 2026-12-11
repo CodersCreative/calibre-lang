@@ -1,0 +1,82 @@
+type TcpStream := struct { inner : host };
+type TcpListener := struct { inner : host };
+
+type Tcp := struct;
+
+impl Tcp {
+	const connect := fn (host : str, port : int = 80) -> str!TcpStream => {
+		let inner : host = try tcp_connect(host, port);
+		return ok(TcpStream { inner });
+	};
+
+	const listen := fn (host : str, port : int = 8080) -> str!TcpListener => {
+		let inner : host = try tcp_listen(host, port);
+		return ok(TcpListener { inner });
+	};
+
+	const accept := fn (listener : TcpListener) -> str!TcpStream => {
+		let inner : host = try tcp_accept(listener.inner);
+		return ok(TcpStream { inner });
+	};
+
+	const read := fn (stream : TcpStream, size : int = 4096) -> str!str => {
+		let data : str = try tcp_read(stream.inner, size);
+		return ok(data);
+	};
+
+	const read_line := fn (stream : TcpStream) -> str!str => {
+		let data : str = try tcp_read_line(stream.inner);
+		return ok(data);
+	};
+
+	const write := fn (stream : TcpStream, data : str) -> str!uint => {
+		let n : uint = try tcp_write(stream.inner, data);
+		return ok(n);
+	};
+
+	const close := fn (stream : TcpStream) -> str!null => {
+		try tcp_close(stream.inner);
+		return ok(null);
+	};
+};
+
+impl TcpStream {
+	const connect := fn (host : str, port : int = 80) -> str!TcpStream =>
+		return Tcp.connect(host, port);
+
+	const read := fn (self : TcpStream, size : int = 4096) -> str!str => {
+		let data : str = try tcp_read(self.inner, size);
+		return ok(data);
+	};
+
+	const read_line := fn (self : TcpStream) -> str!str => {
+		let data : str = try tcp_read_line(self.inner);
+		return ok(data);
+	};
+
+	const write := fn (self : TcpStream, data : str) -> str!uint => {
+		let n : uint = try tcp_write(self.inner, data);
+		return ok(n);
+	};
+
+	const close := fn (self : TcpStream) -> str!null => {
+		try tcp_close(self.inner);
+		return ok(null);
+	};
+};
+
+impl TcpListener {
+	const listen := fn (host : str, port : int = 8080) -> str!TcpListener =>
+		return Tcp.listen(host, port);
+
+	const accept := fn (self : TcpListener) -> str!TcpStream => {
+		let inner : host = try tcp_accept(self.inner);
+		return ok(TcpStream { inner });
+	};
+};
+
+const connect := fn (host : str, port : int = 80) -> str!TcpStream =>
+	return Tcp.connect(host, port);
+
+const listen := fn (host : str, port : int = 8080) -> str!TcpListener =>
+	return Tcp.listen(host, port);

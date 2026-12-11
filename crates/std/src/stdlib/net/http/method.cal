@@ -1,0 +1,43 @@
+import * from std::str;
+
+type HttpMethod := enum {
+	@default
+	Get,
+	Head,
+	Post,
+	Put,
+	Patch,
+	Delete,
+	Connect,
+	Options,
+	Trace,
+}
+
+@overload("as") fn(self : HttpMethod) -> null!str => {
+	match self {
+		.Get => return ok("GET"),
+		.Head => return ok("HEAD"),
+		.Post => return ok("POST"),
+		.Put => return ok("PUT"),
+		.Patch => return ok("PATCH"),
+		.Delete => return ok("DELETE"),
+		.Connect => return ok("CONNECT"),
+		.Options => return ok("OPTIONS"),
+		.Trace => return ok("TRACE"),
+	}
+}
+
+@overload("as") fn(self : str) -> str!HttpMethod => {
+	match self.trim() {
+		"GET" => return ok(HttpMethod.Get),
+		"HEAD" => return ok(HttpMethod.Head),
+		"POST" => return ok(HttpMethod.Post),
+		"PUT" => return ok(HttpMethod.Put),
+		"PATCH" => return ok(HttpMethod.Patch),
+		"DELETE" => return ok(HttpMethod.Delete),
+		"CONNECT" => return ok(HttpMethod.Connect),
+		"OPTIONS" => return ok(HttpMethod.Options),
+		"TRACE" => return ok(HttpMethod.Trace),
+		let e => return err("Method not allowed : " & e);
+	}
+}

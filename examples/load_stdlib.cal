@@ -9,7 +9,7 @@ import * from std::json;
 import * from std::libc;
 import * from std::list;
 import * from std::math;
-import * from std::net;
+import * from std::net::tcp;
 import * from std::option;
 import * from std::process;
 import * from std::random;
