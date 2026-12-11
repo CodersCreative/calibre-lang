@@ -320,6 +320,77 @@ type HttpStatus := enum {
 	}
 }
 
+// TODO Get a complete list. This is just a few I think will be helpful for now
+type MimeType := enum {
+	Text,
+	Html,
+	Css,
+	Csv,
+	Markdown,
+	Json,
+	Xml,
+	Javascript,
+	FormUrlEncoded,
+	MultipartFormData,
+	OctetStream,
+	Pdf,
+	Png,
+	Jpeg,
+	Gif,
+	Webp,
+	Svg,
+	EventStream,
+	Custom : str,
+}
+
+@overload("as") fn(self : MimeType) -> null!str => {
+	match self {
+		.Text => return ok("text/plain"),
+		.Html => return ok("text/html"),
+		.Css => return ok("text/css"),
+		.Csv => return ok("text/csv"),
+		.Markdown => return ok("text/markdown"),
+		.Json => return ok("application/json"),
+		.Xml => return ok("application/xml"),
+		.Javascript => return ok("text/javascript"),
+		.FormUrlEncoded => return ok("application/x-www-form-urlencoded"),
+		.MultipartFormData => return ok("multipart/form-data"),
+		.OctetStream => return ok("application/octet-stream"),
+		.Pdf => return ok("application/pdf"),
+		.Png => return ok("image/png"),
+		.Jpeg => return ok("image/jpeg"),
+		.Gif => return ok("image/gif"),
+		.Webp => return ok("image/webp"),
+		.Svg => return ok("image/svg+xml"),
+		.EventStream => return ok("text/event-stream"),
+		.Custom : let x => return ok(x),
+	}
+}
+
+@overload("as") fn(self : str) -> str!MimeType => {
+	match self.trim().lowercase() {
+		"text/plain" => return ok(MimeType.Text),
+		"text/html" => return ok(MimeType.Html),
+		"text/css" => return ok(MimeType.Css),
+		"text/csv" => return ok(MimeType.Csv),
+		"text/markdown" => return ok(MimeType.Markdown),
+		"application/json" => return ok(MimeType.Json),
+		"application/xml" => return ok(MimeType.Xml),
+		"text/javascript" => return ok(MimeType.Javascript),
+		"application/x-www-form-urlencoded" => return ok(MimeType.FormUrlEncoded),
+		"multipart/form-data" => return ok(MimeType.MultipartFormData),
+		"application/octet-stream" => return ok(MimeType.OctetStream),
+		"application/pdf" => return ok(MimeType.Pdf),
+		"image/png" => return ok(MimeType.Png),
+		"image/jpeg" => return ok(MimeType.Jpeg),
+		"image/gif" => return ok(MimeType.Gif),
+		"image/webp" => return ok(MimeType.Webp),
+		"image/svg+xml" => return ok(MimeType.Svg),
+		"text/event-stream" => return ok(MimeType.EventStream),
+		let e => return ok(MimeType.Custom : e),
+	}
+}
+
 type TcpStream := struct { inner : host };
 type TcpListener := struct { inner : host };
 
@@ -337,6 +408,38 @@ impl HttpResponse {
 			headers : parts.1,
 			body : parts.2,
 		};
+
+	const new := fn (status : HttpStatus, body : str = "") -> Self =>
+		return Self { status : status, headers : list:<str>[], body : body };
+
+	const with_header := fn (self : Self, name : str, value : str) -> Self => {
+		let mut next := Self { status : self.status, headers : list:<str>[h for h in self.headers], body : self.body };
+		next.headers <<= name & ": " & value;
+		return next;
+	};
+
+	const with_content_type := fn (self : Self, mime : MimeType) -> Self =>
+		return self.with_header("Content-Type", mime as! str);
+
+	const build := fn (self : Self) -> str => {
+		let mut out := "HTTP/1.1 " & (self.status as! uint) & " " & (self.status as! str) & "\r\n";
+		let mut has_content_length := false;
+
+		for h in self.headers => {
+			if starts_with(h.lowercase(), "content-length:") => has_content_length := true;
+			out &= h & "\r\n";
+		};
+
+		if !has_content_length => out &= "Content-Length: " & len(self.body) & "\r\n";
+		out &= "\r\n" & self.body;
+
+		return out;
+	};
+
+	const write := fn (self : Self, stream : TcpStream) -> str!uint => {
+		let n : uint = try tcp_write(stream.inner, self.build());
+		return ok(n);
+	};
 }
 
 type HttpClient := struct {

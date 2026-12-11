@@ -18,9 +18,12 @@ const main := fn => {
 	let stream := try Tcp.accept(listener) => panic("tcp accept failed");
 	print("server accepted connection");
 	let body := "hello from calibre http server";
-	let status := HttpStatus.OK;
-	let resp := "HTTP/1.1 " & (status as! uint) & " " & (status as! str) & "\nContent-Type: text/plain\nConnection: close\n\n" & body;
-	let _ := try stream.write(resp) => panic("tcp write failed");
+	
+	let resp := HttpResponse.new(HttpStatus.OK, body)
+		.with_content_type(MimeType.Text)
+		.with_header("Connection", "close");
+
+	let _ := try resp.write(stream) => panic("http write failed");
 	print("server sent => " & body);
 	try stream.close() => panic("tcp close failed");
 	
