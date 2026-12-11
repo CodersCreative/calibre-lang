@@ -3,7 +3,15 @@
 	for i in len(self) => return self[i]!;
 
 @pure
+@overload("as") fn<T, N : int>(self : T:<N>.mut) -> gen:<T.mut> =>
+	for i in len(self) => return self[i]!;
+
+@pure
 @overload("as") fn<T, R : int, C : int>(self : T:<R, C>) -> gen:<T:<C>> =>
+	for i in len(self) => return self[i]!;
+
+@pure
+@overload("as") fn<T, R : int, C : int>(self : T:<R, C>.mut) -> gen:<T:<C>.mut> =>
 	for i in len(self) => return self[i]!;
 
 impl<T, N : int> T:<N> {

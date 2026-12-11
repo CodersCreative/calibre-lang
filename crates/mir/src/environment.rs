@@ -105,7 +105,7 @@ impl MiddleEnvironment {
                 .map(|x| x.to_string())
                 .collect::<Vec<String>>()
                 .join("_"),
-            return_type.to_string()
+            return_type
         ));
 
         let data_type = MirDataType::Function {
