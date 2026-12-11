@@ -1028,16 +1028,7 @@ impl AstCallLowering for AstCall {
             .resolve(scope, &field, ResolutionOptions::default().with_dollar())?
             .unwrap_dollar();
 
-        let base_type = base.type_of(env, scope, span);
-        let is_instance_call = base_type.is_some();
-
-        let base_type = base_type.or_else(|| {
-            if let AstNodeType::Identifier(ident) = &base.node_type {
-                env.resolve_to_data_type(scope, &ident.value).ok()
-            } else {
-                None
-            }
-        });
+        let (base_type, is_instance_call) = env.resolve_member_base_type(scope, span, &base);
 
         if let Some(ty) = base_type {
             if let Some((member, bindings)) =
@@ -1549,17 +1540,11 @@ impl MirLowering for AstCall {
                 .unwrap_dollar();
 
             if !member_name.is_empty()
-                && let Some(data_type) = &base.type_of(env, scope, span).or_else(|| {
-                    if let AstNodeType::Identifier(id) = &base.node_type {
-                        env.resolve_to_data_type(scope, &id.value).ok()
-                    } else {
-                        None
-                    }
-                })
+                && let Some(data_type) = env.resolve_member_base_type(scope, span, base).0
             {
                 if let Some((member, bindings)) = env
                     .typing
-                    .find_impl_member_with_subst(data_type, member_name)
+                    .find_impl_member_with_subst(&data_type, member_name)
                 {
                     let symbol_name = member.symbol_name.clone();
                     let generic_params = env
@@ -1611,7 +1596,7 @@ impl MirLowering for AstCall {
                     }
                 }
 
-                if let Some(data_type) = env.resolve_member_fn_type(data_type, &member_name) {
+                if let Some(data_type) = env.resolve_member_fn_type(&data_type, &member_name) {
                     return data_type.apply_callable();
                 }
 

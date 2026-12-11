@@ -14,7 +14,7 @@ use calibre_parser::{
     Span,
     ast::{
         Operator,
-        idents::PotentialDollarIdentifier,
+        idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
             AstNode, AstNodeType,
             access::{AstField, AstIdentifier, AstIndex, AstScope},
@@ -56,9 +56,9 @@ impl MirLowering for AstField {
             )?
             .unwrap_dollar();
 
-        if let AstNodeType::Identifier(ident) = &self.base.node_type
-            && let Ok(ty) = env.resolve_to_data_type(scope, &ident.value)
-        {
+        let base_type = env.resolve_named_base_type(scope, &self.base);
+
+        if let Some(ty) = base_type {
             if let Some(member) = env.typing.find_impl_member(&ty, field_name) {
                 let symbol_name = member.symbol_name.clone();
                 return lower_impl_member(env, scope, span, &symbol_name, data_type);
@@ -70,10 +70,18 @@ impl MirLowering for AstField {
                     .find_object_from_type_key(&identifier)
                     .map(|x| &x.object_type)
             {
+                let type_name = identifier.name().to_string();
+                let ident = PotentialGenericTypeIdentifier::Identifier(
+                    PotentialDollarIdentifier::Identifier(ParserText::new(
+                        span,
+                        type_name.as_str(),
+                    )),
+                );
+
                 return AstNode::new(
                     span,
                     AstNodeType::EnumExpression(AstEnum {
-                        identifier: Some(ident.value.clone()),
+                        identifier: Some(ident),
                         value: PotentialDollarIdentifier::new(span, field_name),
                         data: None,
                     }),
@@ -82,24 +90,13 @@ impl MirLowering for AstField {
             }
         }
 
-        let middle =
-            MiddleNode::new(
-                MiddleNodeType::FieldAccess(MirField {
-                    base: Box::new(self.base.clone().lower(env, scope, span, None).map_err(
-                        |_| {
-                            env.context.err_at_span(
-                                span,
-                                MiddleErr::FieldAccess(
-                                    self.base.to_string(),
-                                    field_name.to_string(),
-                                ),
-                            )
-                        },
-                    )?),
-                    field: field_name,
-                }),
-                span,
-            );
+        let middle = MiddleNode::new(
+            MiddleNodeType::FieldAccess(MirField {
+                base: Box::new(self.base.clone().lower(env, scope, span, None)?),
+                field: field_name,
+            }),
+            span,
+        );
 
         let Some(ty) = self.base.type_of(env, scope, span) else {
             //TODO Fix monomorphization and remove this
@@ -154,13 +151,7 @@ impl MirLowering for AstField {
         scope: ScopeId,
         span: Span,
     ) -> Option<MirDataType> {
-        let ty = self.base.type_of(env, scope, span).or_else(|| {
-            if let AstNodeType::Identifier(id) = &self.base.node_type {
-                env.resolve_to_data_type(scope, &id.value).ok()
-            } else {
-                None
-            }
-        })?;
+        let ty = env.resolve_member_base_type(scope, span, &self.base).0?;
 
         let member = env
             .resolve(
@@ -179,6 +170,175 @@ impl MirLowering for AstField {
     }
 }
 
+enum ScopePathMember {
+    Scope(ScopeId),
+    Value(VariableKey, ScopeId),
+    Type(MirDataType, ScopeId),
+}
+
+impl ScopePathMember {
+    pub(crate) fn lookup(env: &MiddleEnvironment, scope: ScopeId, name: &Ustr) -> Option<Self> {
+        let scope_ref = env.scoping.scope_or_err(scope).ok()?;
+
+        if let Some(key) = scope_ref.mappings.get(name) {
+            return Some(ScopePathMember::Value(key.clone(), scope));
+        }
+
+        if let Some(ty) = scope_ref.type_mappings.get(name) {
+            return Some(ScopePathMember::Type(ty.clone(), scope));
+        }
+
+        if let Ok(child) = env.scoping.get_scope_from_children(scope, name) {
+            return Some(ScopePathMember::Scope(child));
+        }
+
+        None
+    }
+}
+
+fn peel_scope_path<'a>(
+    env: &MiddleEnvironment,
+    scope: ScopeId,
+    segments: &'a [Ustr],
+) -> Option<(ScopeId, &'a [Ustr])> {
+    for i in (1..=segments.len()).rev() {
+        if let Ok(module_scope) = env.resolve_module_scope(scope, &segments[..i]) {
+            return Some((module_scope, &segments[i..]));
+        }
+    }
+
+    None
+}
+
+pub(crate) enum ScopePathResolution {
+    Scope(ScopeId),
+    Value(VariableKey, ScopeId),
+    Type(MirDataType),
+    TypeMember(MirDataType, Ustr, ScopeId),
+}
+
+impl ScopePathResolution {
+    pub(crate) fn resolve(
+        env: &MiddleEnvironment,
+        scope: ScopeId,
+        segments: &[Ustr],
+        member: &Ustr,
+    ) -> Result<ScopePathResolution, MiddleErr> {
+        let mut full = segments.to_vec();
+        full.push(*member);
+
+        let (module_scope, rest) = peel_scope_path(env, scope, &full).ok_or_else(|| {
+            for i in (1..=full.len()).rev() {
+                if env.get_scope_list(scope, &full[..i]).is_ok() {
+                    return env.context.err_at_current(MiddleErr::ScopeNotImported(
+                        full[..i]
+                            .iter()
+                            .map(|x| x.to_string())
+                            .collect::<Vec<_>>()
+                            .join("::"),
+                    ));
+                }
+            }
+
+            env.context.err_at_current(MiddleErr::Scope(
+                full.iter()
+                    .map(|x| x.to_string())
+                    .collect::<Vec<_>>()
+                    .join("::"),
+            ))
+        })?;
+
+        match rest {
+            [] => Err(env
+                .context
+                .err_at_current(MiddleErr::Scope(member.to_string()))),
+            [name] => match ScopePathMember::lookup(env, module_scope, name) {
+                Some(ScopePathMember::Scope(child)) => {
+                    if env.scoping.is_scope_imported(scope, child) {
+                        Ok(ScopePathResolution::Scope(child))
+                    } else {
+                        Err(env
+                            .context
+                            .err_at_current(MiddleErr::ScopeNotImported(name.to_string())))
+                    }
+                }
+                Some(ScopePathMember::Value(key, s)) => Ok(ScopePathResolution::Value(key, s)),
+                Some(ScopePathMember::Type(ty, _)) => Ok(ScopePathResolution::Type(ty)),
+                None => Err(env
+                    .context
+                    .err_at_current(MiddleErr::Object(name.to_string()))),
+            },
+            [type_name, assoc] => match ScopePathMember::lookup(env, module_scope, type_name) {
+                Some(ScopePathMember::Type(ty, s)) => {
+                    Ok(ScopePathResolution::TypeMember(ty, *assoc, s))
+                }
+                _ => Err(env
+                    .context
+                    .err_at_current(MiddleErr::Scope(type_name.to_string()))),
+            },
+            _ => Err(env
+                .context
+                .err_at_current(MiddleErr::Scope(rest[0].to_string()))),
+        }
+    }
+
+    pub(crate) fn resolve_type(
+        env: &MiddleEnvironment,
+        scope: ScopeId,
+        segments: &[Ustr],
+    ) -> Result<MirDataType, MiddleErr> {
+        let Some((last, prefix)) = segments.split_last() else {
+            return Err(env.context.err_at_current(MiddleErr::Scope("".to_string())));
+        };
+
+        match Self::resolve(env, scope, prefix, last)? {
+            ScopePathResolution::Type(ty) | ScopePathResolution::TypeMember(ty, _, _) => Ok(ty),
+            _ => Err(env
+                .context
+                .err_at_current(MiddleErr::Object(last.to_string()))),
+        }
+    }
+}
+
+fn lower_type_member(
+    env: &mut MiddleEnvironment,
+    scope: ScopeId,
+    span: Span,
+    ty: &MirDataType,
+    member: &Ustr,
+    member_scope: ScopeId,
+    data_type: Option<MirDataType>,
+) -> Result<MiddleNode, MiddleErr> {
+    if let Some(m) = env.typing.find_impl_member(ty, member) {
+        let symbol_name = m.symbol_name.clone();
+        return lower_impl_member(env, scope, span, &symbol_name, data_type);
+    }
+
+    if let MirDataType::Struct { identifier, .. } = ty.unwrap_all_muts()
+        && let Some(obj) = env.typing.objects.get(identifier)
+        && let MiddleTypeDefType::Enum { .. } = &obj.object_type
+    {
+        let type_name = identifier.name().to_string();
+        let ident = PotentialGenericTypeIdentifier::Identifier(
+            PotentialDollarIdentifier::Identifier(ParserText::new(span, type_name.as_str())),
+        );
+
+        return AstNode::new(
+            span,
+            AstNodeType::EnumExpression(AstEnum {
+                identifier: Some(ident),
+                value: PotentialDollarIdentifier::new(span, member.to_string()),
+                data: None,
+            }),
+        )
+        .lower(env, member_scope, span, data_type);
+    }
+
+    Err(env
+        .context
+        .err_at_current(MiddleErr::Scope(member.to_string())))
+}
+
 impl MirLowering for AstScope {
     #[instrument(skip_all)]
     fn lower(
@@ -189,26 +349,47 @@ impl MirLowering for AstScope {
         data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
         let mut module_path = Vec::new();
-        if self.base.scope_access_path(&mut module_path)
-            && let Ok(new_scope) = env
-                .get_scope_list(scope, &module_path)
-                .or_else(|_| env.import_scope_list(scope, &module_path).map(|x| x.0))
-        {
-            let resolved = env
-                .resolve(
-                    new_scope,
-                    &self.field,
-                    ResolutionOptions::default().with_dollar(),
-                )?
-                .unwrap_dollar();
-
-            return AstNode::identifier(span, resolved).lower(env, new_scope, span, data_type);
+        if !self.base.scope_access_path(&mut module_path) {
+            return Err(MiddleErr::Scope(format!(
+                "Unable to resolve scope expression : {}::{}",
+                self.base, self.field
+            )));
         }
 
-        Err(MiddleErr::Scope(format!(
-            "Unable to resolve scope expression : {}::{}",
-            self.base, self.field
-        )))
+        let member = env
+            .resolve(
+                scope,
+                &self.field,
+                ResolutionOptions::default().with_dollar(),
+            )?
+            .unwrap_dollar();
+
+        match ScopePathResolution::resolve(env, scope, &module_path, &member)? {
+            ScopePathResolution::Value(key, member_scope) => {
+                if let Some(value) = env.symbols.constants.get(&key).cloned() {
+                    return value.lower(env, member_scope, span, data_type);
+                }
+
+                env.scoping
+                    .is_variable_moved(scope, &key)
+                    .map_err(|e| env.context.err_at_span(span, e))?;
+
+                Ok(MiddleNode::identifier(span, key))
+            }
+            ScopePathResolution::TypeMember(ty, assoc, member_scope) => {
+                lower_type_member(env, scope, span, &ty, &assoc, member_scope, data_type)
+            }
+            ScopePathResolution::Type(ty) => Err(env.context.err_at_span(
+                span,
+                MiddleErr::CannotInferFromExpression(format!(
+                    "type `{ty}` cannot be used as a value"
+                )),
+            )),
+            ScopePathResolution::Scope(child) => Err(env.context.err_at_span(
+                span,
+                MiddleErr::Scope(format!("{child} is a module, not a value")),
+            )),
+        }
     }
 
     fn type_of(
@@ -218,28 +399,64 @@ impl MirLowering for AstScope {
         _span: Span,
     ) -> Option<MirDataType> {
         let mut module_path = Vec::new();
-        if self.base.scope_access_path(&mut module_path)
-            && let Ok(member_scope) = env
-                .get_scope_list(scope, &module_path.clone())
-                .or_else(|_| env.import_scope_list(scope, &module_path).map(|x| x.0))
-        {
-            let resolved = env
-                .resolve(member_scope, &self.field, ResolutionOptions::idents())
-                .map(|x| x.unwrap_variable())
-                .ok()?;
-
-            return env
-                .symbols
-                .variables
-                .get(&resolved)
-                .map(|x| x.data_type.clone());
+        if !self.base.scope_access_path(&mut module_path) {
+            return None;
         }
 
-        None
+        let member = env
+            .resolve(
+                scope,
+                &self.field,
+                ResolutionOptions::default().with_dollar(),
+            )
+            .map(|x| x.unwrap_dollar())
+            .ok()?;
+
+        match ScopePathResolution::resolve(env, scope, &module_path, &member).ok()? {
+            ScopePathResolution::TypeMember(ty, assoc, _) => env
+                .typing
+                .find_impl_member(&ty, assoc)
+                .and_then(|m| env.symbols.variables.get(&m.symbol_name))
+                .map(|x| x.data_type.clone()),
+            ScopePathResolution::Value(key, _) => {
+                env.symbols.variables.get(&key).map(|x| x.data_type.clone())
+            }
+            ScopePathResolution::Type(..) | ScopePathResolution::Scope(_) => None,
+        }
     }
 }
 
 impl MiddleEnvironment {
+    fn resolve_named_base_type(&mut self, scope: ScopeId, base: &AstNode) -> Option<MirDataType> {
+        match &base.node_type {
+            AstNodeType::Identifier(ident) => self.resolve_to_data_type(scope, &ident.value).ok(),
+            AstNodeType::ScopeAccess(_) => {
+                let mut segments = Vec::new();
+                if base.scope_access_path(&mut segments) {
+                    ScopePathResolution::resolve_type(self, scope, &segments).ok()
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn resolve_member_base_type(
+        &mut self,
+        scope: ScopeId,
+        span: Span,
+        base: &AstNode,
+    ) -> (Option<MirDataType>, bool) {
+        let value_type = base.type_of(self, scope, span);
+        let is_instance_call = value_type.is_some();
+
+        (
+            value_type.or_else(|| self.resolve_named_base_type(scope, base)),
+            is_instance_call,
+        )
+    }
+
     fn range_len(&mut self, scope: ScopeId, index: &AstNode) -> Option<usize> {
         let AstNodeType::RangeDeclaration(AstRange {
             from,

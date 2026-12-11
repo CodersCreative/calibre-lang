@@ -219,19 +219,11 @@ impl Scoping {
         }
 
         self.add_scope(
-            MiddleScope {
-                fully_qualified_path: Arc::new(FullyQualifiedPath::get(self, parent, namespace)),
-                macros: UstrMap::default(),
-                macro_args: UstrMap::default(),
-                namespace: namespace.cloned().unwrap_or_default(),
-                mappings: UstrMap::default(),
-                type_mappings: UstrMap::default(),
-                children: UstrMap::default(),
-                moved: FxHashSet::default(),
-                defers: Vec::new(),
+            MiddleScope::new(
+                Arc::new(FullyQualifiedPath::get(self, parent, namespace)),
+                namespace.cloned().unwrap_or_default(),
                 path,
-                built: false,
-            },
+            ),
             parent,
         )
     }
@@ -385,6 +377,13 @@ impl Scoping {
         )))
     }
 
+    pub fn is_scope_imported(&self, scope: ScopeId, target: ScopeId) -> bool {
+        scope.ancestors(&self.scopes).any(|s| {
+            self.scope_or_err(s)
+                .is_ok_and(|x| x.imported_scopes.contains(&target))
+        })
+    }
+
     #[inline(always)]
     pub fn collect_defers_until(
         &self,
@@ -531,6 +530,7 @@ pub struct MiddleScope {
     pub fully_qualified_path: Arc<FullyQualifiedPath>,
     pub mappings: UstrMap<VariableKey>,
     pub type_mappings: UstrMap<MirDataType>,
+    pub type_aliases: UstrSet,
     pub macros: UstrMap<ScopeMacro>,
     pub macro_args: UstrMap<AstNode>,
     pub children: UstrMap<NodeId>,
@@ -538,9 +538,32 @@ pub struct MiddleScope {
     pub defers: Vec<AstNode>,
     pub built: bool,
     pub moved: FxHashSet<VariableKey>,
+    pub imported_scopes: FxHashSet<ScopeId>,
 }
 
 impl MiddleScope {
+    pub fn new(
+        fully_qualified_path: Arc<FullyQualifiedPath>,
+        namespace: Ustr,
+        path: PathBuf,
+    ) -> Self {
+        Self {
+            fully_qualified_path,
+            namespace,
+            mappings: UstrMap::default(),
+            type_mappings: UstrMap::default(),
+            type_aliases: UstrSet::default(),
+            macros: UstrMap::default(),
+            macro_args: UstrMap::default(),
+            children: UstrMap::default(),
+            path,
+            defers: Vec::new(),
+            built: false,
+            moved: FxHashSet::default(),
+            imported_scopes: FxHashSet::default(),
+        }
+    }
+
     #[inline(always)]
     pub fn path_or_fallback(&self) -> Ustr {
         let file = Ustr::from(&self.path.to_string_lossy());

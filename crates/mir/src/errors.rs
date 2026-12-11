@@ -38,6 +38,8 @@ pub enum MiddleErr {
     CantImport(String),
     #[error("Unable to find scope : {0:?}")]
     Scope(String),
+    #[error("Scope {0:?} has not been imported")]
+    ScopeNotImported(String),
     #[error("Unable to find variable : {0:?}")]
     Variable(String),
     #[error("Variable has been moved or dropped : {0:?}")]
@@ -184,6 +186,8 @@ pub enum MiddleErr {
         expected: usize,
         found: usize,
     },
+    #[error("Cannot implement methods on type alias `{0}` - impl the underlying type instead")]
+    ImplOnTypeAlias(String),
     // Internal errors (codes 230-259)
     #[error("Internal error: missing function {0}")]
     InternalMissingFunction(String),
@@ -251,6 +255,7 @@ impl calibre_parser::CalibreError for MiddleErr {
             Self::PropertyNotFound(_) => "M008",
             Self::CantImport(_) => "M009",
             Self::Scope(_) => "M010",
+            Self::ScopeNotImported(_) => "M074",
             Self::Variable(_) => "M011",
             Self::Overload(_) => "M012",
             Self::Object(_) => "M013",
@@ -302,6 +307,7 @@ impl calibre_parser::CalibreError for MiddleErr {
             Self::UnreachableMatchArm { .. } => "M071",
             Self::InitFinInvalidSignature(_) => "M072",
             Self::NativeGenericSignature { .. } => "M073",
+            Self::ImplOnTypeAlias(_) => "M075",
             // Internal errors (codes M0100-M149)
             Self::InternalMissingFunction(_) => "M100",
             Self::InternalMissingImpl(_) => "M101",
@@ -374,6 +380,12 @@ impl calibre_parser::CalibreError for MiddleErr {
             }
             Self::CantImport(path) => Some(format!("cannot import from `{path}` - check the path")),
             Self::Scope(scope) => Some(format!("scope `{scope}` not found - check module path")),
+            Self::ScopeNotImported(scope) => Some(format!(
+                "scope `{scope}` has not been imported - add `import {scope};` first"
+            )),
+            Self::ImplOnTypeAlias(alias) => Some(format!(
+                "`{alias}` is a type alias - impl on the underlying type instead"
+            )),
             Self::Variable(var) => Some(format!(
                 "variable `{var}` not found - check spelling or scope"
             )),

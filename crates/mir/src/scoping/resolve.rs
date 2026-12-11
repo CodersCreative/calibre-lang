@@ -20,8 +20,8 @@ impl MiddleEnvironment {
         debug!("getting scope list");
         if let Some(first) = list.first() {
             debug!(first = %first, "importing scope");
-            let scope = self.get_next_scope(scope, first);
-            self.get_scope_list(scope?, list)
+            let scope = self.get_next_scope(scope, first)?;
+            self.get_scope_list(scope, &list[1..])
         } else {
             Ok(scope)
         }
@@ -310,6 +310,25 @@ impl MiddleEnvironment {
         };
 
         Ok((scope, Some(node)))
+    }
+
+    pub fn resolve_module_scope(
+        &self,
+        scope: ScopeId,
+        path: &[Ustr],
+    ) -> Result<ScopeId, MiddleErr> {
+        let target = self.get_scope_list(scope, path)?;
+
+        if self.scoping.is_scope_imported(scope, target) {
+            Ok(target)
+        } else {
+            Err(self.context.err_at_current(MiddleErr::ScopeNotImported(
+                path.iter()
+                    .map(|x| x.to_string())
+                    .collect::<Vec<_>>()
+                    .join("::"),
+            )))
+        }
     }
 
     #[instrument(skip_all)]

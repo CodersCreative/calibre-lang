@@ -1,3 +1,5 @@
+use std::collections::hash_map::Entry;
+
 use crate::{
     ast::{MiddleNode, MiddleNodeType, types::MirDataType},
     environment::MiddleEnvironment,
@@ -161,7 +163,7 @@ impl MirLowering for AstImport {
         }
         .map(|x| x.unwrap_dollar());
 
-        let (new_scope, build_node) = if let Some(alias) = alias {
+        if let Some(alias) = alias {
             if ["super", "root"].contains(&alias.as_str()) {
                 // TODO return err
                 return Ok(MiddleNode {
@@ -172,34 +174,45 @@ impl MirLowering for AstImport {
 
             let (new_scope_id, build_node) = env.import_scope_list(scope, &module_path)?;
 
-            env.scoping
-                .scope_mut_or_err(scope)?
-                .children
-                .insert(alias, new_scope_id);
+            let scope_ref = env.scoping.scope_mut_or_err(scope)?;
+            scope_ref.children.insert(alias, new_scope_id);
+            scope_ref.imported_scopes.insert(new_scope_id);
 
             return Ok(build_node.unwrap_or(MiddleNode {
                 node_type: MiddleNodeType::EmptyLine,
                 span,
             }));
-        } else if !values.is_empty() {
-            let (new_scope_id, build_node) = env.import_scope_list(scope, &module_path)?;
-            (new_scope_id, build_node)
-        } else {
-            let (_, n) = env.import_scope_list(scope, &module_path)?;
-            return Ok(if let Some(x) = n {
-                x
-            } else {
-                MiddleNode {
-                    node_type: MiddleNodeType::EmptyLine,
-                    span,
-                }
-            });
-        };
+        }
 
-        let (ident_map, type_map) = {
+        let (new_scope, build_node) = env.import_scope_list(scope, &module_path)?;
+
+        if values.is_empty() {
+            let scope_ref = env.scoping.scope_mut_or_err(scope)?;
+            scope_ref.imported_scopes.insert(new_scope);
+
+            if let Some(leaf) = module_path.last() {
+                scope_ref.children.insert(*leaf, new_scope);
+            }
+
+            return Ok(build_node.unwrap_or(MiddleNode {
+                node_type: MiddleNodeType::EmptyLine,
+                span,
+            }));
+        }
+
+        env.scoping
+            .scope_mut_or_err(scope)?
+            .imported_scopes
+            .insert(new_scope);
+
+        let (ident_map, type_map, alias_set) = {
             let scope = env.scoping.scope_or_err(new_scope)?;
 
-            (scope.mappings.clone(), scope.type_mappings.clone())
+            (
+                scope.mappings.clone(),
+                scope.type_mappings.clone(),
+                scope.type_aliases.clone(),
+            )
         };
 
         if &values[0] == "*" {
@@ -210,7 +223,14 @@ impl MirLowering for AstImport {
             }
 
             for (key, value) in type_map {
-                scope.type_mappings.entry(key).or_insert(value);
+                if let Entry::Vacant(entry) = scope.type_mappings.entry(key) {
+                    let key = *entry.key();
+                    entry.insert(value);
+
+                    if alias_set.contains(&key) {
+                        scope.type_aliases.insert(key);
+                    }
+                }
             }
         } else {
             let scope = env.scoping.scope_mut_or_err(scope)?;
@@ -223,6 +243,12 @@ impl MirLowering for AstImport {
 
                 if let Some(value) = type_map.get(&key).cloned() {
                     scope.type_mappings.insert(key, value);
+
+                    if alias_set.contains(&key) {
+                        scope.type_aliases.insert(key);
+                    } else {
+                        scope.type_aliases.remove(&key);
+                    }
                 } else {
                     return Err(MiddleErr::At(
                         span,

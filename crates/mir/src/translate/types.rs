@@ -94,6 +94,7 @@ impl MirLowering for AstType {
                 let scope_ref = env.scoping.scope_mut_or_err(scope)?;
 
                 scope_ref.type_mappings.insert(identifier, inner);
+                scope_ref.type_aliases.insert(identifier);
             }
 
             if let Some(x) = env.context.in_stdlib
@@ -551,6 +552,13 @@ impl MirLowering for AstImpl {
         span: Span,
         _data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
+        if env.is_type_alias(scope, &self.target) {
+            return Err(MiddleErr::At(
+                span,
+                Box::new(MiddleErr::ImplOnTypeAlias(self.target.to_string())),
+            ));
+        }
+
         let generic_state = GenericParamState::setup(env, scope, &self.generics)?;
         let generic_params = &generic_state.params;
 

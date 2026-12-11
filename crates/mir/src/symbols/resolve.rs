@@ -640,6 +640,76 @@ impl MiddleEnvironment {
             .err_at_current(MiddleErr::Variable(ident.to_string())))
     }
 
+    fn find_type_mapping(&self, scope: ScopeId, name: &Ustr) -> Option<(ScopeId, MirDataType)> {
+        scope.ancestors(&self.scoping.scopes).find_map(|s| {
+            let scope_ref = self.scoping.scope_or_err(s).ok()?;
+            scope_ref.type_mappings.get(name).cloned().map(|ty| (s, ty))
+        })
+    }
+
+    fn module_path_segments(&self, types: &[ParserDataType]) -> Result<Vec<Ustr>, MiddleErr> {
+        types
+            .iter()
+            .map(|segment| match &segment.data_type {
+                ParserInnerType::Struct(name) | ParserInnerType::DollarIdentifier(name) => {
+                    Ok(Ustr::from(name.as_str()))
+                }
+                _ => Err(self
+                    .context
+                    .err_at_current(MiddleErr::Scope(segment.to_string()))),
+            })
+            .collect()
+    }
+
+    pub fn is_type_alias(&self, scope: ScopeId, data_type: &ParserDataType) -> bool {
+        match &data_type.data_type {
+            ParserInnerType::Mut(inner) => self.is_type_alias(scope, inner),
+            ParserInnerType::Struct(name) => {
+                self.scope_type_alias(scope, &Ustr::from(name.as_str()))
+            }
+            ParserInnerType::StructWithGenerics { identifier, .. } => {
+                self.scope_type_alias(scope, &Ustr::from(identifier.as_str()))
+            }
+            ParserInnerType::Scope(types) => {
+                let Some((last, prefix)) = types.split_last() else {
+                    return false;
+                };
+
+                if prefix.is_empty() {
+                    return self.is_type_alias(scope, last);
+                }
+
+                let Ok(path) = self.module_path_segments(prefix) else {
+                    return false;
+                };
+
+                self.resolve_module_scope(scope, &path)
+                    .map(|module_scope| self.is_type_alias(module_scope, last))
+                    .unwrap_or(false)
+            }
+            _ => false,
+        }
+    }
+
+    fn scope_type_alias(&self, scope: ScopeId, name: &Ustr) -> bool {
+        self.find_type_mapping(scope, name).is_some_and(|(s, _)| {
+            self.scoping
+                .scope_or_err(s)
+                .is_ok_and(|scope_ref| scope_ref.type_aliases.contains(name))
+        })
+    }
+
+    fn resolve_data_type_from_str(
+        &self,
+        scope: ScopeId,
+        name: &str,
+    ) -> Result<MirDataType, MiddleErr> {
+        let parser_ty =
+            ParserInnerType::from_str(name).unwrap_or(ParserInnerType::Struct(name.to_string()));
+
+        self.resolve_data_type(scope, &parser_ty, ResolutionOptions::typing())
+    }
+
     #[instrument(skip_all)]
     pub fn resolve_to_data_type<'a>(
         &'a mut self,
@@ -650,36 +720,15 @@ impl MiddleEnvironment {
         trace!(ident = %ident, "Resolving identifier");
 
         match ident {
-            IdentifierType::Ident(x) => {
-                let x = Ustr::from(&x.to_string());
-                let resolved = self
-                    .resolve(scope, x, ResolutionOptions::default().with_dollar())?
-                    .unwrap_dollar();
-
-                let parser_ty = ParserInnerType::from_str(&resolved)
-                    .unwrap_or(ParserInnerType::Struct(resolved.to_string()));
-                self.resolve_data_type(scope, &parser_ty, ResolutionOptions::typing())
-            }
-            IdentifierType::Ustr(x) => {
-                let resolved = self
-                    .resolve(scope, x, ResolutionOptions::default().with_dollar())?
-                    .unwrap_dollar();
-
-                let parser_ty = ParserInnerType::from_str(&resolved)
-                    .unwrap_or(ParserInnerType::Struct(resolved.to_string()));
-
-                self.resolve_data_type(scope, &parser_ty, ResolutionOptions::typing())
-            }
+            IdentifierType::Ident(x) => self.resolve_data_type_from_str(scope, &x.to_string()),
+            IdentifierType::Ustr(x) => self.resolve_data_type_from_str(scope, x.as_str()),
             IdentifierType::Generic(PotentialGenericTypeIdentifier::Identifier(x))
             | IdentifierType::Dollar(x) => {
                 let resolved = self
                     .resolve(scope, x, ResolutionOptions::default().with_dollar())?
                     .unwrap_dollar();
 
-                let parser_ty = ParserInnerType::from_str(&resolved)
-                    .unwrap_or(ParserInnerType::Struct(resolved.to_string()));
-
-                self.resolve_data_type(scope, &parser_ty, ResolutionOptions::typing())
+                self.resolve_data_type_from_str(scope, resolved.as_str())
             }
             IdentifierType::Generic(PotentialGenericTypeIdentifier::Generic {
                 identifier,
@@ -783,20 +832,29 @@ impl MiddleEnvironment {
         trace!(data_type = %data_type, "Resolving type");
 
         Ok(match data_type {
-            ParserInnerType::Struct(identifier) => MirDataType::Struct {
-                identifier: match self.resolve(scope, identifier, options)? {
-                    Key::TypeKey(x) => x,
-                    Key::VariableKey(x)
-                        if options.dollar_resolution && !options.type_resolution =>
-                    {
-                        TypeKey {
-                            fully_qualified_path: x.fully_qualified_path,
+            ParserInnerType::Struct(identifier) => {
+                if options.type_resolution
+                    && let Some((_, mapped)) =
+                        self.find_type_mapping(scope, &Ustr::from(identifier.as_str()))
+                {
+                    return Ok(mapped);
+                }
+
+                MirDataType::Struct {
+                    identifier: match self.resolve(scope, identifier, options)? {
+                        Key::TypeKey(x) => x,
+                        Key::VariableKey(x)
+                            if options.dollar_resolution && !options.type_resolution =>
+                        {
+                            TypeKey {
+                                fully_qualified_path: x.fully_qualified_path,
+                            }
                         }
-                    }
-                    _ => return Err(MiddleErr::Object(identifier.to_string())),
-                },
-                generic_types: Vec::new(),
-            },
+                        _ => return Err(MiddleErr::Object(identifier.to_string())),
+                    },
+                    generic_types: Vec::new(),
+                }
+            }
             ParserInnerType::StructWithGenerics {
                 identifier,
                 generic_types,
@@ -940,17 +998,19 @@ impl MiddleEnvironment {
                 err: Box::new(self.resolve_data_type(scope, err.as_ref(), options)?),
                 ok: Box::new(self.resolve_data_type(scope, ok.as_ref(), options)?),
             },
-            // TODO Fix
             ParserInnerType::Scope(types) => {
-                let mut resolved_types = Vec::new();
-                for ty in types {
-                    resolved_types.push(self.resolve_data_type(scope, ty, options)?);
+                let Some((last, prefix)) = types.split_last() else {
+                    return Ok(MirDataType::Null);
+                };
+
+                if prefix.is_empty() {
+                    return self.resolve_data_type(scope, &last.data_type, options);
                 }
 
-                resolved_types
-                    .into_iter()
-                    .next()
-                    .unwrap_or(MirDataType::Null)
+                let path = self.module_path_segments(prefix)?;
+                let module_scope = self.resolve_module_scope(scope, &path)?;
+
+                self.resolve_data_type(module_scope, &last.data_type, options)?
             }
             ParserInnerType::DollarIdentifier(x) => {
                 if let Some(node) = self.scoping.resolve_macro_arg(scope, &Ustr::from(x)) {

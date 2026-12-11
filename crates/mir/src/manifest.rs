@@ -9,7 +9,7 @@ use crate::{
 };
 use calibre_parser::ast::nodes::AstNode;
 use indextree::Arena;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::instrument;
@@ -97,7 +97,11 @@ pub struct ManifestScope {
     pub fully_qualified_path: Arc<FullyQualifiedPath>,
     pub mappings: UstrMap<VariableKey>,
     pub type_mappings: UstrMap<MirDataType>,
+    #[serde(default)]
+    pub type_aliases: UstrSet,
     pub children: UstrMap<ScopeId>,
+    #[serde(default)]
+    pub imported_scopes: FxHashSet<ScopeId>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -128,7 +132,9 @@ impl ManifestScoping {
                 },
                 mappings: scope.mappings.clone(),
                 type_mappings: scope.type_mappings.clone(),
+                type_aliases: scope.type_aliases.clone(),
                 children: scope.children.clone(),
+                imported_scopes: scope.imported_scopes.clone(),
             };
 
             let new_id = scopes.new_node(manifest);
@@ -190,6 +196,7 @@ impl Scoping {
                 namespace: scope.namespace,
                 mappings: scope.mappings.clone(),
                 type_mappings: scope.type_mappings.clone(),
+                type_aliases: scope.type_aliases.clone(),
                 macros: Default::default(),
                 macro_args: Default::default(),
                 children: scope.children.clone(),
@@ -197,6 +204,7 @@ impl Scoping {
                 defers: Default::default(),
                 moved: Default::default(),
                 built: true,
+                imported_scopes: Default::default(),
             };
 
             let new_id = self.scopes.new_node(middle_scope);
@@ -211,13 +219,20 @@ impl Scoping {
             if let Some(new_id) = ids.get(&original_id)
                 && let Some(scope_mut) = self.scopes.get_mut(*new_id)
             {
-                let children = scope_mut
-                    .get()
+                let scope_data = scope_mut.get_mut();
+
+                scope_data.children = scope_data
                     .children
                     .iter()
                     .filter_map(|(k, v)| ids.get(v).map(|&new_v| (*k, new_v)))
                     .collect();
-                scope_mut.get_mut().children = children;
+
+                scope_data.imported_scopes = node
+                    .get()
+                    .imported_scopes
+                    .iter()
+                    .filter_map(|id| ids.get(id).copied())
+                    .collect();
             }
         }
 
