@@ -1,7 +1,9 @@
+import * from std::str;
 import * from std::net::tcp;
 import * from client;
 import * from request;
 import * from response;
+import * from status;
 
 impl Http {
 	const read_request := fn (stream : TcpStream) -> str!HttpRequest =>
@@ -14,7 +16,7 @@ impl Http {
 		let req := try HttpRequest.read(stream);
 		
 		let resp := try handler(req);
-		let _ := try resp.write(stream);
+		let _ := try resp.write(stream, req.method);
 
 		try stream.close() =>
 			return err("tcp close failed");
@@ -30,38 +32,70 @@ impl Http {
 		return handler(req, stream);
 	};
 
+	const serve_connection := fn (stream : TcpStream, handler : fn(HttpRequest) -> str!HttpResponse) -> str!null => {
+		for => {
+			let req : HttpRequest = try HttpRequest.read(stream) => {
+				try stream.close();
+				return ok(null);
+			};
+
+			let keep_alive := req.should_keep_alive();
+
+			let resp : HttpResponse = try handler(req) =>
+				HttpResponse.new(HttpStatus.InternalServerError, "internal server error");
+
+			let _ := try resp.write(stream, req.method) => {
+				try stream.close();
+				return ok(null);
+			};
+
+			if !keep_alive => {
+				try stream.close();
+				return ok(null);
+			};
+		};
+
+		return ok(null);
+	};
+
+	const serve_connection_with_stream := fn (stream : TcpStream, handler : fn(HttpRequest, TcpStream) -> str!null) -> str!null => {
+		for => {
+			let req : HttpRequest = try HttpRequest.read(stream) => {
+				try stream.close();
+				return ok(null);
+			};
+
+			let keep_alive := req.should_keep_alive();
+
+			let _ := try handler(req, stream) => {
+				try stream.close();
+				return ok(null);
+			};
+
+			if !keep_alive => {
+				try stream.close();
+				return ok(null);
+			};
+		};
+
+		return ok(null);
+	};
+
 	const serve := fn (listener : TcpListener, handler : fn(HttpRequest) -> str!HttpResponse) -> str!null => {
-		for true => {
+		for => {
 			let stream := try Tcp.accept(listener) =>
 				return err("tcp accept failed");
 
-			match HttpRequest.read(stream) {
-				.Ok : let req => {
-					match handler(req) {
-						.Ok : let resp => {
-							try resp.write(stream) =>
-								stream.close();
-						},
-						_ => stream.close(),
-					};
-				},
-				_ => stream.close(),
-			};
+			let _ := Http.serve_connection(stream, handler);
 		};
 	};
 
 	const serve_with_stream := fn (listener : TcpListener, handler : fn(HttpRequest, TcpStream) -> str!null) -> str!null => {
-		for true => {
+		for => {
 			let stream := try Tcp.accept(listener) =>
 				return err("tcp accept failed");
 
-			match HttpRequest.read(stream) {
-				.Ok : let req => {
-					try handler(req, stream) =>
-						stream.close();
-				},
-				_ => stream.close(),
-			};
+			let _ := Http.serve_connection_with_stream(stream, handler);
 		};
 	};
 }

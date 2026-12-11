@@ -1,4 +1,5 @@
 import * from std::str;
+import * from std::list;
 import * from std::option;
 
 @default
@@ -19,20 +20,94 @@ type Header := struct {
 	return none;
 };
 
+const header_name := fn (line : str) -> str => {
+	let parts := line.split(":");
+	
+	if len(parts) = 0u =>
+		return "";
+
+	return parts[0]!.trim().lowercase();
+};
+
+const header_value := fn (line : str) -> str => {
+	let parts := line.split(":");
+	if len(parts) <= 1u => return "";
+
+	let mut out := "";
+
+	for i in 1..len(parts) => {
+		if i > 1 => out &= ":";
+		out &= parts[i]!;
+	};
+
+	return out.trim();
+};
+
 impl Header {
 	const new := fn () -> Self =>
 		return Self { data : list:<str>[] };
 
-	const push := fn (self : Self.mut, name : str, value : str) =>
-		self.data <<= name & ": " & value;
+	const push := fn (self : Self.mut, name : str, value : str) => {
+		let mut data := list:<str>[h for h in self.data];
+		data <<= name.trim() & ": " & value.trim();
+		self.data := data;
+	};
 
-	const with := fn (self : Self, name : str, value : str) -> Self => {
-		let mut next := Self {
-			data : list:<str>[h for h in self.data]
+	const with := fn (mut self : Self, name : str, value : str) -> Self => {
+		self.push(name, value);
+		return self;
+	};
+
+	const remove := fn (self : Self, name : str) -> Self => {
+		let mut data := list:<str>[];
+		let target := name.trim().lowercase();
+
+		for h in self.data =>
+			if header_name(h) != target => data <<= h;
+
+		return Self { data };
+	};
+
+	const set := fn (self : Self, name : str, value : str) -> Self => {
+		let self = self.remove(name);
+		return self.with(name, value);
+	};
+
+	const get_all := fn (self : Self, name : str) -> list:<str> => {
+		let target := name.trim().lowercase();
+		let mut out := list:<str>[];
+
+		for h in self.data =>
+			if header_name(h) = target => out <<= header_value(h);
+
+		return out;
+	};
+
+	const merge := fn (self other : Header) -> Header => {
+		return Header {
+			data : self.data.concat(other.data)
 		};
-		
-		next.push(name, value);
-		return next;
+	};
+
+	const transfer_encodings := fn (self : Self) -> list:<str> => {
+		let mut out := list:<str>[];
+
+		for raw in self.get_all("transfer-encoding") => {
+			for coding in raw.split(",") => {
+				let trimmed := coding.trim().lowercase();
+				if len(trimmed) > 0u => out <<= trimmed;
+			};
+		};
+
+		return out;
+	};
+
+	const is_chunked := fn (self : Self) -> bool => {
+		for raw in self.get_all("transfer-encoding") =>
+			for coding in raw.split(",") =>
+				if coding.trim().lowercase() = "chunked" => return true;
+
+		return false;
 	};
 
 	const has := fn (self : Self, name : str) -> bool =>

@@ -152,7 +152,7 @@ const handle_connection := fn (stream : TcpStream, jobs : Channel:<Job>.mut) => 
 		};
 	};
 
-	try stream.close() => {};
+	let _ := stream.close();
 };
 
 @current_context const main := fn => {

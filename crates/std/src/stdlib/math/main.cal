@@ -1,7 +1,48 @@
+import * from std::str;
+
 const PI := 3.141592653589793;
 const TAU := 6.283185307179586;
 const E := 2.718281828459045;
 const EPSILON := 0.000000001;
+
+const HEX_DIGITS := "0123456789abcdef";
+const BINARY_DIGITS := "01";
+
+@pure
+const digit_value := fn (c : char, digits : str) -> uint? => {
+	for i in len(digits) =>
+		if digits[i]! = c => return some(i as! uint);
+
+	return none;
+};
+
+@pure
+const parse_digits := fn (text : str, base : uint, digits : str) -> uint? => {
+	if text.is_empty() => return none;
+
+	let mut value := 0u;
+
+	for i in len(text) => {
+		let d := try digit_value((text[i]!).lowercase(), digits) =>
+			return none;
+
+		value := value * base + d;
+	};
+
+	return some(value);
+};
+
+@pure
+const format_digits := fn (mut value : uint, base : uint, digits : str) -> str => {
+	let mut out := "";
+
+	for value > 0u => {
+		out := digits[(value % base) as! int]! & out;
+		value := value / base;
+	};
+
+	return if len(out) = 0u => "0" else => out;
+};
 
 @pure
 impl int {
@@ -81,6 +122,52 @@ impl int {
 		
 		return true;
 	};
+
+	const from_hex := fn (text : str) -> int? => {
+		let mut body := text.trim();
+		let mut negative := false;
+
+		if body.starts_with("-") => {
+			negative := true;
+			body := body[1..len(body)]!;
+		};
+
+		let magnitude := try parse_digits(body.strip_prefix("0x"), 16u, HEX_DIGITS) =>
+			return none;
+
+		let value := magnitude as! int;
+		return some(if negative => -value else => value);
+	};
+
+	const hex := fn (self : int) -> str => {
+		if self < 0 =>
+			return "-" & format_digits((-self) as! uint, 16u, HEX_DIGITS);
+
+		return format_digits(self as! uint, 16u, HEX_DIGITS);
+	};
+
+	const from_binary := fn (text : str) -> int? => {
+		let mut body := text.trim();
+		let mut negative := false;
+
+		if body.starts_with("-") => {
+			negative := true;
+			body := body[1..len(body)]!;
+		};
+
+		let magnitude := try parse_digits(body.strip_prefix("0b"), 2u, BINARY_DIGITS) =>
+			return none;
+
+		let value := magnitude as! int;
+		return some(if negative => -value else => value);
+	};
+
+	const binary := fn (self : int) -> str => {
+		if self < 0 =>
+			return "-" & format_digits((-self) as! uint, 2u, BINARY_DIGITS);
+
+		return format_digits(self as! uint, 2u, BINARY_DIGITS);
+	};
 };
 
 @pure
@@ -153,6 +240,60 @@ impl uint {
 		
 		return true;
 	};
+
+	const from_hex := fn (text : str) -> uint? =>
+		return parse_digits(text.strip_prefix("0x"), 16u, HEX_DIGITS);
+
+	const hex := fn (self : uint) -> str =>
+		return format_digits(self, 16u, HEX_DIGITS);
+
+	const from_binary := fn (text : str) -> uint? =>
+		return parse_digits(text.strip_prefix("0b"), 2u, BINARY_DIGITS);
+
+	const binary := fn (self : uint) -> str =>
+		return format_digits(self, 2u, BINARY_DIGITS);
+};
+
+@pure
+impl byte {
+	const from_hex := fn (text : str) -> byte? => {
+		let value := try uint.from_hex(text) => return none;
+		if value > 255u => return none;
+		return some(value as! byte);
+	};
+
+	const hex := fn (self : byte) -> str =>
+		return format_digits(self as! uint, 16u, HEX_DIGITS);
+
+	const from_binary := fn (text : str) -> byte? => {
+		let value := try uint.from_binary(text) => return none;
+		if value > 255u => return none;
+		return some(value as! byte);
+	};
+
+	const binary := fn (self : byte) -> str =>
+		return format_digits(self as! uint, 2u, BINARY_DIGITS);
+};
+
+@pure
+impl char {
+	const from_hex := fn (text : str) -> char? => {
+		let value := try uint.from_hex(text) => return none;
+		if value > 255u => return none;
+		return some(value as! char);
+	};
+
+	const hex := fn (self : char) -> str =>
+		return format_digits(self as! uint, 16u, HEX_DIGITS);
+
+	const from_binary := fn (text : str) -> char? => {
+		let value := try uint.from_binary(text) => return none;
+		if value > 255u => return none;
+		return some(value as! char);
+	};
+
+	const binary := fn (self : char) -> str =>
+		return format_digits(self as! uint, 2u, BINARY_DIGITS);
 };
 
 @pure

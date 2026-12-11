@@ -275,3 +275,19 @@ type HttpStatus := enum {
 		let x => return ok(HttpStatus.Custom : x),
 	}
 }
+
+impl HttpStatus {
+	@pure
+	const has_no_content_length := fn (self : HttpStatus) -> bool => {
+		let code := self as! uint;
+		
+		return code = 204u || code = 205u || code = 304u
+			|| (code >= 100u && code < 200u);
+	};
+
+	@pure
+	const has_no_body := fn (self : HttpStatus, method : str) -> bool => {
+		return method = "HEAD"
+			|| self.has_no_content_length();
+	};
+}

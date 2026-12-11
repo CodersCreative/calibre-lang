@@ -1,6 +1,7 @@
 import * from std::str;
 import * from std::net::tcp;
 import * from header;
+import * from body;
 
 type HttpRequest := struct {
 	method : str,
@@ -8,7 +9,24 @@ type HttpRequest := struct {
 	query : str,
 	version : str,
 	headers : Header,
-	body : str
+	body : str,
+	has_body : bool
+};
+
+const is_token_char := fn (c : char) -> bool => {
+	return c.is_alphanumeric()
+		|| c = '!' || c = '#' || c = '$' || c = '%' || c = '&'
+		|| c = '*' || c = '+' || c = '-' || c = '.' || c = '^'
+		|| c = '_' || c = '`' || c = '|' || c = '~';
+};
+
+const is_token := fn (text : str) -> bool => {
+	if text.is_empty() => return false;
+
+	for i in len(text) =>
+		if !is_token_char(text[i]!) => return false;
+
+	return true;
 };
 
 impl HttpRequest {
@@ -16,62 +34,137 @@ impl HttpRequest {
 		let request_line := try stream.read_line() =>
 			return err("failed to read request line");
 
-		let parts := split(request_line.trim(), " ");
+		let tokens := non_empty_tokens(request_line.trim());
 
-		if len(parts) < 3 =>
-			return err("invalid request line");
+		if len(tokens) != 3u =>
+			return err("invalid request line: " & request_line.trim());
 
-		let qp := split(parts[1]!, "?");
+		let method := tokens[0]!;
+		let target := tokens[1]!;
+		let version := tokens[2]!;
+
+		if !is_token(method) =>
+			return err("invalid http method: " & method);
+
+		if !starts_with(version, "HTTP/") =>
+			return err("unsupported http version: " & version);
+
+		let qp := target.split("?");
+		let path := qp[0]!;
 		let mut query := "";
-		
+
 		for i in 1..len(qp) => {
 			query &= if i > 1 => "?" else => "";
 			query &= qp[i]!;
 		};
 
 		let mut raw_headers := list:<str>[];
-		let mut done := false;
 
-		for !done => {
+		for => {
 			let line := try stream.read_line() =>
 				return err("failed to read header");
 
-			let trimmed := line.trim();
+			let line := line.trim();
 
-			if trimmed = "" => done := true
-			else => raw_headers <<= trimmed;
+			if len(line) = 0u => break;
+
+			let parts := line.split(":");
+			if len(parts) < 2u || len(parts[0]!.trim()) = 0u =>
+				return err("malformed header line: " & line);
+
+			raw_headers <<= parts[0]!.trim() & ": " & header_value(line);
 		};
 
 		let headers := Header { data : raw_headers };
 
-		let content_length : uint = match headers["content-length"] {
-			.Some : let v => v as! uint,
-			_ => 0u,
+		match headers["expect"] {
+			.Some : let v => {
+				if v.trim().lowercase() = "100-continue" =>
+					let _ := try stream.write("HTTP/1.1 100 Continue\r\n\r\n") =>
+						return err("failed to send 100 continue");
+			},
+			_ => {},
+		};
+
+		let encodings := headers.transfer_encodings();
+		let mut chunked := false;
+
+		for coding in encodings => {
+			if coding != "chunked" =>
+				return err("unsupported transfer-encoding: " & coding);
+
+			chunked := true;
+		};
+
+		let mut content_length : uint? = none;
+
+		for raw in headers.get_all("content-length") => {
+			let text := raw.trim();
+			let pres : str!uint = text as uint;
+
+			let parsed := try pres =>
+				return err("invalid content-length: " & text)
+
+			if let .Some : let e <- content_length => {
+				if e != parsed =>
+					return err("conflicting content-length headers");
+			} else => {
+				content_length := some(parsed);
+			};
 		};
 
 		let mut body := "";
-		for len(body) < content_length => {
-			let chunk := try stream.read((content_length - len(body)) as! int) => return err("failed to read body");
-			if len(chunk) = 0u => break else => body &= chunk;
+		let mut has_body := false;
+
+		if chunked => {
+			body := try stream.read_chunked() =>
+				return err("failed to read chunked body");
+
+			has_body := true;
+		} else => {
+			if let .Some : let content_length <- content_length => {
+				has_body := true;
+
+				if content_length > 0u => {
+					body := try stream.read_exact(content_length) =>
+						return err("failed to read body");
+				};
+			};
 		};
 
 		return ok(HttpRequest {
-			method : parts[0]!,
-			path : qp[0]!,
-			query : query,
-			version : parts[2]!,
+			method,
+			path,
+			query,
+			version,
 			headers,
-			body : body,
+			body,
+			has_body,
 		});
 	};
 
 	const header := fn (self : Self, name : str) -> str? =>
 		return self.headers[name];
 
-	const content_length := fn (self : Self) -> uint => {
-		match self.headers["content-length"] {
-			.Some : let v => return v as! uint,
-			_ => return 0u,
+	const content_length := fn (self : Self) -> uint => match self.headers["content-length"] {
+		.Some : let x => return x as! uint,
+		_ => return 0u;
+	};
+
+	const should_keep_alive := fn (self : HttpRequest) -> bool => {
+		match self.headers["connection"] {
+			.Some : let x => {
+				let x := x.lowercase();
+
+				if x.contains("close") =>
+					return false;
+
+				if x.contains("keep-alive") =>
+					return true;
+			},
+			_ => {},
 		};
+
+		return !starts_with(self.version, "HTTP/1.0");
 	};
 }

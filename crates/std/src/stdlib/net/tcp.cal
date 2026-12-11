@@ -1,3 +1,5 @@
+import * from std::math;
+
 type TcpStream := struct { inner : host };
 type TcpListener := struct { inner : host };
 
@@ -21,6 +23,11 @@ impl Tcp {
 
 	const read := fn (stream : TcpStream, size : int = 4096) -> str!str => {
 		let data : str = try tcp_read(stream.inner, size);
+		return ok(data);
+	};
+
+	const read_exact := fn (stream : TcpStream, size : uint) -> str!str => {
+		let data : str = try tcp_read_exact(stream.inner, size as! int);
 		return ok(data);
 	};
 
@@ -49,6 +56,11 @@ impl TcpStream {
 		return ok(data);
 	};
 
+	const read_exact := fn (self : TcpStream, size : uint) -> str!str => {
+		let data : str = try tcp_read_exact(self.inner, size as! int);
+		return ok(data);
+	};
+
 	const read_line := fn (self : TcpStream) -> str!str => {
 		let data : str = try tcp_read_line(self.inner);
 		return ok(data);
@@ -62,6 +74,59 @@ impl TcpStream {
 	const close := fn (self : TcpStream) -> str!null => {
 		try tcp_close(self.inner);
 		return ok(null);
+	};
+
+	const read_chunked := fn (self : TcpStream) -> str!str => {
+		let mut body := "";
+
+		for => {
+			let size_line := try self.read_line() =>
+				return err("failed to read chunk size");
+
+			let trimmed := size_line.trim();
+			let parts := trimmed.split(";");
+
+			let size := try uint.from_hex(parts[0]!.trim()) =>
+				return err("invalid chunk size: " & trimmed);
+
+			if size = 0u => {
+				for => {
+					let trailer := try self.read_line() =>
+						return err("failed to read chunk trailer");
+
+					if len(trailer.trim()) = 0u => break;
+				};
+
+				break;
+			};
+
+			let chunk := try self.read_exact(size) =>
+				return err("failed to read chunk data");
+
+			body &= chunk;
+
+			let terminator := try self.read_exact(2u) =>
+				return err("failed to read chunk terminator");
+
+			if terminator != "\r\n" =>
+				return err("invalid chunk terminator");
+		};
+
+		return ok(body);
+	};
+
+	const read_close_delimited := fn (self : TcpStream) -> str!str => {
+		let mut body := "";
+
+		for => {
+			let chunk := try self.read(65536) =>
+				return err("failed to read body");
+
+			if len(chunk) = 0u => break;
+			body &= chunk;
+		};
+
+		return ok(body);
 	};
 };
 

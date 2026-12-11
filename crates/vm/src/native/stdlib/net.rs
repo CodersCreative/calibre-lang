@@ -5,12 +5,11 @@ use crate::{
         NativeFunction,
         utils::{expect_num_args, pop_or_null, resolve_host, resolve_int, resolve_str},
     },
-    value::{GcMap, GcVec, RuntimeValue, ValueSlot},
+    value::RuntimeValue,
 };
-use calibre_parser::ast::ObjectMap;
+use std::collections::HashMap;
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
-use std::{collections::HashMap, time::Duration};
 use std::{
     hash::{Hash, Hasher},
     io::{Read, Write},
@@ -65,168 +64,60 @@ impl From<TcpListener> for HostTcpListener {
     }
 }
 
-pub struct HttpRequest;
+pub struct TcpReadExact;
 
-fn parse_http_args(
-    env: &VM,
-    mut args: Vec<RuntimeValue>,
-) -> Result<(String, String, String), RuntimeError> {
-    expect_num_args(&args, &[3])?;
-
-    let parts = [
-        resolve_str(env, pop_or_null(&mut args))?,
-        resolve_str(env, pop_or_null(&mut args))?,
-        resolve_str(env, pop_or_null(&mut args))?,
-    ];
-
-    let parts = [parts[0].as_str(), parts[1].as_str(), parts[2].as_str()];
-
-    let looks_like_method = |s: &str| {
-        matches!(
-            s.trim(),
-            "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "TRACE"
-        )
-    };
-
-    let looks_like_url = |s: &str| s.contains("://") || s.starts_with("http");
-
-    let mut method_idx = None;
-    let mut url_idx = None;
-
-    for (idx, part) in parts.iter().enumerate().rev() {
-        if method_idx.is_none() && looks_like_method(part) {
-            method_idx = Some(idx);
-        }
-
-        if url_idx.is_none() && looks_like_url(part) {
-            url_idx = Some(idx);
-        }
-    }
-
-    let method_idx = method_idx.unwrap_or(2);
-    let url_idx = url_idx.unwrap_or(if method_idx == 2 { 1 } else { 2 });
-    let body_idx = (0..3)
-        .find(|idx| *idx != method_idx && *idx != url_idx)
-        .unwrap_or(0);
-
-    let method = parts[method_idx].to_string();
-    let url = parts[url_idx].to_string();
-    let body = parts[body_idx].to_string();
-
-    Ok((method, url, body))
-}
-
-fn send_http_request(
-    method: &str,
-    url: &str,
-    body: &str,
-    headers: &str,
-) -> Result<(u16, Vec<String>, String), String> {
-    let config = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(30)))
-        .build();
-
-    let agent = ureq::Agent::new_with_config(config);
-
-    let mut builder = ureq::http::Request::builder().method(method).uri(url);
-
-    for line in headers.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-
-        let (name, value) = line
-            .split_once(':')
-            .ok_or_else(|| format!("invalid header line: {line}"))?;
-
-        builder = builder.header(name.trim(), value.trim());
-    }
-
-    let request = builder.body(body.to_string()).map_err(|e| e.to_string())?;
-
-    let mut resp = agent.run(request).map_err(|e| e.to_string())?;
-
-    let status = resp.status().as_u16();
-
-    let headers = resp
-        .headers()
-        .iter()
-        .map(|(name, value)| format!("{name}: {}", value.to_str().unwrap_or("")))
-        .collect();
-
-    let body = resp
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| e.to_string())?;
-
-    Ok((status, headers, body))
-}
-
-fn http_response_value(parts: (u16, Vec<String>, String)) -> RuntimeValue {
-    let (status, headers, body) = parts;
-
-    RuntimeValue::Aggregate(
-        None,
-        Arc::new(GcMap(ObjectMap(vec![
-            (
-                Ustr::from("0"),
-                ValueSlot::new(RuntimeValue::UInt(status as usize)),
-            ),
-            (
-                Ustr::from("1"),
-                ValueSlot::new(RuntimeValue::List(GcVec::new(
-                    headers
-                        .into_iter()
-                        .map(|h| RuntimeValue::Str(Ustr::from(&h)))
-                        .collect(),
-                ))),
-            ),
-            (
-                Ustr::from("2"),
-                ValueSlot::new(RuntimeValue::Str(Ustr::from(&body))),
-            ),
-        ]))),
-    )
-}
-
-impl NativeFunction for HttpRequest {
+impl NativeFunction for TcpReadExact {
     fn name(&self) -> String {
-        String::from("net.http_request")
-    }
-
-    fn run(&self, env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        let (method, url, body) = parse_http_args(env, args)?;
-        Ok(RuntimeValue::result(
-            send_http_request(&method, &url, &body, "").map(http_response_value),
-        ))
-    }
-}
-
-pub struct HttpRequestHeaders;
-
-impl NativeFunction for HttpRequestHeaders {
-    fn name(&self) -> String {
-        String::from("net.http_request_headers")
+        String::from("net.tcp_read_exact")
     }
 
     fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        expect_num_args(&args, &[4])?;
+        expect_num_args(&args, &[2])?;
 
-        let headers = resolve_str(env, pop_or_null(&mut args))?;
-        let body = resolve_str(env, pop_or_null(&mut args))?;
-        let url = resolve_str(env, pop_or_null(&mut args))?;
-        let method = resolve_str(env, pop_or_null(&mut args))?;
+        let len = resolve_int(env, pop_or_null(&mut args))?;
+        let stream = resolve_host(env, pop_or_null(&mut args))?;
+
+        let mut buf = vec![0u8; len.max(0).cast_unsigned()];
+
+        let result = {
+            let mut guard = stream.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+
+            let stream = guard
+                .as_any_mut()
+                .downcast_mut::<HostTcpStream>()
+                .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
+
+            (|| -> Result<String, String> {
+                let mut filled = 0usize;
+
+                while filled < buf.len() {
+                    match stream.0.read(&mut buf[filled..]) {
+                        Ok(0) => {
+                            return Err(format!(
+                                "unexpected eof after {} of {} bytes",
+                                filled,
+                                buf.len()
+                            ));
+                        }
+                        Ok(n) => filled += n,
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                            ) =>
+                        {
+                            return Err(format!("failed to read from tcp stream: {e}"));
+                        }
+                        Err(e) => return Err(format!("failed to read from tcp stream: {e}")),
+                    }
+                }
+
+                Ok(String::from_utf8_lossy(&buf).to_string())
+            })()
+        };
 
         Ok(RuntimeValue::result(
-            send_http_request(
-                method.as_str(),
-                url.as_str(),
-                body.as_str(),
-                headers.as_str(),
-            )
-            .map(http_response_value),
+            result.map(|text| RuntimeValue::Str(Ustr::from(&text))),
         ))
     }
 }

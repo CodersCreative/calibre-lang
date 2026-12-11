@@ -4,7 +4,6 @@ use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::OnceLock;
-use std::time::Duration;
 use wasm_sync::Mutex;
 
 fn port_redirects() -> &'static Mutex<HashMap<String, isize>> {
@@ -282,6 +281,53 @@ pub extern "C" fn calibre_net_tcp_read_line(stream: *mut GcHost) -> *mut GcAggre
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn calibre_net_tcp_read_exact(stream: *mut GcHost, len: i64) -> *mut GcAggregate {
+    let Some(stream) = downcast_stream(stream) else {
+        return Value::string("invalid tcp stream").err();
+    };
+
+    let mut buf = vec![0u8; len.max(0) as usize];
+
+    let result = (|| -> Result<String, String> {
+        let mut guard = stream
+            .0
+            .lock()
+            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
+
+        let mut filled = 0usize;
+
+        while filled < buf.len() {
+            match guard.read(&mut buf[filled..]) {
+                Ok(0) => {
+                    return Err(format!(
+                        "unexpected eof after {} of {} bytes",
+                        filled,
+                        buf.len()
+                    ));
+                }
+                Ok(n) => filled += n,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    return Err(format!("failed to read from tcp stream: {e}"));
+                }
+                Err(e) => return Err(format!("failed to read from tcp stream: {e}")),
+            }
+        }
+
+        Ok(String::from_utf8_lossy(&buf).to_string())
+    })();
+
+    match result {
+        Ok(text) => Value::string(text).ok(),
+        Err(e) => Value::string(e).err(),
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn calibre_net_tcp_write(
     stream: *mut GcHost,
     data: *mut GcString,
@@ -336,116 +382,6 @@ pub extern "C" fn calibre_net_tcp_close(stream: *mut GcHost) -> *mut GcAggregate
 
     match result {
         Ok(()) => Value::Null.ok(),
-        Err(e) => Value::string(e).err(),
-    }
-}
-
-fn parse_http_args(
-    method: *mut GcString,
-    url: *mut GcString,
-    body: *mut GcString,
-) -> Option<(String, String, String)> {
-    Some((
-        host_str(method)?,
-        host_str(url)?,
-        host_str(body).unwrap_or_default(),
-    ))
-}
-
-fn send_http_request(
-    method: &str,
-    url: &str,
-    body: &str,
-    headers: &str,
-) -> Result<(u16, Vec<String>, String), String> {
-    let config = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(30)))
-        .build();
-
-    let agent = ureq::Agent::new_with_config(config);
-
-    let mut builder = ureq::http::Request::builder().method(method).uri(url);
-
-    for line in headers.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-
-        let (name, value) = line
-            .split_once(':')
-            .ok_or_else(|| format!("invalid header line: {line}"))?;
-
-        builder = builder.header(name.trim(), value.trim());
-    }
-
-    let request = builder.body(body.to_string()).map_err(|e| e.to_string())?;
-
-    let mut resp = agent.run(request).map_err(|e| e.to_string())?;
-
-    let status = resp.status().as_u16();
-
-    let headers = resp
-        .headers()
-        .iter()
-        .map(|(name, value)| format!("{name}: {}", value.to_str().unwrap_or("")))
-        .collect();
-
-    let body = resp
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| e.to_string())?;
-
-    Ok((status, headers, body))
-}
-
-fn http_response_ok(parts: (u16, Vec<String>, String)) -> *mut GcAggregate {
-    let (status, headers, body) = parts;
-
-    Value::Tuple(
-        GcAggregate::new(vec![
-            Value::UInt(status as u64),
-            Value::list(headers.into_iter().map(Value::string).collect()),
-            Value::string(body),
-        ])
-        .alloc(),
-    )
-    .ok()
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn calibre_net_http_request(
-    method: *mut GcString,
-    url: *mut GcString,
-    body: *mut GcString,
-) -> *mut GcAggregate {
-    let Some((method, url, body)) = parse_http_args(method, url, body) else {
-        return Value::string("invalid http_request arguments").err();
-    };
-
-    match send_http_request(&method, &url, &body, "") {
-        Ok(parts) => http_response_ok(parts),
-        Err(e) => Value::string(e).err(),
-    }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn calibre_net_http_request_headers(
-    method: *mut GcString,
-    url: *mut GcString,
-    body: *mut GcString,
-    headers: *mut GcString,
-) -> *mut GcAggregate {
-    let (Some(method), Some(url)) = (host_str(method), host_str(url)) else {
-        return Value::string("invalid http_request_headers arguments").err();
-    };
-
-    let body = host_str(body).unwrap_or_default();
-    let headers = host_str(headers).unwrap_or_default();
-
-    match send_http_request(&method, &url, &body, &headers) {
-        Ok(parts) => http_response_ok(parts),
         Err(e) => Value::string(e).err(),
     }
 }

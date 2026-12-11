@@ -3,36 +3,75 @@ import * from std::net::http;
 import * from std::time;
 
 const handler := fn (req : HttpRequest) -> str!HttpResponse => {
-	print("server saw => " & req.method & " " & req.path);
-	match req.header("host") {
-		.Some : let v => print("host header => " & v),
-		_ => {},
-	};
+	print("server saw => " & req.method & " " & req.path & (if len(req.query) > 0u => "?" & req.query else => ""));
+
+	// Eventually I want a proper registration system where you can mention the path and the path arguments and it just calls the appropriate handler
+	if req.path = "/chunked" =>
+		return ok(HttpResponse.new(HttpStatus.OK, "a\nb\nc")
+			.with_chunked()
+			.with_content_type(MimeType.Text));
+
+	if req.path = "/echo" && req.method = "POST" =>
+		return ok(HttpResponse.new(HttpStatus.OK, "echo:" & req.body)
+			.with_content_type(MimeType.Text));
+
+	if req.path = "/head" =>
+		return ok(HttpResponse.new(HttpStatus.OK, "this body is never sent for HEAD")
+			.with_content_type(MimeType.Text));
 
 	return ok(HttpResponse.new(HttpStatus.OK, "hello from calibre http server")
-		.with_content_type(MimeType.Text)
-		.with_header("Connection", "close"));
+		.with_content_type(MimeType.Text));
 };
 
 const main := fn => {
-	let listener := try Tcp.listen("127.0.0.1", 41001) => panic("tcp listen failed");
+	let listener := try Tcp.listen("127.0.0.1", 41001) : e => panic(e);
 	
-	let wg := spawn => {
-		let sock := try Tcp.connect("127.0.0.1", 41001) => panic("tcp connect failed");
-		let req := "GET / HTTP/1.1\nHost: 127.0.0.1\nConnection: close\n\n";
-		let _ := try sock.write(req) => panic("tcp write failed");
-		let raw := try sock.read(4096) => panic("tcp read failed");
-		print("local raw response => " & raw);
-		try sock.close() => panic("tcp close failed");
+	let _ := spawn => {
+		try Http.serve(listener, handler) : e => panic(e);
+	};
+
+	Duration.from_ms(100).sleep();
+
+	let sock := try Tcp.connect("127.0.0.1", 41001) : e => panic(e);
+	let req := "GET /raw?q=1 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+	let _ := try sock.write(req) : e => panic(e);
+	let raw := try sock.read(4096) : e => panic(e);
+	print("raw response => " & raw);
+	try sock.close() : e => panic(e);
+
+	let client := Http.client("127.0.0.1", 41001);
+	
+	// GET
+	let resp := try client.get("/") : e => panic(e);
+	
+	print("client get => " & (resp.status as! uint) & " " & resp.body);
+
+	// POST
+	let resp2 := try client.post("/echo", "payload-123") : e => panic(e);
+
+	print("client post => " & resp2.body);
+
+	// chunked
+	let resp3 := try client.get("/chunked") : e => panic(e);
+	print("chunked => " & resp3.body);
+
+	// HEAD
+	let resp4 := try client.head("/head") : e => panic(e);
+	print("head => status " & (resp4.status as! uint) & " body len " & len(resp4.body));
+
+	// GET 
+	let resp5 := try Http.get("http://127.0.0.1:41001/echo?x=1") : e => panic(e);
+	print("static get => " & resp5.body);
+
+	match Http.get("https://example.com/") {
+		.Ok : let r => print("https unexpectedly succeeded => " & (r.status as! uint)),
+		.Err : let e => print("https error => " & e),
 	};
 	
-	defer wg.wait()
-	
-	try Http.serve_once(listener, handler) => panic("http serve failed");
-	
-	let real := Http.client("api.namefake.com", 443);
-	let resp := try real.get("/") => panic("http request failed");
+	// TODO Get this working again
+	/*let real := Http.client("api.namefake.com", 443);
+	let resp := try real.get("/") : e => panic(e);
 	print("namefake status => " & (resp.status as! uint) & " " & (resp.status as! str));
 	print("namefake headers => " & resp.headers.data.join("\n"));
-	print("namefake body => " & resp.body);
+	print("namefake body => " & resp.body);*/
 };

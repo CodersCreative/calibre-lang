@@ -1,6 +1,7 @@
 import * from std::str;
 import * from std::net::tcp;
 import * from header;
+import * from body;
 import * from status;
 import * from mime;
 
@@ -9,6 +10,10 @@ type HttpResponse := struct {
 	status : HttpStatus,
 	headers : Header,
 	body : str
+};
+
+const chunk_body := fn (body : str) -> str => {
+	return format_digits(len(body), 16u, HEX_DIGITS) & "\r\n" & body & "\r\n0\r\n\r\n";
 };
 
 impl HttpResponse {
@@ -43,25 +48,117 @@ impl HttpResponse {
 	const with_content_type := fn (self : Self, mime : MimeType) -> Self =>
 		return self.with_header("Content-Type", mime as! str);
 
+	const with_chunked := fn (self : Self) -> Self =>
+		return self.with_header("Transfer-Encoding", "chunked");
+
 	const redirect := fn (status : HttpStatus, url : str) -> Self =>
 		return Self { status : status, headers : Header.default(), body : "" }.with_header("Location", url);
 
-	const build := fn (self : Self) -> str => {
-		let mut out := "HTTP/1.1 " & (self.status as! uint) & " " & (self.status as! str) & "\r\n";
+	const read := fn (stream : TcpStream, method : str = "") -> str!HttpResponse => {
+		let status_line := try stream.read_line() =>
+			return err("failed to read status line");
+
+		let tokens := non_empty_tokens(status_line.trim());
+
+		if len(tokens) < 2u =>
+			return err("invalid status line: " & status_line.trim());
+
+		if !starts_with(tokens[0]!, "HTTP/") =>
+			return err("invalid status line: " & status_line.trim());
+
+		let code : str!uint = tokens[1]! as uint;
+
+		let code : uint = try code =>
+			return err("invalid status code: " & tokens[1]!)
+
+		let status : HttpStatus = code as! HttpStatus;
+
+		if code >= 100u && code < 200u && code != 101u =>
+			return HttpResponse.read(stream, method);
+
+		let mut headers := list:<str>[];
+
+		for => {
+			let line := try stream.read_line() =>
+				return err("failed to read header");
+
+			let line := line.trim();
+
+			if len(line) = 0u => break;
+
+			let parts := line.split(":");
+
+			if len(parts) < 2u || len(parts[0]!.trim()) = 0u =>
+				return err("malformed header line: " & line);
+
+			headers <<= parts[0]!.trim() & ": " & header_value(line);
+		};
+
+		let headers := Header { data : headers };
+
+		let mut body := "";
+
+		if !status.has_no_body() => {
+			if headers.is_chunked() => {
+				body := try stream.read_chunked() =>
+					return err("failed to read chunked body");
+			} else => {
+				let values := headers.get_all("content-length");
+
+				if len(values) > 0u => {
+					let n := values[0]!.trim() as! uint;
+
+					body := try stream.read_exact(n) =>
+						return err("failed to read body");
+				} else => {
+					body := try stream.read_close_delimited() =>
+						return err("failed to read body");
+				};
+			};
+		};
+
+		return ok(HttpResponse {
+			status,
+			headers,
+			body
+		});
+	};
+
+	const build_for := fn (self : Self, method : str) -> str => {
+		let code := self.status as! uint;
+		let reason := self.status as! str;
+
+		let mut out := "HTTP/1.1 " & code;
+
+		if len(reason) > 0u =>
+			out &= " " & reason;
+		
+		out &= "\r\n";
 
 		for h in self.headers.data =>
 			out &= h & "\r\n";
 
-		if !self.headers.has("content-length") =>
-			out &= "Content-Length: " & len(self.body) & "\r\n";
-			
-		out &= "\r\n" & self.body;
+		let chunked := self.headers.is_chunked();
 
-		return out;
+		if !chunked && !self.headers.has("content-length") && !self.status.has_no_content_length() =>
+			out &= "Content-Length: " & len(self.body) & "\r\n";
+
+		out &= "\r\n";
+
+		if self.status.has_no_body(method) =>
+			return out;
+
+		if chunked =>
+			return out & chunk_body(self.body);
+
+		return out & self.body;
 	};
 
-	const write := fn (self : Self, stream : TcpStream) -> str!uint => {
-		let n : uint = try tcp_write(stream.inner, self.build());
+	const build := fn (self : Self) -> str =>
+		return self.build_for("");
+
+	const write := fn (self : Self, stream : TcpStream, method : str = "") -> str!uint => {
+		let n : uint = try tcp_write(stream.inner, self.build_for(method));
 		return ok(n);
 	};
 }

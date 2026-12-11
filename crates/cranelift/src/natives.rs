@@ -1884,40 +1884,15 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
-                "calibre_net_http_request",
+                "calibre_net_tcp_read_exact",
                 RuntimeFunction {
                     params: vec![
-                        (types::I64, ArgumentKind::Direct),
                         (types::I64, ArgumentKind::Direct),
                         (types::I64, ArgumentKind::Direct),
                     ],
                     returns: Some(types::I64),
                     typed_return: Some(MirDataType::Result {
-                        ok: Box::new(MirDataType::Tuple(vec![
-                            MirDataType::UInt,
-                            MirDataType::List(Box::new(MirDataType::Str)),
-                            MirDataType::Str,
-                        ])),
-                        err: Box::new(MirDataType::Str),
-                    }),
-                },
-            ),
-            (
-                "calibre_net_http_request_headers",
-                RuntimeFunction {
-                    params: vec![
-                        (types::I64, ArgumentKind::Direct),
-                        (types::I64, ArgumentKind::Direct),
-                        (types::I64, ArgumentKind::Direct),
-                        (types::I64, ArgumentKind::Direct),
-                    ],
-                    returns: Some(types::I64),
-                    typed_return: Some(MirDataType::Result {
-                        ok: Box::new(MirDataType::Tuple(vec![
-                            MirDataType::UInt,
-                            MirDataType::List(Box::new(MirDataType::Str)),
-                            MirDataType::Str,
-                        ])),
+                        ok: Box::new(MirDataType::Str),
                         err: Box::new(MirDataType::Str),
                     }),
                 },
@@ -2243,14 +2218,10 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("net.tcp_listen", "calibre_net_tcp_listen"),
             ("net.tcp_accept", "calibre_net_tcp_accept"),
             ("net.tcp_read", "calibre_net_tcp_read"),
+            ("net.tcp_read_exact", "calibre_net_tcp_read_exact"),
             ("net.tcp_read_line", "calibre_net_tcp_read_line"),
             ("net.tcp_write", "calibre_net_tcp_write"),
             ("net.tcp_close", "calibre_net_tcp_close"),
-            ("net.http_request", "calibre_net_http_request"),
-            (
-                "net.http_request_headers",
-                "calibre_net_http_request_headers",
-            ),
             // process
             ("process.raw_exec", "calibre_process_raw_exec"),
             // async

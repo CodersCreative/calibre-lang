@@ -1,0 +1,46 @@
+import * from std::net::uri;
+
+const expect := fn (ok : bool, msg : str) => {
+	if !ok => panic(msg);
+};
+
+const main := fn => {
+	let u := try Uri.parse("https://User:Pass@Example.COM:8443/a/b/c?x=1&y=2#frag") =>
+		panic("failed to parse absolute uri");
+
+	expect(u.scheme = "https");
+	expect(u.host = "example.com");
+	expect(u.userinfo = "User:Pass");
+	expect(u.path = "/a/b/c");
+
+	match u.fragment {
+		.Some : let f => expect(f = "frag"),
+		_ => panic("missing fragment"),
+	};
+
+	expect(u as! str = "https://User:Pass@example.com:8443/a/b/c?x=1&y=2#frag", "uri did not round-trip");
+
+	let resolved := try Uri.resolve(u, "images/logo.png?q=3") =>
+		panic("failed to resolve uri");
+
+	expect(
+		resolved as! str = "https://User:Pass@example.com:8443/a/b/images/logo.png?q=3",
+	);
+
+	let updated := u.query_set("x", "9");
+	expect(
+		updated as! str = "https://User:Pass@example.com:8443/a/b/c?x=9&y=2#frag",
+	);
+
+	let network_path := try Uri.parse("//cdn.example.com/lib.js") =>
+		panic("failed to resolve uri");
+
+	expect(network_path.host = "cdn.example.com");
+	expect(network_path.path = "/lib.js");
+
+	print(u as! str);
+	print(resolved as! str);
+	print(updated as! str);
+
+	exit(0u);
+};

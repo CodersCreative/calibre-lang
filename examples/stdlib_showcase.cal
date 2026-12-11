@@ -27,7 +27,7 @@ const main := fn => {
 	let text := "a\nb\nc\n";
 	print("lines => " & text.split_lines());
 	print("replace => " & text.replace("b", "B"));
-	print("strip_prefix => " & "prefix_test".strip_prefix("pre"));
+	print("strip_prefix_if_present => " & "prefix_test".strip_prefix_if_present("pre"));
 	
 	let rng := 3..10;
 	print("range len/contains => " & rng.len() & ", " & rng.contains(5));

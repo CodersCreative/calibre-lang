@@ -58,5 +58,3 @@ impl Duration {
 
 	const sleep := fn (self : Duration) => wait(self.ms);
 };
-
-const sleep := fn (d : Duration) => d.sleep();

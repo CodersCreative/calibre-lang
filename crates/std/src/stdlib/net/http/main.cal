@@ -2,6 +2,7 @@ import * from method;
 import * from status;
 import * from mime;
 import * from header;
+import * from body;
 import * from request;
 import * from response;
 import * from client;

@@ -1,0 +1,13 @@
+import * from std::str;
+
+const non_empty_tokens := fn (line : str) -> list:<str> => {
+	let mut out := list:<str>[];
+
+	for part in line.split(" ") => {
+		let trimmed := part.trim();
+		if len(trimmed) > 0u => out <<= trimmed;
+	};
+
+	return out;
+};
+

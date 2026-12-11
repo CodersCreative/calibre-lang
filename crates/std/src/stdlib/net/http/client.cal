@@ -1,5 +1,7 @@
 import * from std::str;
-import Header from header;
+import * from std::net::tcp;
+import * from std::net::uri;
+import (Header, header_name) from header;
 import * from method;
 import * from response;
 
@@ -13,36 +15,16 @@ type HttpClient := struct {
 type Http := struct;
 
 @pure
-const strip_prefix := fn (s prefix : str) -> str => {
-	let parts := split(s, prefix);
-	
-	if len(parts) <= 1 =>
-		return s;
-
-	let mut out := "";
-	let mut idx := 1;
-	
-	for idx < len(parts) => {
-		if idx > 1 =>
-			out &= prefix;
-
-		out &= parts[idx]!;
-		idx += 1;
-	};
-	
-	return out;
-};
-
-@pure
-const default_port := fn (scheme : str) -> int => if scheme = "https" => return 443 else => return 80;
+const default_port := fn (scheme : str) -> int =>
+	return 443 if scheme = "https" else 80;
 
 @pure
 const normalize_host := fn (mut host : str) -> str => {
 	if starts_with(host, "https://") =>
-		host := strip_prefix(host, "https://");
+		host := host.strip_prefix("https://");
 	
 	if starts_with(host, "http://") =>
-		host := strip_prefix(host, "http://");
+		host := host.strip_prefix("http://");
 
 	return host;
 };
@@ -69,13 +51,57 @@ const build_url := fn (scheme host : str, port : int, path : str) -> str => {
 	return url;
 };
 
-const merge_headers := fn (base extra : Header) -> Header => {
-	let mut data := list:<str>[h for h in base.data];
-	
-	for h in extra.data =>
-		data <<= h;
+const send_http := fn (
+	method : str,
+	host : str,
+	port : int,
+	target : str,
+	body : str,
+	headers : Header
+) -> str!HttpResponse => {
+	let stream := try Tcp.connect(host, port) =>
+		return err("tcp connect failed: " & host & ":" & port);
 
-	return Header { data };
+	let authority : str = host if port = 80 else host & ":" & port;
+	let mut req := method & " " & target & " HTTP/1.1\r\n";
+
+	let mut wrote_host := false;
+	let mut wrote_length := false;
+
+	for h in headers.data => {
+		let name := header_name(h);
+
+		if name = "host" => {
+			wrote_host := true;
+			req &= h & "\r\n";
+		} else =>
+			if name != "content-length" && name != "connection" =>
+				req &= h & "\r\n";
+	};
+
+	if !wrote_host => req &= "Host: " & authority & "\r\n";
+
+	let upper := method.uppercase();
+	let has_body := len(body) > 0u
+		|| upper = "POST" || upper = "PUT" || upper = "PATCH";
+
+	if has_body && !wrote_length =>
+		req &= "Content-Length: " & len(body) & "\r\n";
+
+	req &= "Connection: close\r\n\r\n" & body;
+
+	let _ := try stream.write(req) => {
+		try stream.close();
+		return err("failed to write request");
+	};
+
+	let resp := try HttpResponse.read(stream, method) => {
+		try stream.close();
+		return err("failed to read response");
+	};
+
+	try stream.close();
+	return ok(resp);
 };
 
 impl Http {
@@ -107,30 +133,31 @@ impl Http {
 		return client;
 	};
 
+	const request_url := fn (method : str, url : str, payload : str, headers : Header) -> str!HttpResponse => {
+		let parsed := try Uri.parse_url(url);
 
-	const get := fn (url : str) -> str!HttpResponse => {
-		let parts : <uint, list:<str>, str> =
-			try http_request_headers("GET", url, "", "");
+		if parsed.scheme = "https" =>
+			return err("https is not supported yet");
 
-		return ok(HttpResponse.from_parts(parts));
+		let mut port := default_port(parsed.scheme);
+
+		if let .Some : let p <- parsed.port =>
+			port := p;
+
+		return send_http(method, parsed.host, port, parsed.http_target(), payload, headers);
 	};
 
-	const post := fn (url payload : str = "") -> str!HttpResponse => {
-		let parts : <uint, list:<str>, str> =
-			try http_request_headers("POST", url, payload, "");
+	const get := fn (url : str) -> str!HttpResponse =>
+		return Http.request_url("GET", url, "", Header.default());
 
-		return ok(HttpResponse.from_parts(parts));
-	};
+	const post := fn (url payload : str = "") -> str!HttpResponse =>
+		return Http.request_url("POST", url, payload, Header.default());
 
 	const request := fn (method : HttpMethod, url : str, payload : str = "", headers : Header = Header.default()) -> str!HttpResponse =>
 		return Http.request_str(method as! str, url, payload, headers);
 
-	const request_str := fn (method : str, url : str, payload : str = "", headers : Header = Header.default()) -> str!HttpResponse => {
-		let parts : <uint, list:<str>, str> =
-			try http_request_headers(method, url, payload, headers.build());
-
-		return ok(HttpResponse.from_parts(parts));
-	};
+	const request_str := fn (method : str, url : str, payload : str = "", headers : Header = Header.default()) -> str!HttpResponse =>
+		return Http.request_url(method, url, payload, headers);
 };
 
 impl HttpClient {
@@ -166,22 +193,19 @@ impl HttpClient {
 		);
 
 	const request_str := fn (self : HttpClient, method : str, path : str, body : str = "", headers : Header = Header.default()) -> str!HttpResponse => {
-		let url := build_url(
-			self.scheme,
+		if self.scheme = "https" =>
+			return err("https is not supported yet");
+
+		let target : str = path if starts_with(path, "/") else "/" & path;
+
+		return send_http(
+			method,
 			self.host,
 			self.port,
-			path
+			target,
+			body,
+			self.headers.merge(headers)
 		);
-
-		let parts : <uint, list:<str>, str> =
-			try http_request_headers(
-				method,
-				url,
-				body,
-				merge_headers(self.headers, headers).build()
-			);
-
-		return ok(HttpResponse.from_parts(parts));
 	};
 
 	const get := fn (self : HttpClient, path : str) -> str!HttpResponse =>
@@ -204,8 +228,35 @@ impl HttpClient {
 };
 
 const request_headers := fn (method url body headers : str) -> str!str => {
-	let parts := try http_request_headers(method, url, body, headers);
-	return ok(parts.2);
+	let parsed := try Uri.parse_url(url);
+
+	if parsed.scheme = "https" =>
+		return err("https is not supported yet");
+
+	let mut port := default_port(parsed.scheme);
+	
+	if let .Some : let p <- parsed.port =>
+		port := p;
+
+	let mut data := list:<str>[];
+
+	for line in headers.split("\n") => {
+		let trimmed := line.trim();
+		
+		if len(trimmed) > 0u =>
+			data <<= trimmed;
+	};
+
+	let resp := try send_http(
+		method,
+		parsed.host,
+		port,
+		parsed.http_target(),
+		body,
+		Header { data }
+	);
+
+	return ok(resp.body);
 };
 
 @pure

@@ -138,7 +138,7 @@ impl str {
 	};
 
 	@pure
-	const strip_prefix := fn (self prefix : str) -> str? => {
+	const strip_prefix_if_present := fn (self prefix : str) -> str? => {
 		if !self.starts_with(prefix) => return none;
 		let rest := self.split(prefix);
 		if len(rest) <= 1u => some("");
@@ -154,7 +154,7 @@ impl str {
 	};
 
 	@pure
-	const strip_suffix := fn (self suffix : str) -> str? => {
+	const strip_suffix_if_present := fn (self suffix : str) -> str? => {
 		if !self.ends_with(suffix) => return none;
 		let parts := self.split(suffix);
 		if len(parts) <= 1 => return some("");
@@ -168,6 +168,14 @@ impl str {
 		
 		return some(out);
 	};
+
+	@pure
+	const strip_prefix := fn (self prefix : str) -> str =>
+		return try self.strip_prefix_if_present(prefix) => self;
+
+	@pure
+	const strip_suffix := fn (self suffix : str) -> str =>
+		return try self.strip_suffix_if_present(prefix) => self;
 
 	@pure
 	const lowercase := fn (self : str) -> str => {
@@ -206,4 +214,13 @@ impl str {
 		for i in len(self) => if !(self[i]!).is_whitespace() => return false;
 		return true;
 	};
+
+	@pure
+	const position := fn(self : str, value : char) -> int? => {
+		for i in len(self) =>
+			if self[i]! = value =>
+				return some(i as! int);
+
+		return none;
+	}
 };

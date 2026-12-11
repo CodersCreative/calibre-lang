@@ -1,0 +1,483 @@
+import * from std::str;
+
+type Uri := struct {
+	scheme : str,
+	has_authority : bool,
+	userinfo : str,
+	host : str,
+	port : int?,
+	path : str,
+	query : str?,
+	fragment : str?
+};
+
+// TODO allow text[start..] then remove this
+const tail := fn (text : str, start : int) -> str =>
+	return text[start..len(text)]!;
+
+const is_scheme_char := fn (c : char) -> bool =>
+	return c.is_alphanumeric() || c = '+' || c = '-' || c = '.';
+
+const valid_scheme := fn (text : str) -> bool => {
+	if text.is_empty() =>
+		return false;
+
+	if !text[0]!.is_alphabetic() =>
+		return false;
+
+	for i in 1..len(text) =>
+		if !is_scheme_char(text[i]!) =>
+			return false;
+
+	return true;
+};
+
+const parse_port := fn (text : str) -> str!int => {
+	if text.is_empty() =>
+		return ok(-1);
+
+	let pres : str!uint = text as uint;
+
+	let value := try pres =>
+		return err("invalid port: " & text);
+
+	if value > 65535u =>
+		return err("port out of range: " & text);
+
+	return ok(value as! int);
+};
+
+type Authority := struct {
+	userinfo : str,
+	host : str,
+	port : str,
+};
+
+impl Authority {
+	const new := fn (userinfo : str, host : str, port : str) -> Self =>
+		return Authority {
+			userinfo,
+			host,
+			port
+		};
+
+	const parse := fn (authority : str) -> str!Self => {
+		let mut userinfo := "";
+		let mut hostport := authority;
+		let mut last_at := -1;
+
+		for i in len(authority) =>
+			if authority[i]! = '@' =>
+				last_at := i as! int;
+
+		if last_at >= 0 => {
+			userinfo := authority[0..last_at]!;
+			hostport := tail(authority, last_at + 1);
+		};
+
+		if hostport.starts_with("[") => {
+			let close : int = try hostport.position(']') =>
+				return err("unterminated ip literal in authority: " & authority);
+
+			let host := hostport[0..close + 1]!;
+			let rest := tail(hostport, close + 1);
+
+			if len(rest) = 0u =>
+				return ok(Authority.new(userinfo, host, ""));
+
+			if rest[0]! != ':' =>
+				return err("invalid authority: " & authority);
+
+			return ok(Authority.new(userinfo, host, tail(rest, 1)));
+		};
+
+		if let .Some : let colon <- hostport.position(':') => {
+			let host := hostport[0..colon]!;
+			let port := tail(hostport, colon + 1);
+
+			if port.position(':').is_some() =>
+				return err("invalid authority (too many colons): " & authority);
+
+			return ok(Authority.new(userinfo, host, port));
+		};
+
+		return ok(Authority.new(userinfo, hostport, ""));
+	};
+}
+
+
+@pure
+@overload("as") fn(self : Authority) -> null!str => {
+	let mut out := "";
+
+	if len(self.userinfo) > 0u => out &= self.userinfo & "@";
+	
+	out &= self.host;
+
+	if !self.port.is_empty() =>
+		out &= ":" & self.port;
+
+	return ok(out);
+}
+
+impl Uri {
+	const default := fn () -> Self =>
+		return Self {
+			scheme : "",
+			has_authority : false,
+			userinfo : "",
+			host : "",
+			port : none,
+			path : "",
+			query : none,
+			fragment : none
+		};
+
+	const parse := fn (text : str) -> str!Uri => {
+		let input := text.trim();
+		if input.is_empty() =>
+			return ok(Uri.default());
+
+		let mut before_fragment := input;
+		let mut fragment : str? = none;
+
+		if let .Some : let idx <- input.position('#') => {
+			before_fragment := input[0..idx]!;
+			fragment := some(tail(input, idx + 1));
+		};
+
+		let mut path_part := before_fragment;
+		let mut query : str? = none;
+
+		if let .Some : let idx <- before_fragment.position('?') => {
+			path_part := before_fragment[0..idx]!;
+			query := some(tail(before_fragment, idx + 1));
+		};
+
+		let mut scheme := "";
+		let mut rest := path_part;
+
+		let scheme_colon := path_part.position(':');
+		let slash_idx := path_part.position('/');
+
+		if let .Some : let colon <- scheme_colon => {
+			let mut slash_after := true;
+
+			if let .Some : let slash <- slash_idx =>
+				slash_after := colon < slash;
+
+			let candidate := path_part[0..colon]!;
+
+			if slash_after && valid_scheme(candidate) => {
+				scheme := candidate.lowercase();
+				rest := tail(path_part, colon + 1);
+			};
+		};
+
+		let mut uri := Self {
+			scheme,
+			has_authority : false,
+			userinfo : "",
+			host : "",
+			port : none,
+			path : "",
+			query,
+			fragment
+		};
+
+		if rest.starts_with("//") => {
+			let after := tail(rest, 2);
+			let mut authority_text := after;
+			let mut path := "";
+
+			if let .Some : let idx <- after.position('/') => {
+				authority_text := after[0..idx]!;
+				path := tail(after, idx);
+			} else => {
+				authority_text := after;
+			};
+
+			let parsed := try Authority.parse(authority_text);
+
+			let port := try parse_port(parsed.port);
+			let port := port if? port >= 0;
+
+			uri.has_authority := true;
+			uri.userinfo := parsed.userinfo;
+			uri.host := parsed.host.lowercase();
+			uri.port := port;
+			uri.path := path;
+		} else =>
+			uri.path := rest;
+
+		return ok(uri);
+	};
+
+	const parse_url := fn (url : str) -> str!Self => {
+		let u := try Uri.parse(url);
+
+		if len(u.scheme) = 0u =>
+			return err("invalid url (missing scheme): " & url);
+
+		if u.scheme != "http" && u.scheme != "https" =>
+			return err("unsupported url scheme '" & u.scheme & "' (expected http or https)");
+
+		if !u.has_authority || len(u.host) = 0u =>
+			return err("invalid url (missing host): " & url);
+
+		if len(u.userinfo) > 0u =>
+			return err("url credentials are not supported: " & url);
+
+		return ok(u);
+	};
+
+	const is_absolute := fn (self : Self) -> bool =>
+		return len(self.scheme) > 0u;
+
+	const is_relative := fn (self : Self) -> bool =>
+		return len(self.scheme) = 0u;
+
+	const http_target := fn (self : Self) -> str => {
+		let mut out := self.path;
+
+		if len(out) = 0u =>
+			out := "/";
+		
+		if let .Some : let q <- self.query =>
+			out &= "?" & q;
+
+		return out;
+	};
+
+	const path_segments := fn (self : Self) -> list:<str> =>
+		return self.path.split("/");
+
+	const file_name := fn (self : Self) -> str => {
+		let mut start := 0;
+
+		for i in len(self.path) =>
+			if self.path[i]! = '/' =>
+				start := i as! int + 1;
+
+		return tail(self.path, start);
+	};
+
+	const extension := fn (self : Self) -> str => {
+		let name := self.file_name();
+		let mut start := -1;
+
+		for i in len(name) =>
+			if name[i]! = '.' && i as! int > 0 => start := i as! int;
+
+		if start < 0 =>
+			return "";
+
+		return tail(name, start);
+	};
+
+	const query_get := fn (self : Self, name : str) -> str? => {
+		if let .Some : let query <- self.query => {
+			for pair in query.split("&") => {
+				let mut key := pair;
+				let mut value := "";
+
+				if let .Some : let eq <- pair.position('=') => {
+					key := pair[0..eq]!;
+					value := tail(pair, eq + 1);
+				};
+
+				if key = name =>
+					return some(value);
+			};
+		};
+
+		return none;
+	};
+
+	const query_set := fn (self : Self, name : str, value : str) -> Self => {
+		let mut parts := list:<str>[];
+		let mut replaced := false;
+
+		if let .Some : let query <- self.query => {
+			for pair in query.split("&") => {
+				let mut key := pair;
+
+				if let .Some : let eq <- pair.position('=') =>
+					key := pair[0..eq]!;
+
+				if key = name => {
+					if !replaced =>
+						parts <<= name & "=" & value;
+
+					replaced := true;
+				} else => {
+					parts <<= pair;
+				};
+			};
+		};
+
+		if !replaced =>
+			parts <<= name & "=" & value;
+
+		let mut joined := "";
+		for i in len(parts) => {
+			if i > 0u =>
+				joined &= "&";
+
+			joined &= parts[i]!;
+		};
+
+		return Self {
+			scheme : self.scheme,
+			has_authority : self.has_authority,
+			userinfo : self.userinfo,
+			host : self.host,
+			port : self.port,
+			path : self.path,
+			query : some(joined),
+			fragment : self.fragment
+		};
+	};
+
+	const with_scheme := fn (self : Self, scheme : str) -> Self =>
+		return Self {
+			scheme : scheme.lowercase(),
+			has_authority : self.has_authority,
+			userinfo : self.userinfo,
+			host : self.host,
+			port : self.port,
+			path : self.path,
+			query : self.query,
+			fragment : self.fragment
+		};
+
+	const with_authority := fn (self : Self, host : str, port : int? = none, userinfo : str = "") -> Self =>
+		return Self {
+			scheme : self.scheme,
+			has_authority : true,
+			userinfo,
+			host : host.lowercase(),
+			port,
+			path : self.path,
+			query : self.query,
+			fragment : self.fragment
+		};
+
+	const with_path := fn (self : Self, path : str) -> Self =>
+		return Self {
+			scheme : self.scheme,
+			has_authority : self.has_authority,
+			userinfo : self.userinfo,
+			host : self.host,
+			port : self.port,
+			path, query : self.query,
+			fragment : self.fragment
+		};
+
+	const with_query := fn (self : Self, query : str?) -> Self =>
+		return Self {
+			scheme : self.scheme,
+			has_authority : self.has_authority,
+			userinfo : self.userinfo,
+			host : self.host,
+			port : self.port,
+			path : self.path,
+			query : query,
+			fragment : self.fragment
+		};
+
+	const with_fragment := fn (self : Self, fragment : str?) -> Self =>
+		return Self {
+			scheme : self.scheme,
+			has_authority : self.has_authority,
+			userinfo : self.userinfo,
+			host : self.host,
+			port : self.port,
+			path : self.path,
+			query : self.query,
+			fragment : fragment
+		};
+
+	const resolve := fn (base : Self, reference : str) -> str!Uri => {
+		let rel := try Uri.parse(reference);
+
+		if len(rel.scheme) > 0u => return ok(rel);
+
+		let mut out := Self {
+			scheme : base.scheme,
+			has_authority : base.has_authority,
+			userinfo : base.userinfo,
+			host : base.host,
+			port : base.port,
+			path : "",
+			query : none,
+			fragment : rel.fragment
+		};
+
+		if rel.has_authority => {
+			out.has_authority := true;
+			out.userinfo := rel.userinfo;
+			out.host := rel.host;
+			out.port := rel.port;
+			out.path := rel.path;
+			out.query := rel.query;
+		} else => {
+			if len(rel.path) = 0u => {
+				out.path := base.path;
+				out.query := if rel.query.is_some() => rel.query else => base.query;
+			} else => {
+				if rel.path.starts_with("/") => {
+					out.path := rel.path;
+				} else if base.has_authority && len(base.path) = 0u => {
+					out.path := "/" & rel.path;
+				} else => {
+					let base_path := base.path;
+					let mut slash := -1;
+
+					for i in len(base_path) =>
+						if base_path[i]! = '/' => slash := i as! int;
+
+					out.path := if slash < 0 => rel.path else => base_path[0..slash + 1]! & rel.path;
+				};
+
+				out.query := rel.query;
+			};
+		};
+
+		return ok(out);
+	};
+
+	const format_authority := fn (self : Uri) -> str => {
+		let mut out := "";
+
+		if len(self.userinfo) > 0u => out &= self.userinfo & "@";
+		
+		out &= self.host;
+
+		if let .Some : let port <- self.port =>
+			out &= ":" & port;
+
+		return out;
+	};
+};
+
+@pure
+@overload("as") fn(self : Uri) -> null!str => {
+	let mut out := "";
+
+	if len(self.scheme) > 0u =>
+		out &= self.scheme & ":";
+	
+	if self.has_authority =>
+		out &= "//" & self.format_authority();
+
+	out &= self.path;
+
+	if let .Some : let q <- self.query =>
+		out &= "?" & q;
+
+	if let .Some : let f <- self.fragment =>
+		out &= "#" & f;
+
+	return ok(out);
+}
