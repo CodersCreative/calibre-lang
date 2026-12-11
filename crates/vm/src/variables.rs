@@ -29,10 +29,6 @@ impl VariableStore {
         self.values.contains_key(name)
     }
 
-    pub fn slot_len(&self) -> usize {
-        self.values.len()
-    }
-
     pub fn keys(&self) -> impl Iterator<Item = &VariableKey> {
         self.values.keys()
     }

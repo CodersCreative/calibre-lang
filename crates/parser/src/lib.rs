@@ -107,15 +107,6 @@ pub trait IdentifiersUsed {
     }
 }
 
-pub trait UstrIdentifiersUsed {
-    fn identifiers_used(&self) -> Vec<&Ustr>;
-
-    #[inline(always)]
-    fn owned_identifiers_used(&self) -> Vec<Ustr> {
-        self.identifiers_used().into_iter().cloned().collect()
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Location {
     pub path: PathBuf,

@@ -134,10 +134,6 @@ impl MatchArmType {
         matches!(self, MatchArmType::Wildcard(_) | MatchArmType::Let { .. })
     }
 
-    pub fn is_wildcard_or_rest(&self) -> bool {
-        matches!(self, MatchArmType::Wildcard(_) | MatchArmType::Rest(_))
-    }
-
     pub fn into_tuple_items(self) -> Option<Vec<MatchArmType>> {
         match self {
             MatchArmType::TuplePattern(inner) => Some(inner),

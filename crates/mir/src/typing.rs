@@ -11,11 +11,11 @@ use calibre_parser::{
         nodes::{AstNode, types::TypeDefType},
     },
 };
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
 use tracing::{instrument, trace};
-use ustr::{Ustr, UstrMap, UstrSet};
+use ustr::{Ustr, UstrMap};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Typing {
@@ -24,10 +24,6 @@ pub struct Typing {
 }
 
 impl Typing {
-    pub fn all_impls(&self) -> impl Iterator<Item = &MiddleImpl> {
-        self.inherent_impls.values().flatten()
-    }
-
     pub fn add_inherent_impl(&mut self, imp: MiddleImpl) {
         let key = TypeImplKey::from(&imp.target);
         self.inherent_impls.entry(key).or_default().push(imp);
@@ -55,11 +51,6 @@ impl Typing {
             }
         }
         best.map(|(_, imp)| imp)
-    }
-
-    pub fn find_impl_for_type(&self, ty: &TypeKey) -> Option<&MiddleImpl> {
-        let target = MirDataType::object(ty.clone());
-        self.find_inherent_impl_for_type(&target)
     }
 
     #[instrument(skip_all, fields(ty = %ty, member = %member.as_ref()))]
@@ -132,53 +123,6 @@ impl Typing {
         best.map(|(_, m, b)| (m, b))
     }
 
-    #[instrument(skip_all, fields(root_trait = %root_trait))]
-    pub fn collect_trait_default_members(
-        trait_defs: &FxHashMap<TypeKey, MiddleTrait>,
-        root_trait: &TypeKey,
-        provided: &UstrSet,
-    ) -> Vec<(Ustr, MiddleTraitMember)> {
-        let mut out = Vec::new();
-        let mut seen_members = FxHashSet::default();
-        let mut stack = vec![root_trait];
-        let mut visited_traits = FxHashSet::default();
-
-        let mut depth = 32;
-
-        while let Some(current) = stack.pop() {
-            if depth <= 0 {
-                trace!("trait resolution exceeded max depth, stopping");
-                break;
-            }
-            depth -= 1;
-
-            if !visited_traits.insert(current) {
-                continue;
-            }
-
-            let Some(def) = trait_defs.get(current) else {
-                continue;
-            };
-
-            for implied in &def.implied_traits {
-                stack.push(implied);
-            }
-
-            for (name, member) in &def.members {
-                if member.default.is_none()
-                    || provided.contains(name)
-                    || !seen_members.insert(*name)
-                {
-                    continue;
-                }
-
-                out.push((*name, member.clone()));
-            }
-        }
-
-        out
-    }
-
     #[instrument(skip_all)]
     pub fn find_object_from_type(&self, data_type: &MirDataType) -> Option<&MiddleObject> {
         match data_type {
@@ -190,16 +134,6 @@ impl Typing {
     #[instrument(skip_all, fields(struct_name = %struct_name))]
     pub fn find_object_from_type_key(&self, struct_name: &TypeKey) -> Option<&MiddleObject> {
         self.objects.get(struct_name)
-    }
-
-    #[instrument(skip_all, fields(name = %name))]
-    pub fn get_or_create_impl(&mut self, name: TypeKey, location: Option<Location>) {
-        let target = MirDataType::object(name);
-        let key = TypeImplKey::from(&target);
-        let list = self.inherent_impls.entry(key).or_default();
-        if !list.iter().any(|i| i.target == target) {
-            list.push(MiddleImpl::new_inherent(target, Vec::new(), location));
-        }
     }
 }
 
@@ -253,23 +187,6 @@ impl MiddleImpl {
             generic_params,
             trait_key: None,
             traits: Vec::new(),
-            members: UstrMap::default(),
-            assoc_types: UstrMap::default(),
-            location,
-        }
-    }
-
-    pub fn new_trait(
-        trait_key: TypeKey,
-        target: MirDataType,
-        generic_params: Vec<Ustr>,
-        location: Option<Location>,
-    ) -> Self {
-        Self {
-            target,
-            generic_params,
-            trait_key: Some(trait_key.clone()),
-            traits: vec![trait_key],
             members: UstrMap::default(),
             assoc_types: UstrMap::default(),
             location,
@@ -347,19 +264,6 @@ impl MiddleImpl {
 
         members
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MiddleTraitMember {
-    pub data_type: MirDataType,
-    pub default: Option<AstNode>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MiddleTrait {
-    pub implied_traits: Vec<TypeKey>,
-    pub members: UstrMap<MiddleTraitMember>,
-    pub type_members: UstrMap<MirDataType>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

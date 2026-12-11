@@ -1,5 +1,5 @@
 use crate::{
-    ast::{MiddleNode, MiddleNodeType, MirField, MirIndex, types::MirDataType},
+    ast::{MiddleNode, MiddleNodeType, MirField, MirIndex, MirMut, types::MirDataType},
     environment::MiddleEnvironment,
     errors::MiddleErr,
     scoping::ScopeId,
@@ -529,15 +529,40 @@ impl MirLowering for AstIndex {
             return Ok(overloaded);
         }
 
-        // TODO Find a way to get a type to pass into index
-        Ok(MiddleNode::new(
+        let is_assign_target = env.scoping.left_side_stack.last().is_some_and(|x| {
+            matches!(&x.node_type, AstNodeType::IndexAccess(inner)
+                    if inner.base.span == self.base.span && inner.index.span == self.index.span)
+        });
+
+        let base_is_mut = !is_assign_target
+            && self
+                .base
+                .type_of(env, scope, span)
+                .map(|x| match x {
+                    MirDataType::Option(inner) => *inner,
+                    x => x,
+                })
+                .is_some_and(|x| x.is_mut());
+
+        let node = MiddleNode::new(
             MiddleNodeType::IndexAccess(MirIndex {
                 base: Box::new(self.base.lower_or_empty(env, scope, span, None)),
                 index: Box::new(self.index.lower_or_empty(env, scope, span, None)),
                 panic: self.panic,
             }),
             span,
-        ))
+        );
+
+        if base_is_mut {
+            return Ok(MiddleNode::new(
+                MiddleNodeType::Mut(MirMut {
+                    value: Box::new(node),
+                }),
+                span,
+            ));
+        }
+
+        Ok(node)
     }
 
     fn type_of(

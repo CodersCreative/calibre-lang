@@ -27,9 +27,3 @@ pub fn get_stdlib_file(path: &str) -> Option<&'static str> {
     debug!("getting stdlib file: {}", path);
     STD_DIR.get_file(path).and_then(|f| f.contents_utf8())
 }
-
-#[instrument(skip_all)]
-pub fn get_stdlib_dir(path: &str) -> Option<&'static include_dir::Dir<'static>> {
-    debug!("getting stdlib dir: {}", path);
-    STD_DIR.get_dir(path)
-}

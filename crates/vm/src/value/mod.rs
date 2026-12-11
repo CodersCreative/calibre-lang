@@ -337,18 +337,6 @@ unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
 }
 
 impl RuntimeValue {
-    #[inline]
-    pub fn might_contain_list(&self) -> bool {
-        matches!(
-            self,
-            RuntimeValue::List(_)
-                | RuntimeValue::Aggregate(_, _)
-                | RuntimeValue::Enum(_, _, _)
-                | RuntimeValue::Option(_)
-                | RuntimeValue::Result(_)
-        )
-    }
-
     pub fn is_null(&self) -> bool {
         matches!(self, RuntimeValue::Null)
     }

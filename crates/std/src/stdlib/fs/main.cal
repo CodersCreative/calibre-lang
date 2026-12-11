@@ -1,4 +1,9 @@
 type Path := struct { inner : host };
+
+@pure
+@overload("as") fn(self : Path) -> null!str =>
+	return ok(path_as_str(self.inner));
+
 type File := struct { inner : host };
 type DirEntry := struct { inner : host };
 
@@ -14,9 +19,6 @@ type Dir := struct { path : Path };
 impl Path {
 	@pure
 	const new := fn (path : str) -> Path => return Path { inner : path_new(path) };
-
-	@pure
-	const as_str := fn (self : Path) -> str => return path_as_str(self.inner);
 
 	const exists := fn (self : Path) -> bool => return path_exists(self.inner);
 
@@ -196,7 +198,7 @@ impl Dir {
 	const exists := fn (self : Dir) -> bool => return self.path.exists();
 
 	const create := fn (self : Dir) -> str!null => {
-		match dir_create(self.path.as_str()) {
+		match dir_create(self.path as! str) {
 			.Ok : _ => return ok(null),
 			.Err : let e => {
 				if self.exists() => return ok(null) else => return err("failed to create directory: " & e);
@@ -205,21 +207,21 @@ impl Dir {
 	};
 
 	const create_all := fn (self : Dir) -> str!null => {
-		match dir_create_all(self.path.as_str()) {
+		match dir_create_all(self.path as! str) {
 			.Ok : _ => return ok(null),
 			.Err : let e => return err("failed to create directory: " & e)
 		};
 	};
 
 	const remove := fn (self : Dir) -> str!null => {
-		match dir_remove(self.path.as_str()) {
+		match dir_remove(self.path as! str) {
 			.Ok : _ => return ok(null),
 			.Err : let e => return err("failed to remove directory: " & e)
 		};
 	};
 
 	const remove_all := fn (self : Dir) -> str!null => {
-		match dir_remove_all(self.path.as_str()) {
+		match dir_remove_all(self.path as! str) {
 			.Ok : _ => return ok(null),
 			.Err : let e => return err("failed to remove directory: " & e)
 		};

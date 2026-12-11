@@ -240,17 +240,6 @@ pub struct MiddleVariable {
     pub scope: ScopeId,
 }
 
-impl MiddleVariable {
-    pub fn fully_qualified_name(&self) -> String {
-        format!("{}", self.key.fully_qualified_path)
-    }
-
-    pub fn matches_fqp_prefix(&self, prefix: &FullyQualifiedPath) -> bool {
-        self.key.fully_qualified_path.as_ref() == prefix
-            || self.key.fully_qualified_path.is_child_of(prefix)
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MiddleOverload {
     pub operator: Operator,

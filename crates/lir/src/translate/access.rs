@@ -76,7 +76,7 @@ impl LirLowering for MirIndex {
                     .unwrap_or_else(|| env.lower_node(*self.base)),
             ),
             index: Box::new(env.lower_node(*self.index)),
-            panic: true,
+            panic: self.panic,
         }))))
     }
 }

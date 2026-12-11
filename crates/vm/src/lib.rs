@@ -496,23 +496,6 @@ impl VM {
         self.replace_reg_value(reg, value)
     }
 
-    pub fn update_ref_value(&mut self, target: RuntimeValue, value: RuntimeValue) {
-        match target {
-            RuntimeValue::Ref(name) => {
-                self.variables.insert(name, value);
-            }
-            RuntimeValue::RegRef { frame, reg } => {
-                if let Some(pos) = self.resolve_frame_slot(frame, reg) {
-                    self.reg_arena[pos] = value;
-                }
-            }
-            RuntimeValue::GcRef(slot) => {
-                slot.replace(value);
-            }
-            _ => {}
-        }
-    }
-
     #[inline(always)]
     pub(crate) fn replace_reg_value(&mut self, reg: Reg, value: RuntimeValue) -> RuntimeValue {
         let idx = reg as usize;

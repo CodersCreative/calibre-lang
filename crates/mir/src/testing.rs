@@ -31,54 +31,6 @@ pub struct Test {
     pub suites: Vec<Ustr>,
 }
 
-impl Testing {
-    pub fn get_test(&self, name: &Ustr) -> Option<&Test> {
-        self.tests.iter().find(|x| &x.name == name)
-    }
-
-    pub fn get_all_tests(&self) -> Vec<&Test> {
-        self.tests
-            .iter()
-            .filter(|m| m.kind == TestOrBench::Test)
-            .collect()
-    }
-
-    pub fn get_all_benches(&self) -> Vec<&Test> {
-        self.tests
-            .iter()
-            .filter(|m| m.kind == TestOrBench::Bench)
-            .collect()
-    }
-
-    pub fn get_active_tests(&self) -> Vec<&Test> {
-        self.tests
-            .iter()
-            .filter(|m| m.kind == TestOrBench::Test && !m.skip && !m.todo)
-            .collect()
-    }
-
-    pub fn get_active_benches(&self) -> Vec<&Test> {
-        self.tests
-            .iter()
-            .filter(|m| m.kind == TestOrBench::Bench && !m.skip && !m.todo)
-            .collect()
-    }
-
-    pub fn get_inactive_tests(&self) -> Vec<&Test> {
-        self.tests
-            .iter()
-            .filter(|m| m.kind == TestOrBench::Test && (m.skip || m.todo))
-            .collect()
-    }
-
-    pub fn get_inactive_benches(&self) -> Vec<&Test> {
-        self.tests
-            .iter()
-            .filter(|m| m.kind == TestOrBench::Bench && (m.skip || m.todo))
-            .collect()
-    }
-}
-
 impl MiddleEnvironment {
     pub fn register_test(
         &mut self,

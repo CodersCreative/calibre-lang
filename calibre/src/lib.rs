@@ -193,10 +193,6 @@ impl RunResult {
     pub fn vm(&self) -> &VM {
         &self.vm
     }
-
-    pub fn vm_mut(&mut self) -> &mut VM {
-        &mut self.vm
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

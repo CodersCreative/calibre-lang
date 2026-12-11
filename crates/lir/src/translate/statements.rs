@@ -21,7 +21,7 @@ impl LirLowering for MirAssignment {
     fn lower<'a>(self, env: &mut LirEnvironment<'a>, _span: Span) -> LirNodeType {
         let mut rhs = env.lower_node(*self.value);
 
-        if !self.data_type.is_mut() {
+        if !self.data_type.contains_mut() {
             rhs = LirNodeType::Clone(LirClone {
                 value: Box::new(rhs),
             });

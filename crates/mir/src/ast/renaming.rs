@@ -7,10 +7,7 @@ use crate::{
     },
     scoping::FullyQualifiedPath,
     symbols::{MiddleOverload, MiddleVariable, VariableKey},
-    typing::{
-        MiddleImpl, MiddleImplMember, MiddleObject, MiddleTrait, MiddleTraitMember,
-        MiddleTypeDefType,
-    },
+    typing::{MiddleImpl, MiddleImplMember, MiddleObject, MiddleTypeDefType},
 };
 use std::sync::Arc;
 use ustr::Ustr;
@@ -293,28 +290,6 @@ impl MirRenamable for MiddleImpl {
 
         for ty in self.assoc_types.values_mut() {
             ty.rename(state);
-        }
-    }
-}
-
-impl MirRenamable for MiddleTraitMember {
-    fn rename(&mut self, state: &mut MirRenameState) {
-        self.data_type.rename(state);
-    }
-}
-
-impl MirRenamable for MiddleTrait {
-    fn rename(&mut self, state: &mut MirRenameState) {
-        for t in &mut self.implied_traits {
-            t.rename(state);
-        }
-
-        for member in self.members.values_mut() {
-            member.rename(state);
-        }
-
-        for assoc_type in self.type_members.values_mut() {
-            assoc_type.rename(state);
         }
     }
 }

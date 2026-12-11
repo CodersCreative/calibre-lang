@@ -93,13 +93,12 @@ pub extern "C" fn calibre_string_index_option(
     }
 }
 
-fn string_slice(string: *mut GcString, slice: i64) -> Option<*mut GcString> {
+fn string_slice(string: *mut GcString, slice: *mut GcAggregate) -> Option<*mut GcString> {
     if string.is_null() {
         return None;
     }
 
-    let start = slice as i32 as i64;
-    let end = (slice >> 32) as i32 as i64;
+    let (start, end) = Value::range_bounds(slice);
 
     unsafe {
         let items = (*string).data.chars().collect::<Vec<_>>();
@@ -117,7 +116,10 @@ fn string_slice(string: *mut GcString, slice: i64) -> Option<*mut GcString> {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_string_slice(string: *mut GcString, slice: i64) -> *mut GcString {
+pub extern "C" fn calibre_string_slice(
+    string: *mut GcString,
+    slice: *mut GcAggregate,
+) -> *mut GcString {
     match string_slice(string, slice) {
         Some(x) => x,
         None => invalid_index_panic(),
@@ -127,7 +129,7 @@ pub extern "C" fn calibre_string_slice(string: *mut GcString, slice: i64) -> *mu
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_string_slice_option(
     string: *mut GcString,
-    slice: i64,
+    slice: *mut GcAggregate,
 ) -> *mut GcAggregate {
     match string_slice(string, slice) {
         Some(x) => Value::String(x).some(),

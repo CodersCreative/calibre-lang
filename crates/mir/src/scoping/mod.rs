@@ -262,43 +262,6 @@ impl Scoping {
         }
     }
 
-    pub fn get_scope_from_path(
-        &self,
-        path: &[Ustr],
-        mut parent: Option<ScopeId>,
-    ) -> Result<ScopeId, MiddleErr> {
-        let mut skip = 0;
-
-        if parent.is_none() {
-            parent = self
-                .scopes
-                .iter()
-                .find(|v| v.get().namespace == path[0])
-                .and_then(|x| self.get_id(x));
-
-            if parent.is_none() {
-                return Err(MiddleErr::Scope(path[0].to_string()));
-            }
-
-            skip = 1;
-        }
-
-        for name in path.iter().skip(skip) {
-            if let Some(p) = parent {
-                parent = Some(self.get_scope_from_children(p, name)?);
-            }
-        }
-
-        parent.ok_or_else(|| {
-            MiddleErr::Scope(
-                path.iter()
-                    .map(|x| x.to_string())
-                    .collect::<Vec<String>>()
-                    .join("::"),
-            )
-        })
-    }
-
     #[inline(always)]
     pub fn get_scope_from_children(
         &self,
@@ -470,24 +433,6 @@ impl FullyQualifiedPath {
             name: Some(next),
             parent,
         })
-    }
-
-    pub fn is_child_of(&self, parent: &FullyQualifiedPath) -> bool {
-        if self.parent.is_none() {
-            return false;
-        }
-
-        let current = self;
-        let mut current_parent = current.parent.as_deref();
-
-        while let Some(p) = current_parent {
-            if p == parent {
-                return true;
-            }
-            current_parent = p.parent.as_deref();
-        }
-
-        false
     }
 }
 

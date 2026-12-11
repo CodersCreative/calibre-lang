@@ -102,10 +102,10 @@ impl MiddleEnvironment {
             operator,
             params
                 .iter()
-                .map(|x| x.impl_name())
+                .map(|x| x.to_string())
                 .collect::<Vec<String>>()
                 .join("_"),
-            return_type.impl_name()
+            return_type.to_string()
         ));
 
         let data_type = MirDataType::Function {

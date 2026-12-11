@@ -18,7 +18,6 @@ workspace = true
 tracing = { workspace = true }
 calibre-lir = { workspace = true }
 calibre-parser = { workspace = true }
-fastrand = { workspace = true }
 rustc-hash = { workspace = true }
 serde = { workspace = true }
 indextree = { workspace = true }

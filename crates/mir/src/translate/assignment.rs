@@ -252,6 +252,7 @@ impl MirLowering for AstAssignment {
                     *self.value.clone(),
                     original_data_type.as_ref(),
                 )? {
+                    let _ = env.scoping.left_side_stack.pop();
                     return Ok(overloaded);
                 }
 

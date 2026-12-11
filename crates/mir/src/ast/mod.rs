@@ -5,8 +5,7 @@ use calibre_parser::{
         binary::BinaryOperator,
         comparison::{BooleanOperator, ComparisonOperator},
         idents::{
-            IntLiteralType, ParsedIntLiteral, ParserText, PotentialDollarIdentifier,
-            PotentialGenericTypeIdentifier,
+            ParsedIntLiteral, ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier,
         },
         nodes::{
             AstNode, AstNodeType, VarType,
@@ -38,7 +37,6 @@ use ustr::Ustr;
 
 use crate::{
     ast::types::MirDataType,
-    errors::MiddleErr,
     scoping::ScopeId,
     symbols::{TypeKey, VariableKey},
 };
@@ -81,21 +79,6 @@ impl MiddleNode {
 
     pub fn is_function(&self) -> bool {
         matches!(self.node_type, MiddleNodeType::FunctionDeclaration(_))
-    }
-
-    pub fn member_field(&self) -> Result<Ustr, MiddleErr> {
-        Ok(match &self.node_type {
-            MiddleNodeType::Identifier(name) => *name.identifier.name(),
-            MiddleNodeType::IntLiteral(MirInt {
-                value: ParsedIntLiteral { value, int_type },
-            }) => match int_type {
-                IntLiteralType::Int => Ustr::from(&value.to_string()),
-                IntLiteralType::UInt => Ustr::from(&format!("{value}u")),
-                IntLiteralType::Byte => Ustr::from(&format!("{value}b")),
-            },
-            MiddleNodeType::FloatLiteral(x) => Ustr::from(&x.value.to_string()),
-            _ => return Err(MiddleErr::InvalidMember),
-        })
     }
 
     pub fn nodes(self) -> Box<[Self]> {
@@ -654,27 +637,6 @@ pub enum MiddleNodeType {
     ScopeDeclaration(MirScopeDecl),
     FunctionDeclaration(MirFunction),
     ExternFunction(MirExtern),
-}
-
-impl MiddleNodeType {
-    #[inline]
-    pub fn is_simple_function_fallback(&self) -> bool {
-        matches!(
-            self,
-            MiddleNodeType::Identifier(_)
-                | MiddleNodeType::IntLiteral { .. }
-                | MiddleNodeType::FloatLiteral(_)
-                | MiddleNodeType::BigLiteral(_)
-                | MiddleNodeType::StringLiteral(_)
-                | MiddleNodeType::CharLiteral(_)
-                | MiddleNodeType::Null
-                | MiddleNodeType::FieldAccess { .. }
-                | MiddleNodeType::IndexAccess { .. }
-                | MiddleNodeType::AggregateExpression { .. }
-                | MiddleNodeType::ListLiteral(_)
-                | MiddleNodeType::RangeDeclaration { .. }
-        )
-    }
 }
 
 impl Display for MiddleNode {

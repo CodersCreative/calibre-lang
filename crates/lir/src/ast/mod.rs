@@ -311,11 +311,6 @@ impl LirNodeType {
         matches!(self, LirNodeType::Noop)
     }
 
-    #[inline]
-    pub fn is_assignment(&self) -> bool {
-        matches!(self, LirNodeType::Assign(_))
-    }
-
     pub fn deref_member(param: &VariableKey, field: Ustr) -> LirNodeType {
         LirNodeType::Deref(LirDeref {
             value: Box::new(LirNodeType::member(param, field)),

@@ -125,12 +125,6 @@ impl<'a> Display for IdentifierType<'a> {
     }
 }
 
-impl<'a> IdentifierType<'a> {
-    pub fn supports_dollar(&self) -> bool {
-        matches!(self, Self::Generic(_) | Self::Dollar(_))
-    }
-}
-
 impl<'a> From<&'a PotentialGenericTypeIdentifier> for IdentifierType<'a> {
     fn from(val: &'a PotentialGenericTypeIdentifier) -> IdentifierType<'a> {
         IdentifierType::Generic(val)
@@ -213,16 +207,6 @@ impl ResolutionOptions {
 
     pub fn with_dollar(mut self) -> Self {
         self.dollar_resolution = true;
-        self
-    }
-
-    pub fn with_name(mut self) -> Self {
-        self.name_resolution = true;
-        self
-    }
-
-    pub fn with_type(mut self) -> Self {
-        self.type_resolution = true;
         self
     }
 }

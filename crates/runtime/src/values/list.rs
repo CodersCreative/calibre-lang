@@ -134,13 +134,12 @@ pub extern "C" fn calibre_list_ref_index_option(lst: *mut Value, index: i64) -> 
     }
 }
 
-fn list_slice(lst: *mut GcList, slice: i64) -> Option<*mut GcList> {
+fn list_slice(lst: *mut GcList, slice: *mut GcAggregate) -> Option<*mut GcList> {
     if lst.is_null() {
         return None;
     }
 
-    let start = slice as i32 as i64;
-    let end = (slice >> 32) as i32 as i64;
+    let (start, end) = Value::range_bounds(slice);
 
     unsafe {
         let items = &(*lst).data;
@@ -163,7 +162,7 @@ fn list_slice(lst: *mut GcList, slice: i64) -> Option<*mut GcList> {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_list_slice(lst: *mut GcList, slice: i64) -> *mut GcList {
+pub extern "C" fn calibre_list_slice(lst: *mut GcList, slice: *mut GcAggregate) -> *mut GcList {
     match list_slice(lst, slice) {
         Some(x) => x,
         None => invalid_index_panic(),
@@ -171,7 +170,10 @@ pub extern "C" fn calibre_list_slice(lst: *mut GcList, slice: i64) -> *mut GcLis
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_list_slice_option(lst: *mut GcList, slice: i64) -> *mut GcAggregate {
+pub extern "C" fn calibre_list_slice_option(
+    lst: *mut GcList,
+    slice: *mut GcAggregate,
+) -> *mut GcAggregate {
     match list_slice(lst, slice) {
         Some(x) => Value::List(x).some(),
         None => calibre_option_none(),

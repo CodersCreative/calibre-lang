@@ -76,10 +76,6 @@ pub enum ObjectType<T> {
 }
 
 impl<T> ObjectType<T> {
-    pub fn is_map(&self) -> bool {
-        matches!(self, Self::Map(_))
-    }
-
     pub fn len(&self) -> usize {
         match self {
             Self::Map(x) => x.len(),

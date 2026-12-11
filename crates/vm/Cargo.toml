@@ -20,10 +20,7 @@ calibre-lir = { workspace = true }
 calibre-parser = { workspace = true }
 calibre-bytecode = { workspace = true }
 fastrand = { workspace = true }
-thiserror = { workspace = true }
 rustc-hash = { workspace = true }
-serde = { workspace = true }
-indextree = { workspace = true }
 wasm_thread = { workspace = true }
 wasm_sync = { workspace = true }
 ustr = { workspace = true }

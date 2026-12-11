@@ -351,26 +351,6 @@ impl AstNode {
         )
     }
 
-    pub fn call_full(
-        span: Span,
-        caller: AstNode,
-        generic_types: Vec<ParserDataType>,
-        args: Vec<CallArg>,
-        reverse_args: Vec<AstNode>,
-        string_fn: Option<ParserText>,
-    ) -> Self {
-        Self::new(
-            span,
-            AstNodeType::CallExpression(AstCall {
-                string_fn,
-                caller: Box::new(caller),
-                generic_types,
-                args,
-                reverse_args,
-            }),
-        )
-    }
-
     pub fn len(span: Span, node: AstNode) -> Self {
         Self::call(
             span,

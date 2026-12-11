@@ -29,25 +29,6 @@ use ustr::{Ustr, UstrSet};
 pub mod unify;
 
 impl MirDataType {
-    pub fn member_base_name_candidates(&self) -> Vec<String> {
-        let mut names = Vec::new();
-        let base = self.key();
-        let base_key = base.to_string();
-
-        names.push(base_key.clone());
-
-        match self {
-            MirDataType::Struct { identifier, .. }
-                if let Some(name) = identifier.fully_qualified_path.name.as_ref() =>
-            {
-                names.push(name.to_string())
-            }
-            _ => {}
-        }
-
-        names
-    }
-
     pub fn canonical_args_key(args: &[MirDataType]) -> String {
         args.iter()
             .map(|x| x.to_string())
@@ -1155,6 +1136,29 @@ impl MirDataType {
         matches!(self, Self::Mut(_))
     }
 
+    pub fn contains_mut(&self) -> bool {
+        match self {
+            Self::Mut(_) => true,
+            Self::Option(x) | Self::List(x) | Self::Ptr(x) => x.contains_mut(),
+            Self::Tuple(xs) => xs.iter().any(Self::contains_mut),
+            Self::Array {
+                element,
+                dimensions,
+            } => element.contains_mut() || dimensions.iter().any(Self::contains_mut),
+            Self::Result { ok, err } => ok.contains_mut() || err.contains_mut(),
+            Self::Function {
+                return_type,
+                parameters,
+            }
+            | Self::NativeFunction {
+                return_type,
+                parameters,
+            } => return_type.contains_mut() || parameters.iter().any(Self::contains_mut),
+            Self::Struct { generic_types, .. } => generic_types.iter().any(Self::contains_mut),
+            _ => false,
+        }
+    }
+
     pub fn is_bool(&self) -> bool {
         matches!(self, Self::Bool)
     }
@@ -1340,31 +1344,6 @@ impl MirDataType {
                         .iter()
                         .zip(py.iter())
                         .all(|(x, y)| x.loose_eq_with_generics(y, generics))
-            }
-            _ => false,
-        }
-    }
-
-    pub fn contains_auto(&self) -> bool {
-        match self {
-            MirDataType::Tuple(xs) => xs.iter().any(|x| x.contains_auto()),
-            MirDataType::List(x) => x.contains_auto(),
-            MirDataType::Array {
-                element,
-                dimensions,
-            } => element.contains_auto() || dimensions.iter().any(|d| d.contains_auto()),
-            MirDataType::ConstInt(_) => false,
-            MirDataType::Ptr(x) => x.contains_auto(),
-            MirDataType::Option(x) => x.contains_auto(),
-            MirDataType::Result { ok, err } => ok.contains_auto() || err.contains_auto(),
-            MirDataType::Function {
-                return_type,
-                parameters,
-                ..
-            } => return_type.contains_auto() || parameters.iter().any(|x| x.contains_auto()),
-            MirDataType::Mut(x) => x.contains_auto(),
-            MirDataType::Struct { generic_types, .. } => {
-                generic_types.iter().any(|x| x.contains_auto())
             }
             _ => false,
         }

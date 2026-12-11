@@ -446,7 +446,6 @@ dependencies = [
  "tracing-subscriber",
  "ustr",
  "wasm-bindgen",
- "wasm_sync",
  "wasm_thread",
 ]
 
@@ -456,7 +455,6 @@ version = "0.1.0"
 dependencies = [
  "calibre-lir",
  "calibre-parser",
- "fastrand",
  "indextree",
  "rustc-hash",
  "serde",
@@ -477,12 +475,8 @@ dependencies = [
  "cranelift-module",
  "cranelift-native",
  "cranelift-object",
- "fastrand",
  "libc",
  "rustc-hash",
- "serde",
- "thiserror",
- "tracing",
  "ustr",
 ]
 
@@ -528,12 +522,10 @@ dependencies = [
  "calibre-parser",
  "derive_builder",
  "fastrand",
- "indextree",
  "rustc-hash",
  "serde",
  "tracing",
  "ustr",
- "wasm_sync",
 ]
 
 [[package]]
@@ -636,17 +628,14 @@ dependencies = [
  "errno",
  "fastrand",
  "hex",
- "indextree",
  "libffi",
  "libloading",
  "regex",
  "rustc-hash",
- "serde",
  "serde_json",
  "sha2",
  "socket2 0.6.3",
  "terminal_size",
- "thiserror",
  "tracing",
  "ureq",
  "ustr",

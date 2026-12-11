@@ -63,7 +63,6 @@ thiserror = {workspace = true }
 rustc-hash = { workspace = true }
 tracing = { workspace = true }
 wasm_thread = { workspace = true }
-wasm_sync = { workspace = true }
 tracing-subscriber = { workspace = true, optional = true }
 tracing-flame = { workspace = true, optional = true }
 tracing-appender = { workspace = true, optional = true }

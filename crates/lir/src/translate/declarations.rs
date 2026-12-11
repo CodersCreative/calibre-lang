@@ -36,7 +36,7 @@ impl LirLowering for MirVarDecl {
         let is_referenced = self.var_type == VarType::Mutable
             || env.referenced_identifiers.contains(&self.identifier);
 
-        if self.var_type == VarType::Mutable && !self.data_type.is_mut() {
+        if self.var_type == VarType::Mutable && !self.data_type.contains_mut() {
             val = LirNodeType::Clone(LirClone {
                 value: Box::new(val),
             });

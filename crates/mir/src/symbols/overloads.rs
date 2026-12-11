@@ -35,7 +35,7 @@ impl MiddleEnvironment {
         &mut self,
         scope: ScopeId,
         span: Span,
-        left: AstNode,
+        mut left: AstNode,
         right: AstNode,
         data_type: Option<&MirDataType>,
         operator: Operator,
@@ -44,10 +44,19 @@ impl MiddleEnvironment {
             return Ok(None);
         }
 
-        if let (Some(left_ty), Some(right_ty)) = (
+        if let (Some(mut left_ty), Some(right_ty)) = (
             self.resolve_type_from_node(scope, &left),
             self.resolve_type_from_node(scope, &right),
         ) {
+            let left_is_option = matches!(left_ty, MirDataType::Option(_));
+            if operator == Operator::Index {
+                left_ty = match left_ty {
+                    MirDataType::Option(inner) => *inner,
+                    x => x,
+                };
+            }
+
+            let left_is_mut = left_ty.is_mut();
             let matches_overload = |overload: &MiddleOverload| {
                 overload.parameters.len() == 2
                     && overload.operator == operator
@@ -79,13 +88,41 @@ impl MiddleEnvironment {
                     })
             };
 
-            if let Some(overload) = self
+            let candidates: Vec<MiddleOverload> = self
                 .symbols
                 .overloads
                 .iter()
-                .find(|x| matches_overload(x))
+                .filter(|x| matches_overload(x))
                 .cloned()
-            {
+                .collect();
+
+            let overload = if operator == Operator::Index {
+                candidates
+                    .iter()
+                    .find(|x| x.parameters[0].is_mut() == left_is_mut)
+                    .or_else(|| candidates.first())
+                    .cloned()
+            } else {
+                candidates.first().cloned()
+            };
+
+            if let Some(overload) = overload {
+                if operator == Operator::Index && left_is_option {
+                    left = AstNode::unwrap_or_panic(span, left);
+                }
+
+                if operator == Operator::Index
+                    && overload.parameters.first().is_some_and(|p| p.is_mut())
+                    && !left_is_mut
+                {
+                    left = AstNode::new(
+                        left.span,
+                        AstNodeType::Mut(AstMut {
+                            value: Box::new(left),
+                        }),
+                    );
+                }
+
                 if overload.generic_params.is_empty() {
                     return Ok(Some(MiddleNode {
                         node_type: MiddleNodeType::CallExpression(MirCall {
@@ -139,13 +176,14 @@ impl MiddleEnvironment {
         let Some(left_ty) = self.resolve_type_from_node(scope, &value) else {
             return Ok(None);
         };
-        let overload = self
+        let left_is_mut = left_ty.is_mut();
+        let candidates: Vec<MiddleOverload> = self
             .symbols
             .overloads
             .iter()
             .filter(|x| matches!(x.operator, Operator::As))
             .filter(|x| x.parameters.len() == 1)
-            .find(|x| {
+            .filter(|x| {
                 let generic_names = x
                     .generic_params
                     .iter()
@@ -162,6 +200,13 @@ impl MiddleEnvironment {
                     x.return_type.is_gen() && x.return_type.matches(target, &generic_names)
                 }
             })
+            .cloned()
+            .collect();
+
+        let overload = candidates
+            .iter()
+            .find(|x| x.parameters[0].is_mut() == left_is_mut)
+            .or_else(|| candidates.first())
             .cloned();
 
         if let Some(overload) = overload {
@@ -241,11 +286,29 @@ impl MiddleEnvironment {
         &mut self,
         scope: ScopeId,
         span: Span,
-        base: AstNode,
+        mut base: AstNode,
         index: AstNode,
         value: AstNode,
         data_type: Option<&MirDataType>,
     ) -> Result<Option<MiddleNode>, MiddleErr> {
+        if let AstNodeType::IndexAccess(inner) = &base.node_type {
+            let is_overloaded = self
+                .get_operator_overload(
+                    scope,
+                    inner.base.as_ref(),
+                    inner.index.as_ref(),
+                    None,
+                    &Operator::Index,
+                )
+                .is_some();
+
+            if is_overloaded {
+                base = AstNode::unwrap_or_panic(span, base);
+            } else if let AstNodeType::IndexAccess(index_access) = &mut base.node_type {
+                index_access.panic = true;
+            }
+        }
+
         let (Some(base_ty), Some(index_ty), Some(value_ty)) = (
             self.resolve_type_from_node(scope, &base),
             self.resolve_type_from_node(scope, &index),
@@ -254,13 +317,18 @@ impl MiddleEnvironment {
             return Ok(None);
         };
 
-        let overload = self
+        let base_ty = match base_ty {
+            MirDataType::Option(inner) => *inner,
+            x => x,
+        };
+
+        let candidates: Vec<MiddleOverload> = self
             .symbols
             .overloads
             .iter()
             .filter(|x| matches!(x.operator, Operator::IndexAssign))
             .filter(|x| x.parameters.len() == 3)
-            .find(|overload| {
+            .filter(|overload| {
                 overload.parameters[0].matches(
                     &base_ty,
                     &overload
@@ -293,6 +361,13 @@ impl MiddleEnvironment {
                     )
                 })
             })
+            .cloned()
+            .collect();
+
+        let overload = candidates
+            .iter()
+            .find(|x| x.parameters.first().is_some_and(|p| p.is_mut()))
+            .or_else(|| candidates.first())
             .cloned();
 
         if let Some(overload) = overload {
@@ -349,15 +424,27 @@ impl MiddleEnvironment {
         data_type: Option<&MirDataType>,
         operator: &Operator,
     ) -> Option<&MiddleOverload> {
-        if let (Some(left_ty), Some(right_ty)) = (
+        let (Some(mut left_ty), Some(right_ty)) = (
             self.resolve_type_from_node(scope, left),
             self.resolve_type_from_node(scope, right),
-        ) && let Some(overload) = self
+        ) else {
+            return None;
+        };
+
+        if operator == &Operator::Index {
+            left_ty = match left_ty {
+                MirDataType::Option(inner) => *inner,
+                x => x,
+            };
+        }
+
+        let left_is_mut = left_ty.is_mut();
+        let candidates: Vec<&MiddleOverload> = self
             .symbols
             .overloads
             .iter()
             .filter(|x| x.parameters.len() == 2 && &x.operator == operator)
-            .find(|overload| {
+            .filter(|overload| {
                 overload.parameters[0].matches(
                     &left_ty,
                     &overload
@@ -383,10 +470,16 @@ impl MiddleEnvironment {
                     )
                 })
             })
-        {
-            return Some(overload);
-        }
+            .collect();
 
-        None
+        if operator == &Operator::Index {
+            candidates
+                .iter()
+                .find(|x| x.parameters[0].is_mut() == left_is_mut)
+                .copied()
+                .or_else(|| candidates.first().copied())
+        } else {
+            candidates.first().copied()
+        }
     }
 }

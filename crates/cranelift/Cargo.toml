@@ -15,16 +15,12 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-tracing = { workspace = true }
 calibre-lir = { workspace = true }
 calibre-mir = { workspace = true }
 calibre-parser = { workspace = true }
 calibre-runtime = { workspace = true, features = ["ffi"] }
-thiserror = { workspace = true }
 rustc-hash = { workspace = true }
-serde = { workspace = true }
 ustr = { workspace = true }
-fastrand = { workspace = true }
 cranelift = "0.138"
 cranelift-module = "0.138"
 cranelift-native = "0.138"

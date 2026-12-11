@@ -3,6 +3,11 @@
 	for i in len(self) => 
 		return self[i]!;
 
+@pure
+@overload("as") fn<T>(self : list:<T>.mut) -> gen:<T.mut> =>
+	for i in len(self) =>
+		return self[i]!;
+
 impl<T> list:<T> {
 	@pure
 	const len := fn (self : list:<T>) -> uint => return len(self);
