@@ -40,7 +40,8 @@ const main := fn => {
 	try sock.close() : e => panic(e);
 
 	let client := Http.client("127.0.0.1", 41001);
-	
+	print("base url => " & client.uri);
+
 	// GET
 	let resp := try client.get("/") : e => panic(e);
 	

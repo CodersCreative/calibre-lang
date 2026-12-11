@@ -6,10 +6,8 @@ import * from method;
 import * from response;
 
 type HttpClient := struct {
-	host : str,
-	port : int,
-	headers : Header,
-	scheme : str
+	uri : Uri,
+	headers : Header
 };
 
 type Http := struct;
@@ -31,25 +29,8 @@ const normalize_host := fn (mut host : str) -> str => {
 
 @pure
 const infer_scheme :=
-	fn (host : str, port : int) -> str => {
-		if starts_with(host, "https://") || port = 443 =>
-			return "https"
-		else =>
-			return "http"
-	};
-
-@pure
-const build_url := fn (scheme host : str, port : int, path : str) -> str => {
-	let mut url := scheme & "://" & host;
-
-	if port != default_port(scheme) =>
-		url &= ":" & port;
-
-	if starts_with(path, "/") =>
-		url &= path else => url &= "/" & path;
-	
-	return url;
-};
+	fn (host : str, port : int) -> str =>
+		return "https" if starts_with(host, "https://") || port = 443 else "http";
 
 const send_http := fn (
 	method : str,
@@ -105,34 +86,27 @@ const send_http := fn (
 };
 
 impl Http {
-	const client := fn (host : str, port : int = 0) -> HttpClient => {
-		let scheme := infer_scheme(host, port);
-		let resolved_port := default_port(scheme) if port <= 0 else port;
-		
-		let client := HttpClient {
-			host : normalize_host(host),
-			port : resolved_port,
-			headers : Header.default(),
-			scheme
-		};
-
-		return client;
-	};
-
 	@pure
-	const with_scheme := fn (host : str, port : int = 0, scheme : str) -> HttpClient => {
+	const client_with_scheme := fn (host : str, port : int = 0, scheme : str) -> HttpClient => {
+		let clean := normalize_host(host);
 		let resolved_port := default_port(scheme) if port <= 0 else port;
-		
-		let client := HttpClient {
-			host : normalize_host(host),
-			port : resolved_port,
-			headers : Header.default(),
-			scheme
-		};
 
-		return client;
+		let mut url := scheme & "://" & clean;
+
+		if resolved_port != default_port(scheme) =>
+			url &= ":" & resolved_port;
+
+		let parsed := try Uri.parse(url) => Uri.default();
+
+		return HttpClient {
+			uri : parsed.with_path("/"),
+			headers : Header.default()
+		};
 	};
 
+	const client := fn (host : str, port : int = 0) -> HttpClient =>
+		return Self.client_with_scheme(host, port, infer_scheme(host, port));
+		
 	const request_url := fn (method : str, url : str, payload : str, headers : Header) -> str!HttpResponse => {
 		let parsed := try Uri.parse_url(url);
 
@@ -163,26 +137,17 @@ impl Http {
 impl HttpClient {
 	const new := fn (host : str, port : int = 0) -> HttpClient => return Http.client(host, port);
 
-	const with_scheme := fn (host : str, port : int = 0, scheme : str) -> HttpClient =>
-		return Http.with_scheme(host, port, scheme);
+	const new_with_scheme := fn (host : str, port : int = 0, scheme : str) -> HttpClient =>
+		return Http.client_with_scheme(host, port, scheme);
 
 	const with_header := fn (self : HttpClient, name : str, value : str) -> HttpClient =>
 		return HttpClient {
-			host : self.host,
-			port : self.port,
-			headers : self.headers.with(name, value),
-			scheme : self.scheme
+			uri : self.uri,
+			headers : self.headers.with(name, value)
 		};
 
 	const header := fn (self : HttpClient.mut, name : str, value : str) =>
 		self.headers.push(name, value);
-
-	const base_url := fn (self : HttpClient) -> str => return build_url(
-		self.scheme,
-		self.host,
-		self.port,
-		"/"
-	);
 
 	const request := fn (self : HttpClient, method : HttpMethod, path : str, body : str = "", headers : Header = Header.default()) -> str!HttpResponse =>
 		return self.request_str(
@@ -193,16 +158,21 @@ impl HttpClient {
 		);
 
 	const request_str := fn (self : HttpClient, method : str, path : str, body : str = "", headers : Header = Header.default()) -> str!HttpResponse => {
-		if self.scheme = "https" =>
+		let target := try self.uri.resolve(path);
+
+		if target.scheme = "https" =>
 			return err("https is not supported yet");
 
-		let target : str = path if starts_with(path, "/") else "/" & path;
+		let mut port := default_port(target.scheme);
+
+		if let .Some : let p <- target.port =>
+			port := p;
 
 		return send_http(
 			method,
-			self.host,
-			self.port,
-			target,
+			target.host,
+			port,
+			target.http_target(),
 			body,
 			self.headers.merge(headers)
 		);

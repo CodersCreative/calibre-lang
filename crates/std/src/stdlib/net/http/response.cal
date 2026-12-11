@@ -98,7 +98,7 @@ impl HttpResponse {
 
 		let mut body := "";
 
-		if !status.has_no_body() => {
+		if !status.has_no_body(method.uppercase()) => {
 			if headers.is_chunked() => {
 				body := try stream.read_chunked() =>
 					return err("failed to read chunked body");
