@@ -13,7 +13,7 @@ const stderr := fn (msg : list:<str>) => {
 };
 
 const clear := fn => {
-	console_output(1, "x1b[2Jx1b[1;1H");
+	console_output(1, "\x1b[2J\x1b[1;1H");
 };
 
 const stdin := fn (prompt : str) -> str => {
