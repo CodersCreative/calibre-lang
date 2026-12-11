@@ -5,8 +5,9 @@ use crate::{
         NativeFunction,
         utils::{expect_num_args, pop_or_null, resolve_host, resolve_int, resolve_str},
     },
-    value::RuntimeValue,
+    value::{GcMap, GcVec, RuntimeValue, ValueSlot},
 };
+use calibre_parser::ast::ObjectMap;
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
 use std::{collections::HashMap, time::Duration};
@@ -115,7 +116,12 @@ fn parse_http_args(
     Ok((method, url, body))
 }
 
-fn send_http_request(method: &str, url: &str, body: &str, headers: &str) -> Result<String, String> {
+fn send_http_request(
+    method: &str,
+    url: &str,
+    body: &str,
+    headers: &str,
+) -> Result<(u16, Vec<String>, String), String> {
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(30)))
@@ -142,7 +148,47 @@ fn send_http_request(method: &str, url: &str, body: &str, headers: &str) -> Resu
 
     let mut resp = agent.run(request).map_err(|e| e.to_string())?;
 
-    resp.body_mut().read_to_string().map_err(|e| e.to_string())
+    let status = resp.status().as_u16();
+
+    let headers = resp
+        .headers()
+        .iter()
+        .map(|(name, value)| format!("{name}: {}", value.to_str().unwrap_or("")))
+        .collect();
+
+    let body = resp
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
+
+    Ok((status, headers, body))
+}
+
+fn http_response_value(parts: (u16, Vec<String>, String)) -> RuntimeValue {
+    let (status, headers, body) = parts;
+
+    RuntimeValue::Aggregate(
+        None,
+        Arc::new(GcMap(ObjectMap(vec![
+            (
+                Ustr::from("0"),
+                ValueSlot::new(RuntimeValue::UInt(status as usize)),
+            ),
+            (
+                Ustr::from("1"),
+                ValueSlot::new(RuntimeValue::List(GcVec::new(
+                    headers
+                        .into_iter()
+                        .map(|h| RuntimeValue::Str(Ustr::from(&h)))
+                        .collect(),
+                ))),
+            ),
+            (
+                Ustr::from("2"),
+                ValueSlot::new(RuntimeValue::Str(Ustr::from(&body))),
+            ),
+        ]))),
+    )
 }
 
 impl NativeFunction for HttpRequest {
@@ -153,8 +199,7 @@ impl NativeFunction for HttpRequest {
     fn run(&self, env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
         let (method, url, body) = parse_http_args(env, args)?;
         Ok(RuntimeValue::result(
-            send_http_request(&method, &url, &body, "")
-                .map(|text| RuntimeValue::Str(Ustr::from(&text))),
+            send_http_request(&method, &url, &body, "").map(http_response_value),
         ))
     }
 }
@@ -181,7 +226,7 @@ impl NativeFunction for HttpRequestHeaders {
                 body.as_str(),
                 headers.as_str(),
             )
-            .map(|text| RuntimeValue::Str(Ustr::from(&text))),
+            .map(http_response_value),
         ))
     }
 }

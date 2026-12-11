@@ -1,9 +1,344 @@
 import * from std::str;
 
+type HttpMethod := enum {
+	@default
+	Get,
+	Head,
+	Post,
+	Put,
+	Patch,
+	Delete,
+	Connect,
+	Options,
+	Trace,
+}
+
+@overload("as") fn(self : HttpMethod) -> null!str => {
+	match self {
+		.Get => return ok("GET"),
+		.Head => return ok("HEAD"),
+		.Post => return ok("POST"),
+		.Put => return ok("PUT"),
+		.Patch => return ok("PATCH"),
+		.Delete => return ok("DELETE"),
+		.Connect => return ok("CONNECT"),
+		.Options => return ok("OPTIONS"),
+		.Trace => return ok("TRACE"),
+	}
+}
+
+@overload("as") fn(self : str) -> str!HttpMethod => {
+	match self.trim() {
+		"GET" => return ok(HttpMethod.Get),
+		"HEAD" => return ok(HttpMethod.Head),
+		"POST" => return ok(HttpMethod.Post),
+		"PUT" => return ok(HttpMethod.Put),
+		"PATCH" => return ok(HttpMethod.Patch),
+		"DELETE" => return ok(HttpMethod.Delete),
+		"CONNECT" => return ok(HttpMethod.Connect),
+		"OPTIONS" => return ok(HttpMethod.Options),
+		"TRACE" => return ok(HttpMethod.Trace),
+		let e => return err("Method not allowed : " & e);
+	}
+}
+
+// Based off of Go's net/http library constants (https://pkg.go.dev/net/http#pkg-constants)
+type HttpStatus := enum {
+	Continue,
+	SwitchingProtocols,
+	Processing,
+	EarlyHints,
+	OK,
+	Created,
+	Accepted,
+	NonAuthoritativeInfo,
+	NoContent,
+	ResetContent,
+	PartialContent,
+	MultiStatus,
+	AlreadyReported,
+	IMUsed,
+	MultipleChoices,
+	MovedPermanently,
+	Found,
+	SeeOther,
+	NotModified,
+	UseProxy,
+	TemporaryRedirect,
+	PermanentRedirect,
+	BadRequest,
+	Unauthorized,
+	PaymentRequired,
+	Forbidden,
+	NotFound,
+	MethodNotAllowed,
+	NotAcceptable,
+	ProxyAuthRequired,
+	RequestTimeout,
+	Conflict,
+	Gone,
+	LengthRequired,
+	PreconditionFailed,
+	RequestEntityTooLarge,
+	RequestURITooLong,
+	UnsupportedMediaType,
+	RequestedRangeNotSatisfiable,
+	ExpectationFailed,
+	Teapot,
+	MisdirectedRequest,
+	UnprocessableEntity,
+	Locked,
+	FailedDependency,
+	TooEarly,
+	UpgradeRequired,
+	PreconditionRequired,
+	TooManyRequests,
+	RequestHeaderFieldsTooLarge,
+	UnavailableForLegalReasons,
+	InternalServerError,
+	NotImplemented,
+	BadGateway,
+	ServiceUnavailable,
+	GatewayTimeout,
+	HTTPVersionNotSupported,
+	VariantAlsoNegotiates,
+	InsufficientStorage,
+	LoopDetected,
+	NotExtended,
+	NetworkAuthenticationRequired,
+	Custom : uint,
+}
+
+@overload("as") fn(self : HttpStatus) -> null!uint => {
+	match self {
+		.Continue => return ok(100u),
+		.SwitchingProtocols => return ok(101u),
+		.Processing => return ok(102u),
+		.EarlyHints => return ok(103u),
+		.OK => return ok(200u),
+		.Created => return ok(201u),
+		.Accepted => return ok(202u),
+		.NonAuthoritativeInfo => return ok(203u),
+		.NoContent => return ok(204u),
+		.ResetContent => return ok(205u),
+		.PartialContent => return ok(206u),
+		.MultiStatus => return ok(207u),
+		.AlreadyReported => return ok(208u),
+		.IMUsed => return ok(226u),
+		.MultipleChoices => return ok(300u),
+		.MovedPermanently => return ok(301u),
+		.Found => return ok(302u),
+		.SeeOther => return ok(303u),
+		.NotModified => return ok(304u),
+		.UseProxy => return ok(305u),
+		.TemporaryRedirect => return ok(307u),
+		.PermanentRedirect => return ok(308u),
+		.BadRequest => return ok(400u),
+		.Unauthorized => return ok(401u),
+		.PaymentRequired => return ok(402u),
+		.Forbidden => return ok(403u),
+		.NotFound => return ok(404u),
+		.MethodNotAllowed => return ok(405u),
+		.NotAcceptable => return ok(406u),
+		.ProxyAuthRequired => return ok(407u),
+		.RequestTimeout => return ok(408u),
+		.Conflict => return ok(409u),
+		.Gone => return ok(410u),
+		.LengthRequired => return ok(411u),
+		.PreconditionFailed => return ok(412u),
+		.RequestEntityTooLarge => return ok(413u),
+		.RequestURITooLong => return ok(414u),
+		.UnsupportedMediaType => return ok(415u),
+		.RequestedRangeNotSatisfiable => return ok(416u),
+		.ExpectationFailed => return ok(417u),
+		.Teapot => return ok(418u),
+		.MisdirectedRequest => return ok(421u),
+		.UnprocessableEntity => return ok(422u),
+		.Locked => return ok(423u),
+		.FailedDependency => return ok(424u),
+		.TooEarly => return ok(425u),
+		.UpgradeRequired => return ok(426u),
+		.PreconditionRequired => return ok(428u),
+		.TooManyRequests => return ok(429u),
+		.RequestHeaderFieldsTooLarge => return ok(431u),
+		.UnavailableForLegalReasons => return ok(451u),
+		.InternalServerError => return ok(500u),
+		.NotImplemented => return ok(501u),
+		.BadGateway => return ok(502u),
+		.ServiceUnavailable => return ok(503u),
+		.GatewayTimeout => return ok(504u),
+		.HTTPVersionNotSupported => return ok(505u),
+		.VariantAlsoNegotiates => return ok(506u),
+		.InsufficientStorage => return ok(507u),
+		.LoopDetected => return ok(508u),
+		.NotExtended => return ok(510u),
+		.NetworkAuthenticationRequired => return ok(511u),
+		.Custom : let x => return ok(x),
+	}
+}
+
+@overload("as") fn(self : HttpStatus) -> null!str => {
+	match self {
+		.Continue => return ok("Continue"),
+		.SwitchingProtocols => return ok("Switching Protocols"),
+		.Processing => return ok("Processing"),
+		.EarlyHints => return ok("Early Hints"),
+		.OK => return ok("OK"),
+		.Created => return ok("Created"),
+		.Accepted => return ok("Accepted"),
+		.NonAuthoritativeInfo => return ok("Non-Authoritative Information"),
+		.NoContent => return ok("No Content"),
+		.ResetContent => return ok("Reset Content"),
+		.PartialContent => return ok("Partial Content"),
+		.MultiStatus => return ok("Multi-Status"),
+		.AlreadyReported => return ok("Already Reported"),
+		.IMUsed => return ok("IM Used"),
+		.MultipleChoices => return ok("Multiple Choices"),
+		.MovedPermanently => return ok("Moved Permanently"),
+		.Found => return ok("Found"),
+		.SeeOther => return ok("See Other"),
+		.NotModified => return ok("Not Modified"),
+		.UseProxy => return ok("Use Proxy"),
+		.TemporaryRedirect => return ok("Temporary Redirect"),
+		.PermanentRedirect => return ok("Permanent Redirect"),
+		.BadRequest => return ok("Bad Request"),
+		.Unauthorized => return ok("Unauthorized"),
+		.PaymentRequired => return ok("Payment Required"),
+		.Forbidden => return ok("Forbidden"),
+		.NotFound => return ok("Not Found"),
+		.MethodNotAllowed => return ok("Method Not Allowed"),
+		.NotAcceptable => return ok("Not Acceptable"),
+		.ProxyAuthRequired => return ok("Proxy Authentication Required"),
+		.RequestTimeout => return ok("Request Timeout"),
+		.Conflict => return ok("Conflict"),
+		.Gone => return ok("Gone"),
+		.LengthRequired => return ok("Length Required"),
+		.PreconditionFailed => return ok("Precondition Failed"),
+		.RequestEntityTooLarge => return ok("Request Entity Too Large"),
+		.RequestURITooLong => return ok("Request URI Too Long"),
+		.UnsupportedMediaType => return ok("Unsupported Media Type"),
+		.RequestedRangeNotSatisfiable => return ok("Requested Range Not Satisfiable"),
+		.ExpectationFailed => return ok("Expectation Failed"),
+		.Teapot => return ok("I'm a teapot"),
+		.MisdirectedRequest => return ok("Misdirected Request"),
+		.UnprocessableEntity => return ok("Unprocessable Entity"),
+		.Locked => return ok("Locked"),
+		.FailedDependency => return ok("Failed Dependency"),
+		.TooEarly => return ok("Too Early"),
+		.UpgradeRequired => return ok("Upgrade Required"),
+		.PreconditionRequired => return ok("Precondition Required"),
+		.TooManyRequests => return ok("Too Many Requests"),
+		.RequestHeaderFieldsTooLarge => return ok("Request Header Fields Too Large"),
+		.UnavailableForLegalReasons => return ok("Unavailable For Legal Reasons"),
+		.InternalServerError => return ok("Internal Server Error"),
+		.NotImplemented => return ok("Not Implemented"),
+		.BadGateway => return ok("Bad Gateway"),
+		.ServiceUnavailable => return ok("Service Unavailable"),
+		.GatewayTimeout => return ok("Gateway Timeout"),
+		.HTTPVersionNotSupported => return ok("HTTP Version Not Supported"),
+		.VariantAlsoNegotiates => return ok("Variant Also Negotiates"),
+		.InsufficientStorage => return ok("Insufficient Storage"),
+		.LoopDetected => return ok("Loop Detected"),
+		.NotExtended => return ok("Not Extended"),
+		.NetworkAuthenticationRequired => return ok("Network Authentication Required"),
+		.Custom : let _ => return ok(""),
+	}
+}
+
+@overload("as") fn(self : int) -> null!HttpStatus =>
+	return (try self as uint => return err(null)) as HttpStatus
+
+
+@overload("as") fn(self : byte) -> null!HttpStatus =>
+	return self as! uint as HttpStatus
+
+@overload("as") fn(self : uint) -> null!HttpStatus => {
+	match self {
+		100u => return ok(HttpStatus.Continue),
+		101u => return ok(HttpStatus.SwitchingProtocols),
+		102u => return ok(HttpStatus.Processing),
+		103u => return ok(HttpStatus.EarlyHints),
+		200u => return ok(HttpStatus.OK),
+		201u => return ok(HttpStatus.Created),
+		202u => return ok(HttpStatus.Accepted),
+		203u => return ok(HttpStatus.NonAuthoritativeInfo),
+		204u => return ok(HttpStatus.NoContent),
+		205u => return ok(HttpStatus.ResetContent),
+		206u => return ok(HttpStatus.PartialContent),
+		207u => return ok(HttpStatus.MultiStatus),
+		208u => return ok(HttpStatus.AlreadyReported),
+		226u => return ok(HttpStatus.IMUsed),
+		300u => return ok(HttpStatus.MultipleChoices),
+		301u => return ok(HttpStatus.MovedPermanently),
+		302u => return ok(HttpStatus.Found),
+		303u => return ok(HttpStatus.SeeOther),
+		304u => return ok(HttpStatus.NotModified),
+		305u => return ok(HttpStatus.UseProxy),
+		307u => return ok(HttpStatus.TemporaryRedirect),
+		308u => return ok(HttpStatus.PermanentRedirect),
+		400u => return ok(HttpStatus.BadRequest),
+		401u => return ok(HttpStatus.Unauthorized),
+		402u => return ok(HttpStatus.PaymentRequired),
+		403u => return ok(HttpStatus.Forbidden),
+		404u => return ok(HttpStatus.NotFound),
+		405u => return ok(HttpStatus.MethodNotAllowed),
+		406u => return ok(HttpStatus.NotAcceptable),
+		407u => return ok(HttpStatus.ProxyAuthRequired),
+		408u => return ok(HttpStatus.RequestTimeout),
+		409u => return ok(HttpStatus.Conflict),
+		410u => return ok(HttpStatus.Gone),
+		411u => return ok(HttpStatus.LengthRequired),
+		412u => return ok(HttpStatus.PreconditionFailed),
+		413u => return ok(HttpStatus.RequestEntityTooLarge),
+		414u => return ok(HttpStatus.RequestURITooLong),
+		415u => return ok(HttpStatus.UnsupportedMediaType),
+		416u => return ok(HttpStatus.RequestedRangeNotSatisfiable),
+		417u => return ok(HttpStatus.ExpectationFailed),
+		418u => return ok(HttpStatus.Teapot),
+		421u => return ok(HttpStatus.MisdirectedRequest),
+		422u => return ok(HttpStatus.UnprocessableEntity),
+		423u => return ok(HttpStatus.Locked),
+		424u => return ok(HttpStatus.FailedDependency),
+		425u => return ok(HttpStatus.TooEarly),
+		426u => return ok(HttpStatus.UpgradeRequired),
+		428u => return ok(HttpStatus.PreconditionRequired),
+		429u => return ok(HttpStatus.TooManyRequests),
+		431u => return ok(HttpStatus.RequestHeaderFieldsTooLarge),
+		451u => return ok(HttpStatus.UnavailableForLegalReasons),
+		500u => return ok(HttpStatus.InternalServerError),
+		501u => return ok(HttpStatus.NotImplemented),
+		502u => return ok(HttpStatus.BadGateway),
+		503u => return ok(HttpStatus.ServiceUnavailable),
+		504u => return ok(HttpStatus.GatewayTimeout),
+		505u => return ok(HttpStatus.HTTPVersionNotSupported),
+		506u => return ok(HttpStatus.VariantAlsoNegotiates),
+		507u => return ok(HttpStatus.InsufficientStorage),
+		508u => return ok(HttpStatus.LoopDetected),
+		510u => return ok(HttpStatus.NotExtended),
+		511u => return ok(HttpStatus.NetworkAuthenticationRequired),
+		let x => return ok(HttpStatus.Custom : x),
+	}
+}
+
 type TcpStream := struct { inner : host };
 type TcpListener := struct { inner : host };
 
-type HttpResponse := struct { status : int, headers : list:<str>, body : str };
+@builder
+type HttpResponse := struct {
+	status : HttpStatus,
+	headers : list:<str>,
+	body : str
+};
+
+impl HttpResponse {
+	const from_parts := fn(parts : <uint, list:<str>, str>) -> Self =>
+		return Self {
+			status : parts.0 as! HttpStatus,
+			headers : parts.1,
+			body : parts.2,
+		};
+}
+
 type HttpClient := struct {
 	host : str,
 	port : int,
@@ -145,25 +480,29 @@ impl Http {
 	};
 
 	const get := fn (url : str) -> str!HttpResponse => {
-		let body : str = try http_request_headers("GET", url, "", "");
-		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
+		let parts : <uint, list:<str>, str> = try http_request_headers("GET", url, "", "");
+		return ok(HttpResponse.from_parts(parts));
 	};
 
 	const post := fn (url payload : str = "") -> str!HttpResponse => {
-		let body : str = try http_request_headers("POST", url, payload, "");
-		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
+		let parts : <uint, list:<str>, str> = try http_request_headers("POST", url, payload, "");
+		return ok(HttpResponse.from_parts(parts));
 	};
 
-	const request := fn (method url payload : str = "") -> str!HttpResponse => {
-		let body : str = try http_request_headers(method, url, payload, "");
-		return ok(HttpResponse { status : 0, headers : list:<str>[], body });
+	const request := fn (method : HttpMethod, url : str, payload : str = "") -> str!HttpResponse =>
+		return Http.request_str(method as! str, url, payload);
+
+	const request_str := fn (method : str, url : str, payload : str = "") -> str!HttpResponse => {
+		let parts : <uint, list:<str>, str> = try http_request_headers(method, url, payload, "");
+		return ok(HttpResponse.from_parts(parts));
 	};
 };
 
 impl HttpClient {
 	const new := fn (host : str, port : int = 0) -> HttpClient => return Http.client(host, port);
 
-	const with_scheme := fn (host : str, port : int = 0, scheme : str) -> HttpClient => return Http.with_scheme(host, port, scheme);
+	const with_scheme := fn (host : str, port : int = 0, scheme : str) -> HttpClient =>
+		return Http.with_scheme(host, port, scheme);
 
 	const with_header := fn (self : HttpClient, value : str) -> HttpClient => {
 		let mut next := HttpClient {host : self.host, port : self.port, headers : list:<str>[h for h in self.headers], scheme : self.scheme};
@@ -180,7 +519,10 @@ impl HttpClient {
 		"/"
 	);
 
-	const request := fn (self : HttpClient, method path body : str = "") -> str!HttpResponse => {
+	const request := fn (self : HttpClient, method : HttpMethod, path : str, body : str = "") -> str!HttpResponse =>
+		return self.request_str(method as! str, path, body);
+
+	const request_str := fn (self : HttpClient, method : str, path : str, body : str = "") -> str!HttpResponse => {
 		let url := build_url(
 			self.scheme,
 			self.host,
@@ -193,18 +535,20 @@ impl HttpClient {
 			header_blob &= h & "\n";
 		};
 
-		let response_body : str = try http_request_headers(method, url, body, header_blob);
-		return ok(HttpResponse { status : 0, headers : list:<str>[], body : response_body });
+		let parts : <uint, list:<str>, str> = try http_request_headers(method, url, body, header_blob);
+		return ok(HttpResponse.from_parts(parts));
 	};
 
-	const get := fn (self : HttpClient, path : str) -> str!HttpResponse => return self.request("GET", path, "");
+	const get := fn (self : HttpClient, path : str) -> str!HttpResponse =>
+		return self.request(HttpMethod.Get, path, "");
 
-	const post := fn (self : HttpClient, path body : str = "") -> str!HttpResponse => return self.request("POST", path, body);
+	const post := fn (self : HttpClient, path body : str = "") -> str!HttpResponse =>
+		return self.request(HttpMethod.Post, path, body);
 };
 
 const request_headers := fn (method url body headers : str) -> str!str => {
-	let out : str = try http_request_headers(method, url, body, headers);
-	return ok(out);
+	let parts := try http_request_headers(method, url, body, headers);
+	return ok(parts.2);
 };
 
 @pure

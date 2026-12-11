@@ -352,7 +352,12 @@ fn parse_http_args(
     ))
 }
 
-fn send_http_request(method: &str, url: &str, body: &str, headers: &str) -> Result<String, String> {
+fn send_http_request(
+    method: &str,
+    url: &str,
+    body: &str,
+    headers: &str,
+) -> Result<(u16, Vec<String>, String), String> {
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(30)))
@@ -379,7 +384,34 @@ fn send_http_request(method: &str, url: &str, body: &str, headers: &str) -> Resu
 
     let mut resp = agent.run(request).map_err(|e| e.to_string())?;
 
-    resp.body_mut().read_to_string().map_err(|e| e.to_string())
+    let status = resp.status().as_u16();
+
+    let headers = resp
+        .headers()
+        .iter()
+        .map(|(name, value)| format!("{name}: {}", value.to_str().unwrap_or("")))
+        .collect();
+
+    let body = resp
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
+
+    Ok((status, headers, body))
+}
+
+fn http_response_ok(parts: (u16, Vec<String>, String)) -> *mut GcAggregate {
+    let (status, headers, body) = parts;
+
+    Value::Tuple(
+        GcAggregate::new(vec![
+            Value::UInt(status as u64),
+            Value::list(headers.into_iter().map(Value::string).collect()),
+            Value::string(body),
+        ])
+        .alloc(),
+    )
+    .ok()
 }
 
 #[unsafe(no_mangle)]
@@ -393,7 +425,7 @@ pub extern "C" fn calibre_net_http_request(
     };
 
     match send_http_request(&method, &url, &body, "") {
-        Ok(text) => Value::string(text).ok(),
+        Ok(parts) => http_response_ok(parts),
         Err(e) => Value::string(e).err(),
     }
 }
@@ -413,7 +445,7 @@ pub extern "C" fn calibre_net_http_request_headers(
     let headers = host_str(headers).unwrap_or_default();
 
     match send_http_request(&method, &url, &body, &headers) {
-        Ok(text) => Value::string(text).ok(),
+        Ok(parts) => http_response_ok(parts),
         Err(e) => Value::string(e).err(),
     }
 }

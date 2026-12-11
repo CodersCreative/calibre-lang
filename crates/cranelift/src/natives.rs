@@ -1893,7 +1893,11 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     ],
                     returns: Some(types::I64),
                     typed_return: Some(MirDataType::Result {
-                        ok: Box::new(MirDataType::Str),
+                        ok: Box::new(MirDataType::Tuple(vec![
+                            MirDataType::UInt,
+                            MirDataType::List(Box::new(MirDataType::Str)),
+                            MirDataType::Str,
+                        ])),
                         err: Box::new(MirDataType::Str),
                     }),
                 },
@@ -1909,7 +1913,11 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     ],
                     returns: Some(types::I64),
                     typed_return: Some(MirDataType::Result {
-                        ok: Box::new(MirDataType::Str),
+                        ok: Box::new(MirDataType::Tuple(vec![
+                            MirDataType::UInt,
+                            MirDataType::List(Box::new(MirDataType::Str)),
+                            MirDataType::Str,
+                        ])),
                         err: Box::new(MirDataType::Str),
                     }),
                 },

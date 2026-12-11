@@ -756,7 +756,13 @@ impl ParserDataType {
                     ],
                     ParserInnerType::Result {
                         err: Box::new(Self::native_type(ParserInnerType::Str)),
-                        ok: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Tuple(vec![
+                            Self::native_type(ParserInnerType::UInt),
+                            Self::native_type(ParserInnerType::List(Box::new(Self::native_type(
+                                ParserInnerType::Str,
+                            )))),
+                            Self::native_type(ParserInnerType::Str),
+                        ]))),
                     },
                 ),
                 #[cfg(feature = "native")]
@@ -770,7 +776,13 @@ impl ParserDataType {
                     ],
                     ParserInnerType::Result {
                         err: Box::new(Self::native_type(ParserInnerType::Str)),
-                        ok: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Tuple(vec![
+                            Self::native_type(ParserInnerType::UInt),
+                            Self::native_type(ParserInnerType::List(Box::new(Self::native_type(
+                                ParserInnerType::Str,
+                            )))),
+                            Self::native_type(ParserInnerType::Str),
+                        ]))),
                     },
                 ),
                 #[cfg(feature = "native")]
