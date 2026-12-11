@@ -411,7 +411,7 @@ impl Display for MiddleTypeDefType {
                     .all(|(name, _)| name.chars().all(|c| c.is_ascii_digit()));
 
                 if fields.0.is_empty() {
-                    write!(f, "struct {{}}")
+                    write!(f, "struct")
                 } else if is_tuple {
                     write!(f, "(")?;
                     for (i, (_, (data_type, default_val))) in fields.0.iter().enumerate() {

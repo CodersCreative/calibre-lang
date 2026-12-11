@@ -34,7 +34,7 @@ type ExecOptions := struct {
 	check : bool
 };
 
-type Process := struct { };
+type Process := struct;
 
 impl Process {
 	const options :=

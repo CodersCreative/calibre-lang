@@ -22,8 +22,8 @@ trait Human {
 	const country := "Zimbabwe";
 };
 
-type Ty := struct { };
-type Tadiwa := struct { };
+type Ty := struct;
+type Tadiwa := struct;
 
 impl Human for Ty {
 	const name := "Ty";

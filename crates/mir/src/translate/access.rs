@@ -4,7 +4,7 @@ use crate::{
     errors::MiddleErr,
     scoping::ScopeId,
     symbols::{
-        VariableKey,
+        TypeKey, VariableKey,
         resolve::{KeyOrAstNode, ResolutionOptions},
     },
     translate::MirLowering,
@@ -379,12 +379,18 @@ impl MirLowering for AstScope {
             ScopePathResolution::TypeMember(ty, assoc, member_scope) => {
                 lower_type_member(env, scope, span, &ty, &assoc, member_scope, data_type)
             }
-            ScopePathResolution::Type(ty) => Err(env.context.err_at_span(
-                span,
-                MiddleErr::CannotInferFromExpression(format!(
-                    "type `{ty}` cannot be used as a value"
-                )),
-            )),
+            ScopePathResolution::Type(ty) => {
+                if let Some(identifier) = ty.get_if_empty_struct(&env.typing) {
+                    Ok(MiddleNode::empty_struct(span, identifier))
+                } else {
+                    Err(env.context.err_at_span(
+                        span,
+                        MiddleErr::CannotInferFromExpression(format!(
+                            "type `{ty}` cannot be used as a value"
+                        )),
+                    ))
+                }
+            }
             ScopePathResolution::Scope(child) => Err(env.context.err_at_span(
                 span,
                 MiddleErr::Scope(format!("{child} is a module, not a value")),
@@ -427,6 +433,24 @@ impl MirLowering for AstScope {
 }
 
 impl MiddleEnvironment {
+    fn resolve_empty_struct_key(
+        &mut self,
+        scope: ScopeId,
+        ident: &PotentialGenericTypeIdentifier,
+    ) -> Option<TypeKey> {
+        let PotentialGenericTypeIdentifier::Identifier(PotentialDollarIdentifier::Identifier(name)) =
+            ident
+        else {
+            return None;
+        };
+
+        let ty = self
+            .resolve_to_data_type(scope, Ustr::from(name.text.as_str()))
+            .ok()?;
+
+        ty.get_if_empty_struct(&self.typing)
+    }
+
     fn resolve_named_base_type(&mut self, scope: ScopeId, base: &AstNode) -> Option<MirDataType> {
         match &base.node_type {
             AstNodeType::Identifier(ident) => self.resolve_to_data_type(scope, &ident.value).ok(),
@@ -603,25 +627,29 @@ impl MirLowering for AstIdentifier {
             return value.lower(env, scope, span, data_type);
         }
 
-        Ok(MiddleNode::identifier(
-            span,
-            match env.resolve_potential_node(scope, &self.value, ResolutionOptions::idents())? {
-                KeyOrAstNode::Key(x) => {
-                    let key = x.unwrap_variable();
+        match env.resolve_potential_node(scope, &self.value, ResolutionOptions::idents()) {
+            Ok(KeyOrAstNode::Key(x)) => {
+                let key = x.unwrap_variable();
 
-                    if let Some(x) = env.symbols.constants.get(&key) {
-                        return x.clone().lower(env, scope, span, data_type);
-                    } else {
-                        env.scoping
-                            .is_variable_moved(scope, &key)
-                            .map_err(|e| env.context.err_at_span(span, e))?;
-
-                        key
-                    }
+                if let Some(x) = env.symbols.constants.get(&key) {
+                    return x.clone().lower(env, scope, span, data_type);
                 }
-                KeyOrAstNode::Node(x) => return x.lower(env, scope, span, data_type),
-            },
-        ))
+
+                env.scoping
+                    .is_variable_moved(scope, &key)
+                    .map_err(|e| env.context.err_at_span(span, e))?;
+
+                Ok(MiddleNode::identifier(span, key))
+            }
+            Ok(KeyOrAstNode::Node(x)) => x.lower(env, scope, span, data_type),
+            Err(err) => {
+                if let Some(identifier) = env.resolve_empty_struct_key(scope, &self.value) {
+                    Ok(MiddleNode::empty_struct(span, identifier))
+                } else {
+                    Err(err)
+                }
+            }
+        }
     }
 
     fn type_of(

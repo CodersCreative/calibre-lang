@@ -48,8 +48,14 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                         ));
                     }
                 }
-                TypeDefType::Struct {
-                    fields: ObjectType::Map(fields),
+                if fields.is_empty() {
+                    TypeDefType::Struct {
+                        fields: ObjectType::Tuple(Vec::new()),
+                    }
+                } else {
+                    TypeDefType::Struct {
+                        fields: ObjectType::Map(fields),
+                    }
                 }
             });
 
@@ -139,8 +145,13 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
         });
 
         choice((
-            select! { Token::Struct => () }
-                .ignore_then(choice((struct_named_fields, struct_tuple_fields))),
+            select! { Token::Struct => () }.ignore_then(choice((
+                struct_named_fields,
+                struct_tuple_fields,
+                empty().map(|_| TypeDefType::Struct {
+                    fields: ObjectType::Map(Vec::new()),
+                }),
+            ))),
             enum_parser,
             newtype_parser,
         ))

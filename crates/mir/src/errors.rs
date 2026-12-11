@@ -188,6 +188,10 @@ pub enum MiddleErr {
     },
     #[error("Cannot implement methods on type alias `{0}` - impl the underlying type instead")]
     ImplOnTypeAlias(String),
+    #[error(
+        "empty `{kind}` type definition - declare types with no members as `struct` without braces"
+    )]
+    EmptyTypeDef { kind: &'static str },
     // Internal errors (codes 230-259)
     #[error("Internal error: missing function {0}")]
     InternalMissingFunction(String),
@@ -308,6 +312,7 @@ impl calibre_parser::CalibreError for MiddleErr {
             Self::InitFinInvalidSignature(_) => "M072",
             Self::NativeGenericSignature { .. } => "M073",
             Self::ImplOnTypeAlias(_) => "M075",
+            Self::EmptyTypeDef { .. } => "M076",
             // Internal errors (codes M0100-M149)
             Self::InternalMissingFunction(_) => "M100",
             Self::InternalMissingImpl(_) => "M101",
@@ -385,6 +390,9 @@ impl calibre_parser::CalibreError for MiddleErr {
             )),
             Self::ImplOnTypeAlias(alias) => Some(format!(
                 "`{alias}` is a type alias - impl on the underlying type instead"
+            )),
+            Self::EmptyTypeDef { .. } => Some(String::from(
+                "remove the braces or parentheses so the declaration reads `type X := struct;`",
             )),
             Self::Variable(var) => Some(format!(
                 "variable `{var}` not found - check spelling or scope"

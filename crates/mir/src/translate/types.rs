@@ -72,6 +72,24 @@ impl MirLowering for AstType {
             }
         }
 
+        match &self.object {
+            TypeDefType::Struct {
+                fields: ObjectType::Tuple(fields),
+            } if fields.is_empty() => {
+                return Err(MiddleErr::At(
+                    span,
+                    Box::new(MiddleErr::EmptyTypeDef { kind: "struct" }),
+                ));
+            }
+            TypeDefType::Enum { variants, .. } if variants.is_empty() => {
+                return Err(MiddleErr::At(
+                    span,
+                    Box::new(MiddleErr::EmptyTypeDef { kind: "enum" }),
+                ));
+            }
+            _ => {}
+        }
+
         // TODO Work on NewTypes
         if let TypeDefType::NewType(inner) = &self.object {
             let identifier = env

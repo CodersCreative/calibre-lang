@@ -361,6 +361,10 @@ impl TypeDefPreFormat {
         map: &[(Ustr, (Vec<StandaloneTag>, ParserDataType, Option<AstNode>))],
         formatter: &mut Formatter,
     ) -> (String, String, bool) {
+        if map.is_empty() {
+            return ("struct".to_string(), "struct".to_string(), false);
+        }
+
         #[allow(clippy::type_complexity)]
         let fields_vec: Vec<(
             String,
@@ -468,6 +472,10 @@ impl TypeDefPreFormat {
         items: &[(Vec<StandaloneTag>, ParserDataType, Option<AstNode>)],
         formatter: &mut Formatter,
     ) -> (String, String, bool) {
+        if items.is_empty() {
+            return ("struct".to_string(), "struct".to_string(), false);
+        }
+
         let fields_str = items
             .iter()
             .map(|(tags, data_type, default_value)| {

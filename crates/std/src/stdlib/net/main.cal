@@ -11,8 +11,8 @@ type HttpClient := struct {
 	scheme : str
 };
 
-type Tcp := struct { };
-type Http := struct { };
+type Tcp := struct;
+type Http := struct;
 
 impl Tcp {
 	const connect := fn (host : str, port : int = 80) -> str!TcpStream => {

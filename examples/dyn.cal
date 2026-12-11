@@ -3,12 +3,12 @@ type Locked := struct { attempts : int };
 @overload("as") fn(self : Locked) -> null!str => 
 	return ok("Locked[" & self.attempts & "]");
 
-type Unlocked := struct { };
+type Unlocked := struct;
 
 @overload("as") fn(self : Unlocked) -> null!str =>
 	return ok("Unlocked[]");
 
-type Alarm := struct { };
+type Alarm := struct;
 
 @overload("as") fn(self : Alarm) -> null!str =>
 	return ok("Alarm[]");

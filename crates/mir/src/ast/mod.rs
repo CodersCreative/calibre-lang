@@ -68,6 +68,17 @@ impl MiddleNode {
         )
     }
 
+    #[inline(always)]
+    pub fn empty_struct(span: Span, identifier: TypeKey) -> Self {
+        MiddleNode {
+            node_type: MiddleNodeType::AggregateExpression(MirAggregate {
+                identifier: Some(identifier),
+                value: ObjectMap(Vec::new()),
+            }),
+            span,
+        }
+    }
+
     pub fn is_function(&self) -> bool {
         matches!(self.node_type, MiddleNodeType::FunctionDeclaration(_))
     }

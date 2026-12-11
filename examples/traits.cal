@@ -30,7 +30,7 @@ const show := fn (label : str, p : Human) => {
 };
 
 
-type Ty := struct { };
+type Ty := struct;
 
 @overload("as") fn(self : Ty) -> null!Human => {
 	let mut human := Human.default();
@@ -38,7 +38,7 @@ type Ty := struct { };
 	return ok(human);
 }
 
-type Tadiwa := struct { };
+type Tadiwa := struct;
 
 @overload("as") fn(self : Tadiwa) -> null!Human =>
 	return ok(Human {

@@ -1,5 +1,6 @@
 use crate::scoping::Scoping;
 use crate::symbols::TypeKey;
+use crate::typing::{MiddleTypeDefType, Typing};
 use crate::{MirRenamable, MirRenameState, MirTypeKeysUsed, scoping::FullyQualifiedPath};
 use calibre_parser::ast::idents::{PotentialDollarIdentifier, PotentialGenericTypeIdentifier};
 use calibre_parser::ast::nodes::access::AstIdentifier;
@@ -542,6 +543,27 @@ impl MirDataType {
                 | Self::Range
                 | Self::UInt
         )
+    }
+
+    pub(crate) fn get_if_empty_struct(&self, typing: &Typing) -> Option<TypeKey> {
+        let MirDataType::Struct {
+            identifier,
+            generic_types,
+        } = self.unwrap_all_muts()
+        else {
+            return None;
+        };
+
+        if !generic_types.is_empty() {
+            return None;
+        }
+
+        match typing.objects.get(identifier).map(|obj| &obj.object_type) {
+            Some(MiddleTypeDefType::Struct(fields)) if fields.0.is_empty() => {
+                Some(identifier.clone())
+            }
+            _ => None,
+        }
     }
 
     pub fn array_slice_type(
