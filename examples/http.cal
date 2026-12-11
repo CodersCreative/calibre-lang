@@ -1,6 +1,7 @@
 import * from std::net::tcp;
 import * from std::net::http;
 import * from std::time;
+import JsonValue from std::json;
 
 const handler := fn (req : HttpRequest) -> str!HttpResponse => {
 	print("server saw => " & req.method & " " & req.path & (if len(req.query) > 0u => "?" & req.query else => ""));
@@ -48,31 +49,31 @@ const main := fn => {
 	print("client get => " & (resp.status as! uint) & " " & resp.body);
 
 	// POST
-	let resp2 := try client.post("/echo", "payload-123") : e => panic(e);
+	let resp := try client.post("/echo", "payload-123") : e => panic(e);
 
-	print("client post => " & resp2.body);
+	print("client post => " & resp.body);
 
 	// chunked
-	let resp3 := try client.get("/chunked") : e => panic(e);
-	print("chunked => " & resp3.body);
+	let resp := try client.get("/chunked") : e => panic(e);
+	print("chunked => " & resp.body);
 
 	// HEAD
-	let resp4 := try client.head("/head") : e => panic(e);
-	print("head => status " & (resp4.status as! uint) & " body len " & len(resp4.body));
+	let resp := try client.head("/head") : e => panic(e);
+	print("head => status " & (resp.status as! uint) & " body len " & len(resp.body));
 
 	// GET 
-	let resp5 := try Http.get("http://127.0.0.1:41001/echo?x=1") : e => panic(e);
-	print("static get => " & resp5.body);
+	let resp := try Http.get("http://127.0.0.1:41001/echo?x=1") : e => panic(e);
+	print("static get => " & resp.body);
 
-	match Http.get("https://example.com/") {
-		.Ok : let r => print("https unexpectedly succeeded => " & (r.status as! uint)),
-		.Err : let e => print("https error => " & e),
-	};
-	
-	// TODO Get this working again
-	/*let real := Http.client("api.namefake.com", 443);
-	let resp := try real.get("/") : e => panic(e);
-	print("namefake status => " & (resp.status as! uint) & " " & (resp.status as! str));
-	print("namefake headers => " & resp.headers.data.join("\n"));
-	print("namefake body => " & resp.body);*/
+	// HTTPS
+	let resp := try Http.get("https://example.com/") : e => panic(e);
+	print("https => " & (resp.status as! uint) & " " & resp.body[0..15]!);
+
+	let resp := try Http.get("https://jsonplaceholder.typicode.com/posts/1") : e => panic(e);
+	print("jsonplaceholder status => " & (resp.status as! uint) & " " & (resp.status as! str));
+	print("jsonplaceholder headers => " & resp.headers.data.join("\n"));
+	print(resp.body);
+	// TODO Fix parsing
+	let body : JsonValue = try JsonValue.parse(resp.body) : e => panic(e);
+	print("jsonplaceholder body => " & body);
 };

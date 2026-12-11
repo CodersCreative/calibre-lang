@@ -12,38 +12,22 @@ type HttpClient := struct {
 
 type Http := struct;
 
-@pure
-const default_port := fn (scheme : str) -> int =>
-	return 443 if scheme = "https" else 80;
-
-@pure
-const normalize_host := fn (mut host : str) -> str => {
-	if starts_with(host, "https://") =>
-		host := host.strip_prefix("https://");
-	
-	if starts_with(host, "http://") =>
-		host := host.strip_prefix("http://");
-
-	return host;
-};
-
-@pure
-const infer_scheme :=
-	fn (host : str, port : int) -> str =>
-		return "https" if starts_with(host, "https://") || port = 443 else "http";
-
 const send_http := fn (
 	method : str,
 	host : str,
 	port : int,
 	target : str,
 	body : str,
-	headers : Header
+	headers : Header,
+	use_tls : bool = false
 ) -> str!HttpResponse => {
-	let stream := try Tcp.connect(host, port) =>
-		return err("tcp connect failed: " & host & ":" & port);
+	let conn := Tls.connect(host, port) if use_tls else Tcp.connect(host, port);
 
-	let authority : str = host if port = 80 else host & ":" & port;
+	let stream := try conn =>
+		return err("connect failed: " & host & ":" & port);
+
+	let default_port := 443 if use_tls else 80;
+	let authority : str = host if port = default_port else host & ":" & port;
 	let mut req := method & " " & target & " HTTP/1.1\r\n";
 
 	let mut wrote_host := false;
@@ -86,46 +70,46 @@ const send_http := fn (
 };
 
 impl Http {
-	@pure
-	const client_with_scheme := fn (host : str, port : int = 0, scheme : str) -> HttpClient => {
-		let clean := normalize_host(host);
-		let resolved_port := default_port(scheme) if port <= 0 else port;
-
-		let mut url := scheme & "://" & clean;
-
-		if resolved_port != default_port(scheme) =>
-			url &= ":" & resolved_port;
-
-		let parsed := try Uri.parse(url) => Uri.default();
-
+	const client := fn (host : str, port : int = 0) -> HttpClient => {
+		let uri := try Uri.parse_url(host, port) => Uri.default();
+		
 		return HttpClient {
-			uri : parsed.with_path("/"),
+			uri,
 			headers : Header.default()
 		};
-	};
-
-	const client := fn (host : str, port : int = 0) -> HttpClient =>
-		return Self.client_with_scheme(host, port, infer_scheme(host, port));
+	}
 		
 	const request_url := fn (method : str, url : str, payload : str, headers : Header) -> str!HttpResponse => {
-		let parsed := try Uri.parse_url(url);
+		let uri := try Uri.parse_url(url);
 
-		if parsed.scheme = "https" =>
-			return err("https is not supported yet");
-
-		let mut port := default_port(parsed.scheme);
-
-		if let .Some : let p <- parsed.port =>
-			port := p;
-
-		return send_http(method, parsed.host, port, parsed.http_target(), payload, headers);
+		return send_http(
+			method,
+			uri.host,
+			try uri.port => default_port(uri.scheme),
+			uri.http_target(),
+			payload,
+			headers,
+			uri.scheme = "https"
+		);
 	};
 
 	const get := fn (url : str) -> str!HttpResponse =>
 		return Http.request_url("GET", url, "", Header.default());
 
+	const head := fn (url : str) -> str!HttpResponse =>
+		return Http.request_url("HEAD", url, "", Header.default());
+
 	const post := fn (url payload : str = "") -> str!HttpResponse =>
 		return Http.request_url("POST", url, payload, Header.default());
+
+	const put := fn (url payload : str = "") -> str!HttpResponse =>
+		return Http.request_url("PUT", url, payload, Header.default());
+
+	const patch := fn (url payload : str = "") -> str!HttpResponse =>
+		return Http.request_url("PATCH", url, payload, Header.default());
+
+	const delete := fn (url : str) -> str!HttpResponse =>
+		return Http.request_url("DELETE", url, "", Header.default());
 
 	const request := fn (method : HttpMethod, url : str, payload : str = "", headers : Header = Header.default()) -> str!HttpResponse =>
 		return Http.request_str(method as! str, url, payload, headers);
@@ -136,9 +120,6 @@ impl Http {
 
 impl HttpClient {
 	const new := fn (host : str, port : int = 0) -> HttpClient => return Http.client(host, port);
-
-	const new_with_scheme := fn (host : str, port : int = 0, scheme : str) -> HttpClient =>
-		return Http.client_with_scheme(host, port, scheme);
 
 	const with_header := fn (self : HttpClient, name : str, value : str) -> HttpClient =>
 		return HttpClient {
@@ -158,23 +139,19 @@ impl HttpClient {
 		);
 
 	const request_str := fn (self : HttpClient, method : str, path : str, body : str = "", headers : Header = Header.default()) -> str!HttpResponse => {
-		let target := try self.uri.resolve(path);
+		if Uri.looks_like_url(path) =>
+			return Http.request_url(method, path, body, self.headers.merge(headers));
 
-		if target.scheme = "https" =>
-			return err("https is not supported yet");
-
-		let mut port := default_port(target.scheme);
-
-		if let .Some : let p <- target.port =>
-			port := p;
+		let uri := try self.uri.resolve(path);
 
 		return send_http(
 			method,
-			target.host,
-			port,
-			target.http_target(),
+			uri.host,
+			try uri.port => default_port(uri.scheme),
+			uri.http_target(),
 			body,
-			self.headers.merge(headers)
+			self.headers.merge(headers),
+			uri.scheme = "https"
 		);
 	};
 
@@ -199,9 +176,7 @@ impl HttpClient {
 
 const request_headers := fn (method url body headers : str) -> str!str => {
 	let parsed := try Uri.parse_url(url);
-
-	if parsed.scheme = "https" =>
-		return err("https is not supported yet");
+	let use_tls := parsed.scheme = "https";
 
 	let mut port := default_port(parsed.scheme);
 	
@@ -223,7 +198,8 @@ const request_headers := fn (method url body headers : str) -> str!str => {
 		port,
 		parsed.http_target(),
 		body,
-		Header { data }
+		Header { data },
+		use_tls
 	);
 
 	return ok(resp.body);

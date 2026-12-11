@@ -33,6 +33,8 @@ libloading = { version = "0.9", optional = true }
 may = "0.3"
 socket2 = "0.6"
 terminal_size = "0.4"
+rustls = "0.23"
+rustls-native-certs = "0.8"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 rayon = "1"

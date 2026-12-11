@@ -1,9 +1,12 @@
 use crate::values::{Value, aggregate::GcAggregate, host::GcHost, string::GcString};
+use rustls::pki_types::ServerName;
+use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::collections::HashMap;
+use std::fmt::Debug;
 use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::OnceLock;
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::sync::{Arc, OnceLock};
 use wasm_sync::Mutex;
 
 fn port_redirects() -> &'static Mutex<HashMap<String, isize>> {
@@ -15,8 +18,73 @@ fn key_for(host: &str, port: isize) -> String {
     format!("{host}:{port}")
 }
 
+pub enum HostStream {
+    Tcp(TcpStream),
+    Tls(Box<StreamOwned<ClientConnection, TcpStream>>),
+}
+
+impl Debug for HostStream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            HostStream::Tcp(_) => f.write_str("HostStream::Tcp(...)"),
+            HostStream::Tls(_) => f.write_str("HostStream::Tls(...)"),
+        }
+    }
+}
+
+impl HostStream {
+    fn local_addr(&self) -> std::io::Result<SocketAddr> {
+        match self {
+            HostStream::Tcp(s) => s.local_addr(),
+            HostStream::Tls(s) => s.sock.local_addr(),
+        }
+    }
+
+    fn peer_addr(&self) -> std::io::Result<SocketAddr> {
+        match self {
+            HostStream::Tcp(s) => s.peer_addr(),
+            HostStream::Tls(s) => s.sock.peer_addr(),
+        }
+    }
+
+    fn shutdown(&mut self, how: Shutdown) -> std::io::Result<()> {
+        match self {
+            HostStream::Tcp(s) => s.shutdown(how),
+            HostStream::Tls(s) => {
+                s.conn.send_close_notify();
+                s.sock.shutdown(how)
+            }
+        }
+    }
+}
+
+impl Read for HostStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            HostStream::Tcp(s) => s.read(buf),
+            HostStream::Tls(s) => s.read(buf),
+        }
+    }
+}
+
+impl Write for HostStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            HostStream::Tcp(s) => s.write(buf),
+            HostStream::Tls(s) => s.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            HostStream::Tcp(s) => s.flush(),
+            HostStream::Tls(s) => s.flush(),
+        }
+    }
+}
+
 #[derive(Debug)]
-pub struct HostTcpStream(pub Mutex<TcpStream>);
+pub struct HostTcpStream(pub Mutex<HostStream>);
 
 impl Hash for HostTcpStream {
     fn hash<H: Hasher>(&self, state: &mut H) {
@@ -89,6 +157,89 @@ pub extern "C" fn calibre_net_tcp_connect(host: *mut GcString, port: i64) -> *mu
             .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
 
         Ok(stream)
+    })();
+
+    match result {
+        Ok(stream) => Value::Host(
+            GcHost {
+                data: Box::new(HostTcpStream(Mutex::new(HostStream::Tcp(stream)))),
+            }
+            .alloc(),
+        )
+        .ok(),
+        Err(e) => Value::string(e).err(),
+    }
+}
+
+fn tls_config() -> Result<Arc<ClientConfig>, String> {
+    static CONFIG: OnceLock<Result<Arc<ClientConfig>, String>> = OnceLock::new();
+
+    CONFIG
+        .get_or_init(|| {
+            let mut roots = RootCertStore::empty();
+            let certs = rustls_native_certs::load_native_certs();
+
+            for cert in certs.certs {
+                roots
+                    .add(cert)
+                    .map_err(|e| format!("failed to load native root certificate: {e}"))?;
+            }
+
+            if roots.is_empty() {
+                return Err("no native root certificates found".to_string());
+            }
+
+            Ok(Arc::new(
+                ClientConfig::builder_with_provider(
+                    rustls::crypto::aws_lc_rs::default_provider().into(),
+                )
+                .with_safe_default_protocol_versions()
+                .map_err(|e| format!("failed to configure tls protocol versions: {e}"))?
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+            ))
+        })
+        .clone()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_net_tls_connect(host: *mut GcString, port: i64) -> *mut GcAggregate {
+    let (Some(host), true) = (host_str(host), port >= 0) else {
+        return Value::string("invalid tls_connect arguments").err();
+    };
+
+    let port = port as isize;
+
+    let port = {
+        let key = key_for(host.as_str(), port);
+        port_redirects()
+            .lock()
+            .ok()
+            .and_then(|x| x.get(&key).copied())
+            .unwrap_or(port)
+    };
+
+    let addr = format!("{host}:{port}");
+
+    let result = (|| -> Result<HostStream, String> {
+        let mut tcp = TcpStream::connect(addr.as_str())
+            .map_err(|e| format!("failed to connect to {addr}: {e}"))?;
+
+        tcp.set_nonblocking(false)
+            .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
+
+        let config = tls_config()?;
+
+        let server_name = ServerName::try_from(host.clone())
+            .map_err(|e| format!("invalid tls server name '{host}': {e}"))?;
+
+        let mut conn = ClientConnection::new(config, server_name)
+            .map_err(|e| format!("failed to create tls connection to {addr}: {e}"))?;
+
+        conn.complete_io(&mut tcp)
+            .map_err(|e| format!("tls handshake with {addr} failed: {e}"))?;
+
+        Ok(HostStream::Tls(Box::new(StreamOwned::new(conn, tcp))))
     })();
 
     match result {
@@ -198,7 +349,7 @@ pub extern "C" fn calibre_net_tcp_accept(listener: *mut GcHost) -> *mut GcAggreg
     match result {
         Ok(stream) => Value::Host(
             GcHost {
-                data: Box::new(HostTcpStream(Mutex::new(stream))),
+                data: Box::new(HostTcpStream(Mutex::new(HostStream::Tcp(stream)))),
             }
             .alloc(),
         )
@@ -361,7 +512,7 @@ pub extern "C" fn calibre_net_tcp_close(stream: *mut GcHost) -> *mut GcAggregate
     };
 
     let result = (|| -> Result<(), String> {
-        let guard = stream
+        let mut guard = stream
             .0
             .lock()
             .map_err(|e| format!("failed to lock tcp stream: {e}"))?;

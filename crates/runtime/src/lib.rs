@@ -781,6 +781,11 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
         },
         #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {
+            name: "calibre_net_tls_connect",
+            ptr: native::net::calibre_net_tls_connect as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
             name: "calibre_net_tcp_listen",
             ptr: native::net::calibre_net_tcp_listen as *const u8,
         },

@@ -47,6 +47,10 @@ const parse_port := fn (text : str) -> str!int => {
 	return ok(value as! int);
 };
 
+@pure
+const default_port := fn (scheme : str) -> int =>
+	return 443 if scheme = "https" else 80;
+
 type Authority := struct {
 	userinfo : str,
 	host : str,
@@ -168,7 +172,28 @@ impl Uri {
 
 			let candidate := path_part[0..colon]!;
 
-			if slash_after && valid_scheme(candidate) => {
+			let mut port_like := false;
+
+			if slash_after => {
+				let mut end := len(path_part) as! int;
+
+				if let .Some : let slash <- slash_idx =>
+					end := slash;
+
+				let digits := path_part[colon + 1..end]!;
+
+				if !digits.is_empty() => {
+					port_like := true;
+
+					for i in len(digits) =>
+						if !(digits[i]!).is_digit() => {
+							port_like := false;
+							break;
+						};
+				};
+			};
+
+			if slash_after && valid_scheme(candidate) && !port_like => {
 				scheme := candidate.lowercase();
 				rest := tail(path_part, colon + 1);
 			};
@@ -185,18 +210,39 @@ impl Uri {
 			fragment
 		};
 
+		let mut authority_text := "";
+		let mut is_authority := false;
+		let mut path := rest;
+
 		if rest.starts_with("//") => {
 			let after := tail(rest, 2);
-			let mut authority_text := after;
-			let mut path := "";
+
+			authority_text := after;
+			path := "";
+			is_authority := true;
 
 			if let .Some : let idx <- after.position('/') => {
 				authority_text := after[0..idx]!;
 				path := tail(after, idx);
-			} else => {
-				authority_text := after;
 			};
+		} else => {
+			let mut seg_end := -1;
 
+			if let .Some : let idx <- rest.position('/') =>
+				seg_end := idx;
+
+			let mut head := rest;
+			if seg_end >= 0 => head := rest[0..seg_end]!;
+
+			if head.position(':').is_some() => {
+				authority_text := head;
+				path := "";
+				if seg_end >= 0 => path := tail(rest, seg_end);
+				is_authority := true;
+			};
+		};
+
+		if is_authority => {
 			let parsed := try Authority.parse(authority_text);
 
 			let port := try parse_port(parsed.port);
@@ -213,22 +259,67 @@ impl Uri {
 		return ok(uri);
 	};
 
-	const parse_url := fn (url : str) -> str!Self => {
-		let u := try Uri.parse(url);
+	const parse_url := fn (url : str, port : int = 0) -> str!Self => {
+		let input := url.trim();
 
-		if len(u.scheme) = 0u =>
-			return err("invalid url (missing scheme): " & url);
+		if input.is_empty() =>
+			return err("empty url");
+
+		let mut u := try Uri.parse(input);
+		let fallback_scheme := "https" if port = 443 else "http";
+
+		if u.scheme.is_empty() => {
+			if u.has_authority =>
+				u.scheme := fallback_scheme;
+			else =>
+				u := try Uri.parse(fallback_scheme & "://" & input);
+		} else => {
+			if u.scheme != "http" && u.scheme != "https" => {
+				if u.has_authority =>
+					return err("unsupported url scheme '" & u.scheme & "' (expected http or https)");
+
+				u := try Uri.parse(fallback_scheme & "://" & input);
+			};
+		};
 
 		if u.scheme != "http" && u.scheme != "https" =>
 			return err("unsupported url scheme '" & u.scheme & "' (expected http or https)");
 
 		if !u.has_authority || len(u.host) = 0u =>
-			return err("invalid url (missing host): " & url);
+			return err("invalid url (missing host): " & input);
 
 		if len(u.userinfo) > 0u =>
-			return err("url credentials are not supported: " & url);
+			return err("url credentials are not supported: " & input);
+
+		if port > 0 && u.port.is_none() =>
+			u.port := some(port);
 
 		return ok(u);
+	};
+
+	const looks_like_url := fn (text : str) -> bool => {
+		if text.is_empty() => return false;
+
+		let c := text[0]!;
+		if c = '/' || c = '?' || c = '#' => return false;
+
+		if text.contains("://") || starts_with(text, "//") => return true;
+
+		let mut end := -1;
+
+		for i in len(text) => {
+			let ch := text[i]!;
+
+			if ch = '/' || ch = '?' || ch = '#' => {
+				end := i as! int;
+				break;
+			};
+		};
+
+		let mut head := text;
+		if end >= 0 => head := text[0..end]!;
+
+		return head.contains(":") || head.contains(".");
 	};
 
 	const is_absolute := fn (self : Self) -> bool =>

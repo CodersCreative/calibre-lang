@@ -818,6 +818,15 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
+                #[cfg(feature = "native")]
+                (
+                    "net.tls_connect",
+                    vec![ParserInnerType::Str, ParserInnerType::Int],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Host)),
+                    },
+                ),
                 (
                     "json.parse_value",
                     vec![ParserInnerType::Str],

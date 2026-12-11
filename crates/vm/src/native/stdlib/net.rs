@@ -7,9 +7,11 @@ use crate::{
     },
     value::RuntimeValue,
 };
-use std::collections::HashMap;
+use rustls::pki_types::ServerName;
+use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
+use std::{collections::HashMap, fmt::Debug, net::SocketAddr};
 use std::{
     hash::{Hash, Hasher},
     io::{Read, Write},
@@ -26,8 +28,73 @@ fn key_for(host: &str, port: isize) -> String {
     format!("{host}:{port}")
 }
 
+pub enum HostStream {
+    Tcp(TcpStream),
+    Tls(Box<StreamOwned<ClientConnection, TcpStream>>),
+}
+
+impl Debug for HostStream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            HostStream::Tcp(_) => f.write_str("HostStream::Tcp(...)"),
+            HostStream::Tls(_) => f.write_str("HostStream::Tls(...)"),
+        }
+    }
+}
+
+impl HostStream {
+    fn local_addr(&self) -> std::io::Result<SocketAddr> {
+        match self {
+            HostStream::Tcp(s) => s.local_addr(),
+            HostStream::Tls(s) => s.sock.local_addr(),
+        }
+    }
+
+    fn peer_addr(&self) -> std::io::Result<SocketAddr> {
+        match self {
+            HostStream::Tcp(s) => s.peer_addr(),
+            HostStream::Tls(s) => s.sock.peer_addr(),
+        }
+    }
+
+    fn shutdown(&mut self, how: Shutdown) -> std::io::Result<()> {
+        match self {
+            HostStream::Tcp(s) => s.shutdown(how),
+            HostStream::Tls(s) => {
+                s.conn.send_close_notify();
+                s.sock.shutdown(how)
+            }
+        }
+    }
+}
+
+impl Read for HostStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            HostStream::Tcp(s) => s.read(buf),
+            HostStream::Tls(s) => s.read(buf),
+        }
+    }
+}
+
+impl Write for HostStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            HostStream::Tcp(s) => s.write(buf),
+            HostStream::Tls(s) => s.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            HostStream::Tcp(s) => s.flush(),
+            HostStream::Tls(s) => s.flush(),
+        }
+    }
+}
+
 #[derive(Debug)]
-pub struct HostTcpStream(pub TcpStream);
+pub struct HostTcpStream(pub HostStream);
 
 impl Hash for HostTcpStream {
     fn hash<H: Hasher>(&self, state: &mut H) {
@@ -43,7 +110,13 @@ impl Hash for HostTcpStream {
 
 impl From<TcpStream> for HostTcpStream {
     fn from(value: TcpStream) -> Self {
-        Self(value)
+        Self(HostStream::Tcp(value))
+    }
+}
+
+impl From<StreamOwned<ClientConnection, TcpStream>> for HostTcpStream {
+    fn from(value: StreamOwned<ClientConnection, TcpStream>) -> Self {
+        Self(HostStream::Tls(Box::new(value)))
     }
 }
 
@@ -156,6 +229,90 @@ impl NativeFunction for TcpConnect {
 
             Ok(RuntimeValue::Host(Arc::new(Mutex::new(
                 HostTcpStream::from(stream),
+            ))))
+        })();
+
+        Ok(RuntimeValue::result(result))
+    }
+}
+
+fn tls_config() -> Result<Arc<ClientConfig>, String> {
+    static CONFIG: OnceLock<Result<Arc<ClientConfig>, String>> = OnceLock::new();
+
+    CONFIG
+        .get_or_init(|| {
+            let mut roots = RootCertStore::empty();
+            let certs = rustls_native_certs::load_native_certs();
+
+            for cert in certs.certs {
+                roots
+                    .add(cert)
+                    .map_err(|e| format!("failed to load native root certificate: {e}"))?;
+            }
+
+            if roots.is_empty() {
+                return Err("no native root certificates found".to_string());
+            }
+
+            Ok(Arc::new(
+                ClientConfig::builder_with_provider(
+                    rustls::crypto::aws_lc_rs::default_provider().into(),
+                )
+                .with_safe_default_protocol_versions()
+                .map_err(|e| format!("failed to configure tls protocol versions: {e}"))?
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+            ))
+        })
+        .clone()
+}
+
+pub struct TlsConnect;
+
+impl NativeFunction for TlsConnect {
+    fn name(&self) -> String {
+        String::from("net.tls_connect")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[2])?;
+
+        let port = resolve_int(env, pop_or_null(&mut args))?;
+        let host = resolve_str(env, pop_or_null(&mut args))?.to_string();
+
+        let port = {
+            let key = key_for(host.as_str(), port);
+            port_redirects()
+                .lock()
+                .ok()
+                .and_then(|x| x.get(&key).copied())
+                .unwrap_or(port)
+        };
+
+        let addr = format!("{}:{}", host, port);
+
+        let result = (|| -> Result<RuntimeValue, String> {
+            let mut tcp = TcpStream::connect(addr.as_str())
+                .map_err(|e| format!("failed to connect to {addr}: {e}"))?;
+
+            tcp.set_nonblocking(false)
+                .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
+
+            let config = tls_config()?;
+
+            let server_name = ServerName::try_from(host.clone())
+                .map_err(|e| format!("invalid tls server name '{host}': {e}"))?;
+
+            let mut conn = ClientConnection::new(config, server_name)
+                .map_err(|e| format!("failed to create tls connection to {addr}: {e}"))?;
+
+            conn.complete_io(&mut tcp)
+                .map_err(|e| format!("tls handshake with {addr} failed: {e}"))?;
+
+            let tls = StreamOwned::new(conn, tcp);
+
+            Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+                HostTcpStream::from(tls),
             ))))
         })();
 

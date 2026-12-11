@@ -37,9 +37,11 @@ terminal_size = { version = "0.4", optional = true }
 
 socket2 = {version = "0.6", optional = true }
 errno = { version = "0.3", optional = true }
+rustls = { version = "0.23", optional = true }
+rustls-native-certs = { version = "0.8", optional = true }
 astro-float = "0.9"
 
 [features]
 default = ["native"]
-native = ["errno", "libffi", "libloading", "socket2", "terminal_size", "calibre-parser/native", "calibre-lir/native"]
+native = ["errno", "libffi", "libloading", "socket2", "terminal_size", "rustls", "rustls-native-certs", "calibre-parser/native", "calibre-lir/native"]
 wasm = ["calibre-parser/wasm", "calibre-lir/wasm"]

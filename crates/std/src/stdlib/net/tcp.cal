@@ -4,6 +4,7 @@ type TcpStream := struct { inner : host };
 type TcpListener := struct { inner : host };
 
 type Tcp := struct;
+type Tls := struct;
 
 impl Tcp {
 	const connect := fn (host : str, port : int = 80) -> str!TcpStream => {
@@ -140,8 +141,9 @@ impl TcpListener {
 	};
 };
 
-const connect := fn (host : str, port : int = 80) -> str!TcpStream =>
-	return Tcp.connect(host, port);
-
-const listen := fn (host : str, port : int = 8080) -> str!TcpListener =>
-	return Tcp.listen(host, port);
+impl Tls {
+	const connect := fn (host : str, port : int = 443) -> str!TcpStream => {
+		let inner : host = try tls_connect(host, port);
+		return ok(TcpStream { inner });
+	};
+};

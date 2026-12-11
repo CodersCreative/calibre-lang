@@ -287,6 +287,8 @@ impl RuntimeValue {
                 ("net.tcp_write", Arc::new(stdlib::net::TcpWrite)),
                 #[cfg(feature = "native")]
                 ("net.tcp_close", Arc::new(stdlib::net::TcpClose)),
+                #[cfg(feature = "native")]
+                ("net.tls_connect", Arc::new(stdlib::net::TlsConnect)),
                 (
                     "async.waitgroup_new",
                     Arc::new(stdlib::r#async::WaitGroupNew),
