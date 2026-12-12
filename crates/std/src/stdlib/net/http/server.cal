@@ -1,6 +1,7 @@
 import * from std::str;
 import * from std::net::tcp;
 import (Mutex) from std::async;
+import * from std::time;
 import * from client;
 import * from request;
 import * from response;
@@ -13,7 +14,7 @@ type ServeOptions := struct {
 	max_body_bytes : int,
 	max_headers : int,
 	max_header_line : int,
-	idle_timeout_ms : int
+	idle_timeout : Duration = Duration.from_ms(0)
 };
 
 impl Http {
@@ -125,8 +126,8 @@ impl Http {
 			let stream := try Tcp.accept(listener) =>
 				return err("tcp accept failed");
 
-			if options.idle_timeout_ms > 0 =>
-				let _ := stream.set_timeout(options.idle_timeout_ms);
+			if !options.idle_timeout.is_zero() =>
+				let _ := stream.set_timeout(some(options.idle_timeout));
 
 			let count := active.with(fn (n : int) -> int => n + 1);
 

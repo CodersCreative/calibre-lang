@@ -1,6 +1,6 @@
 import (stdin, stdout) from std::console;
 import JsonValue from std::json;
-import * from std::net::tcp;
+import * from std::net::http;
 import * from std::str;
 
 const HOST := "127.0.0.1";
@@ -15,19 +15,13 @@ const push_message := fn (history : JsonValue.mut, role content : str) => {
 };
 
 const reply_content := fn (reply : JsonValue) -> str? => {
-	match reply["content"] {
-		.Some : let c => match c as? str {
-			.Some : let s => return some(s),
-			.None => return none
-		},
-		.None => return none
-	};
+	let c := try reply["content"];
+	return c as? str;
 };
 
 const main := fn => {
-	let stream : TcpStream = try Tcp.connect(HOST, PORT) : e => {
-		panic("connect failed: " & e);
-	};
+	let mut client := HttpClient.new(HOST, PORT);
+	client.header("Content-Type", "application/json");
 
 	print("connected to " & HOST & ":" & PORT);
 	print("type a message, use '/reset' to clear history");
@@ -46,37 +40,26 @@ const main := fn => {
 
 			let mut req := JsonValue.object();
 			req["messages"] := history;
-			let request : str = try req.stringify() : _ => line;
 
-			try stream.write(request & "\n") : e => {
-				print("write failed: " & e);
-				break;
+			let request : str = try req.stringify() => line;
+
+			let resp : HttpResponse = try client.post("/", request) : e => {
+				print("request failed: " & e);
+				continue;
 			};
 
-			let reply : str = try stream.read_line() : e => {
-				print("read failed: " & e);
-				break;
-			};
-
-			if len(reply) = 0u => {
-				print("server closed connection");
-				break;
-			};
-
-			match JsonValue.parse(reply.trim()) {
+			match JsonValue.parse(resp.body.trim()) {
 				.Ok : let r => {
 					match reply_content(r) {
 						.Some : let content => {
 							push_message(history.mut, "assistant", content);
 							print(content);
 						},
-						.None => print(reply.trim())
+						.None => print(resp.body.trim())
 					};
 				},
-				_ => print("Error : " & reply.trim())
+				_ => print("Error : " & resp.body.trim())
 			};
 		};
 	};
-
-	try stream.close() : _ => {};
 };

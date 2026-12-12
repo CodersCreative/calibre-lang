@@ -1,4 +1,5 @@
 import * from std::math;
+import (Duration) from std::time;
 
 type TcpStream := struct { inner : host };
 type TcpListener := struct { inner : host };
@@ -12,8 +13,8 @@ impl Tcp {
 		return ok(TcpStream { inner });
 	};
 
-	const connect_timeout := fn (host : str, port : int, timeout_ms : int) -> str!TcpStream => {
-		let inner : host = try tcp_connect_timeout(host, port, timeout_ms);
+	const connect_timeout := fn (host : str, port : int, timeout : Duration) -> str!TcpStream => {
+		let inner : host = try tcp_connect_timeout(host, port, timeout.as_ms() as! int);
 		return ok(TcpStream { inner });
 	};
 
@@ -52,8 +53,13 @@ impl Tcp {
 		return ok(null);
 	};
 
-	const set_timeout := fn (stream : TcpStream, timeout_ms : int) -> str!null => {
-		try tcp_set_timeout(stream.inner, timeout_ms);
+	const set_timeout := fn (stream : TcpStream, timeout : Duration?) -> str!null => {
+		let ms : int = match timeout {
+			.Some : let d => d.as_ms() as! int,
+			_ => -1,
+		};
+
+		try tcp_set_timeout(stream.inner, ms);
 		return ok(null);
 	};
 };
@@ -87,13 +93,18 @@ impl TcpStream {
 		return ok(null);
 	};
 
-	const set_timeout := fn (self : TcpStream, timeout_ms : int) -> str!null => {
-		try tcp_set_timeout(self.inner, timeout_ms);
+	const set_timeout := fn (self : TcpStream, timeout : Duration?) -> str!null => {
+		let ms : int = match timeout {
+			.Some : let d => d.as_ms() as! int,
+			_ => -1,
+		};
+
+		try tcp_set_timeout(self.inner, ms);
 		return ok(null);
 	};
 
-	const connect_timeout := fn (host : str, port : int, timeout_ms : int) -> str!TcpStream =>
-		return Tcp.connect_timeout(host, port, timeout_ms);
+	const connect_timeout := fn (host : str, port : int, timeout : Duration) -> str!TcpStream =>
+		return Tcp.connect_timeout(host, port, timeout);
 
 	const read_chunked := fn (self : TcpStream, max_bytes : int = 0) -> str!str => {
 		let mut body := "";

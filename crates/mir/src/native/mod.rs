@@ -226,9 +226,9 @@ impl MiddleEnvironment {
         add("option", true);
         add("result", true);
         add("traits", true);
+        add("time", true);
         add("str", true);
         add("math", true);
-        add("time", true);
         add("libc", false);
         add("console", false);
         add("async", true);

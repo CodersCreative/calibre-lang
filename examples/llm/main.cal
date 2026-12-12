@@ -1,19 +1,11 @@
 import Vars from std::env;
 import Path from std::fs;
 import JsonValue from std::json;
-import Channel from std::async;
 import * from std::net::tcp;
 import * from std::net::http;
 import * from std::str;
 
-const WORKER_COUNT := 8;
-const REPLY_TIMEOUT_MS := 120000u;
 const LISTEN_PORT := 8787;
-
-type Job := struct {
-	respond : Channel:<str>,
-	data : str
-};
 
 const error_json := fn (msg : str) -> str => {
 	let mut obj := JsonValue.object();
@@ -72,38 +64,51 @@ const extract_content := fn (resp : JsonValue) -> str? => {
 	}
 };
 
-const handle_request := fn (raw : str, base_url : str, api_key : str, mut model : str) -> str => {
+const extract_model := fn (parsed : JsonValue, default : str) -> str => {
+	match parsed["model"] {
+		.Some : let m => match m as? str {
+			.Some : let s => return s,
+			.None => {}
+		},
+		.None => {}
+	};
+
+	return default;
+};
+
+const strip_trailing_slash := fn (url : str) -> str => {
+	match url.strip_suffix_if_present("/") {
+		.Some : let stripped => return stripped,
+		.None => {}
+	};
+
+	return url;
+};
+
+const handle_request := fn (raw : str, base_url : str, api_key : str, default_model : str) -> str => {
 	let parsed : JsonValue = try JsonValue.parse(raw) => return error_json("invalid json");
 
 	let messages : JsonValue = match extract_messages(parsed) {
 		.Some : let m => m,
 		.None => return error_json("expected a json array of messages, an object with \"messages\", or {\"prompt\": \"...\"}")
 	};
-	
-	if parsed.is_object() => {
-		match parsed["model"] {
-			.Some : let m => match m as? str {
-				.Some : let s => model := s,
-				.None => {}
-			},
-			.None => {}
-		};
-	};
+
+	let model := extract_model(parsed, default_model);
 
 	let mut req := JsonValue.object();
-	
 	req["model"] := model as! JsonValue;
 	req["messages"] := messages;
 
 	let body : str = try req.stringify() => return error_json("failed to encode request");
 
-	let headers := "Authorization: Bearer " & api_key & "\nContent-Type: application/json";
-	let url := base_url & "/chat/completions";
+	let mut headers := Header.default();
+	headers.push("Authorization", "Bearer " & api_key);
+	headers.push("Content-Type", "application/json");
 
-	let resp_body : str = try request_headers("POST", url, body, headers) : e =>
+	let resp : HttpResponse = try Http.request_str("POST", base_url & "/chat/completions", body, headers) : e =>
 		return error_json("upstream request failed: " & e);
 
-	let resp_json : JsonValue = try JsonValue.parse(resp_body) =>
+	let resp_json : JsonValue = try JsonValue.parse(resp.body) =>
 		return error_json("invalid upstream response");
 
 	match extract_content(resp_json) {
@@ -119,84 +124,41 @@ const handle_request := fn (raw : str, base_url : str, api_key : str, mut model 
 				},
 				.None => {}
 			};
-			return error_json("upstream response missing choices[0].message.content: " & resp_body);
+
+			return error_json("upstream response missing choices[0].message.content: " & resp.body);
 		}
 	};
-};
-
-const worker := fn (jobs : Channel:<Job>, base_url : str, api_key : str, model : str) => {
-	for !jobs.closed() => {
-		match jobs.get() {
-			.Some : mut job => {
-				let response := handle_request(job.data, base_url, api_key, model);
-				job.respond.send(response);
-			},
-			.None => {}
-		};
-	};
-};
-
-const handle_connection := fn (stream : TcpStream, jobs : Channel:<Job>.mut) => {
-	for => {
-		let line : str = try stream.read_line() => break;
-		if len(line) = 0 => break;
-
-		let mut respond := Channel:<str>.new();
-		emit jobs <- Job { respond, data : line };
-
-		match respond.get(REPLY_TIMEOUT_MS) {
-			.Some : let response => {
-				try stream.write(response & "\n") => break;
-			},
-			.None => break
-		};
-	};
-
-	let _ := stream.close();
 };
 
 @current_context const main := fn => {
 	let _ := try Vars.load_all(Path.new(current_context.path.replace("main.cal", ".env"))) : e =>
 		panic("failed to load .env: " & e);
 
-	let mut base_url : str = match Vars.get("BASE_URL") {
-		.Some : let v => v,
-		.None => panic("BASE_URL is not set (check .env)")
-	};
+	let base_url : str = try Vars.get("BASE_URL") =>
+		panic("BASE_URL is not set (check .env)");
+
+	let base_url := strip_trailing_slash(base_url);
 	
-	let api_key : str = match Vars.get("API_KEY") {
-		.Some : let v => v,
-		.None => panic("API_KEY is not set (check .env)")
-	};
+	let api_key : str = try Vars.get("API_KEY") =>
+		panic("API_KEY is not set (check .env)");
 
-	let model : str = match Vars.get("MODEL") {
-		.Some : let v => v,
-		.None => panic("MODEL is not set (check .env)")
-	};
-
-	match base_url.strip_suffix("/") {
-		.Some : let stripped => base_url := stripped,
-		.None => {}
-	};
-
-	let mut jobs := Channel:<Job>.new();
-
-	let wg := spawn for i in 0..WORKER_COUNT =>
-		worker(jobs.mut, base_url, api_key, model);
-	
-	defer wg.wait();
+	let model : str = try Vars.get("MODEL") =>
+		panic("MODEL is not set (check .env)");
 
 	let listener : TcpListener = try Tcp.listen("0.0.0.0", LISTEN_PORT) : e =>
 		panic("failed to listen on port " & LISTEN_PORT & ": " & e);
 
-	print("started listening on localhost:" & LISTEN_PORT & " (" & WORKER_COUNT & " workers)");
+	print("started listening on localhost:" & LISTEN_PORT);
 	print("endpoint: " & base_url & "/chat/completions");
 	print("model: " & model);
 
-	for => {
-		let stream : TcpStream = try listener.accept() => break;
+	let handler := fn (req : HttpRequest) -> str!HttpResponse => {
+		let body := handle_request(req.body, base_url, api_key, model);
 
-		spawn =>
-			handle_connection(stream, jobs.mut);
+		return ok(HttpResponse.new(HttpStatus.OK, body)
+			.with_header("Content-Type", "application/json"));
 	};
+
+	try Http.serve_concurrent(listener, handler, ServeOptions.default()) : e =>
+		panic("serve failed: " & e);
 };

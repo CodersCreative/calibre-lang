@@ -1,3 +1,5 @@
+import (Duration) from std::time;
+
 type Channel:<T> := struct { inner : host };
 type WaitGroup := struct { inner : host };
 type Mutex:<T> := struct { inner : host };
@@ -7,7 +9,7 @@ type LazyLock:<T> := struct { inner : host, init_fn : fn () -> T };
 impl<T> Channel:<T> {
 	const new := fn -> Channel:<T> => return Channel:<T> { inner : channel_new() };
 	
-	const get := fn (self : Channel:<T>, timeout_ms : uint = 100u) -> T? => return channel_get(self.inner, timeout_ms);
+	const get := fn (self : Channel:<T>, timeout : Duration = Duration.from_ms(100)) -> T? => return channel_get(self.inner, timeout.as_ms());
 
 	const close := fn (self : Channel:<T>.mut) => channel_close(self.inner);
 
