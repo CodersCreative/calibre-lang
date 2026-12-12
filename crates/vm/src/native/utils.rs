@@ -54,6 +54,19 @@ pub fn first_or_null(args: &mut Vec<RuntimeValue>) -> RuntimeValue {
 }
 
 #[inline]
+pub fn resolve_bool(env: &VM, value: RuntimeValue) -> Result<bool, RuntimeError> {
+    let value = env.resolve_value(value)?;
+    if let RuntimeValue::Bool(s) = value {
+        Ok(s)
+    } else {
+        Err(RuntimeError::UnexpectedTypeInConversion {
+            value: Box::new(value),
+            target_type: ParserInnerType::Bool,
+        })
+    }
+}
+
+#[inline]
 pub fn resolve_str(env: &VM, value: RuntimeValue) -> Result<Ustr, RuntimeError> {
     let value = env.resolve_value(value)?;
     if let RuntimeValue::Str(s) = value {

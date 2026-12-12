@@ -8,7 +8,8 @@ impl JsonValue {
 	};
 
 	@pure
-	const stringify := fn (self : JsonValue) -> str!str => return stringify_value(self.inner);
+	const stringify := fn (self : JsonValue, pretty : bool = false) -> str!str =>
+		return stringify_value(self.inner, pretty);
 
 	@pure
 	const kind := fn (self : JsonValue) -> str => return kind_value(self.inner);

@@ -73,7 +73,6 @@ const main := fn => {
 	print("jsonplaceholder status => " & (resp.status as! uint) & " " & (resp.status as! str));
 	print("jsonplaceholder headers => " & resp.headers.data.join("\n"));
 	print(resp.body);
-	// TODO Fix parsing
 	let body : JsonValue = try JsonValue.parse(resp.body) : e => panic(e);
-	print("jsonplaceholder body => " & body);
+	print("jsonplaceholder body => " & body.stringify(true));
 };

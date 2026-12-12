@@ -20,6 +20,36 @@ const is_token_char := fn (c : char) -> bool => {
 		|| c = '_' || c = '`' || c = '|' || c = '~';
 };
 
+const read_line_capped := fn (stream : TcpStream, max_bytes : int) -> str!str => {
+	if max_bytes <= 0 => return stream.read_line();
+
+	let mut out := "";
+	let mut done := false;
+
+	for i in 0..(max_bytes + 1) => {
+		let chunk := try stream.read(1) =>
+			return err("failed to read line");
+
+		if len(chunk) = 0u => {
+			done := true;
+			break;
+		};
+
+		if chunk = "\n" => {
+			out &= chunk;
+			done := true;
+			break;
+		};
+
+		out &= chunk;
+	};
+
+	if !done =>
+		return err("header line exceeds " & max_bytes & " bytes");
+
+	return ok(out);
+};
+
 const is_token := fn (text : str) -> bool => {
 	if text.is_empty() => return false;
 
@@ -30,8 +60,8 @@ const is_token := fn (text : str) -> bool => {
 };
 
 impl HttpRequest {
-	const read := fn (stream : TcpStream) -> str!HttpRequest => {
-		let request_line := try stream.read_line() =>
+	const read := fn (stream : TcpStream, max_body_bytes : int = 0, max_headers : int = 0, max_header_line : int = 0) -> str!HttpRequest => {
+		let request_line := try read_line_capped(stream, max_header_line) =>
 			return err("failed to read request line");
 
 		let tokens := non_empty_tokens(request_line.trim());
@@ -61,12 +91,18 @@ impl HttpRequest {
 		let mut raw_headers := list:<str>[];
 
 		for => {
-			let line := try stream.read_line() =>
+			let line := try read_line_capped(stream, max_header_line) =>
 				return err("failed to read header");
 
 			let line := line.trim();
 
 			if len(line) = 0u => break;
+
+			if max_headers > 0 => {
+				let cap := max_headers as! uint;
+				if len(raw_headers) >= cap =>
+					return err("too many headers");
+			};
 
 			let parts := line.split(":");
 			if len(parts) < 2u || len(parts[0]!.trim()) = 0u =>
@@ -117,13 +153,19 @@ impl HttpRequest {
 		let mut has_body := false;
 
 		if chunked => {
-			body := try stream.read_chunked() =>
+			body := try stream.read_chunked(max_body_bytes) =>
 				return err("failed to read chunked body");
 
 			has_body := true;
 		} else => {
 			if let .Some : let content_length <- content_length => {
 				has_body := true;
+
+				if max_body_bytes > 0 => {
+					let cap := max_body_bytes as! uint;
+					if content_length > cap =>
+						return err("request body too large");
+				};
 
 				if content_length > 0u => {
 					body := try stream.read_exact(content_length) =>

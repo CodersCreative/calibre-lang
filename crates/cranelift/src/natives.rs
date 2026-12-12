@@ -1482,7 +1482,10 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
             (
                 "calibre_json_stringify_value",
                 RuntimeFunction {
-                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I8, ArgumentKind::Direct),
+                    ],
                     returns: Some(types::I64),
                     typed_return: Some(MirDataType::Result {
                         ok: Box::new(MirDataType::Str),
@@ -1884,6 +1887,35 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
+                "calibre_net_tcp_set_timeout",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Null),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_net_tcp_connect_timeout",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Host),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
                 "calibre_net_tls_connect",
                 RuntimeFunction {
                     params: vec![
@@ -1983,7 +2015,7 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 RuntimeFunction {
                     params: vec![(types::I64, ArgumentKind::Direct)],
                     returns: Some(types::I64),
-                    typed_return: Some(MirDataType::Dynamic),
+                    typed_return: Some(MirDataType::Mut(Box::new(MirDataType::Dynamic))),
                 },
             ),
             (
@@ -1994,7 +2026,7 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                         (types::I64, ArgumentKind::TagPayload),
                     ],
                     returns: Some(types::I64),
-                    typed_return: Some(MirDataType::Dynamic),
+                    typed_return: Some(MirDataType::Null),
                 },
             ),
             (
@@ -2002,7 +2034,7 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 RuntimeFunction {
                     params: vec![(types::I64, ArgumentKind::Direct)],
                     returns: Some(types::I64),
-                    typed_return: Some(MirDataType::Dynamic),
+                    typed_return: Some(MirDataType::Mut(Box::new(MirDataType::Dynamic))),
                 },
             ),
             (
@@ -2236,6 +2268,8 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("net.tcp_read_line", "calibre_net_tcp_read_line"),
             ("net.tcp_write", "calibre_net_tcp_write"),
             ("net.tcp_close", "calibre_net_tcp_close"),
+            ("net.tcp_set_timeout", "calibre_net_tcp_set_timeout"),
+            ("net.tcp_connect_timeout", "calibre_net_tcp_connect_timeout"),
             ("net.tls_connect", "calibre_net_tls_connect"),
             // process
             ("process.raw_exec", "calibre_process_raw_exec"),

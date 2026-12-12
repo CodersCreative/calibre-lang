@@ -6,7 +6,9 @@ use std::fmt::Debug;
 use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 use wasm_sync::Mutex;
 
 fn port_redirects() -> &'static Mutex<HashMap<String, isize>> {
@@ -53,6 +55,19 @@ impl HostStream {
             HostStream::Tls(s) => {
                 s.conn.send_close_notify();
                 s.sock.shutdown(how)
+            }
+        }
+    }
+
+    fn set_timeout(&mut self, timeout: Option<Duration>) -> std::io::Result<()> {
+        match self {
+            HostStream::Tcp(s) => {
+                s.set_read_timeout(timeout)?;
+                s.set_write_timeout(timeout)
+            }
+            HostStream::Tls(s) => {
+                s.sock.set_read_timeout(timeout)?;
+                s.sock.set_write_timeout(timeout)
             }
         }
     }
@@ -103,11 +118,17 @@ impl Hash for HostTcpStream {
 }
 
 #[derive(Debug)]
-pub struct HostTcpListener(pub TcpListener);
+pub struct HostTcpListener {
+    pub listener: Mutex<Option<TcpListener>>,
+    pub closed: AtomicBool,
+}
 
 impl Hash for HostTcpListener {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        if let Ok(addr) = self.0.local_addr() {
+        if let Ok(listener) = self.listener.lock()
+            && let Some(listener) = listener.as_ref()
+            && let Ok(addr) = listener.local_addr()
+        {
             addr.hash(state);
         }
     }
@@ -304,6 +325,10 @@ pub extern "C" fn calibre_net_tcp_listen(host: *mut GcString, port: i64) -> *mut
         socket.listen(128).map_err(|e| e.to_string())?;
         let listener: TcpListener = socket.into();
 
+        listener
+            .set_nonblocking(true)
+            .map_err(|e| format!("failed to configure tcp listener {addr}: {e}"))?;
+
         if let Ok(local_addr) = listener.local_addr()
             && let Ok(mut redirects) = port_redirects().try_lock()
         {
@@ -322,7 +347,10 @@ pub extern "C" fn calibre_net_tcp_listen(host: *mut GcString, port: i64) -> *mut
     match result {
         Ok(listener) => Value::Host(
             GcHost {
-                data: Box::new(HostTcpListener(listener)),
+                data: Box::new(HostTcpListener {
+                    listener: Mutex::new(Some(listener)),
+                    closed: AtomicBool::new(false),
+                }),
             }
             .alloc(),
         )
@@ -337,14 +365,29 @@ pub extern "C" fn calibre_net_tcp_accept(listener: *mut GcHost) -> *mut GcAggreg
         return Value::string("invalid tcp listener").err();
     };
 
-    let result = (|| -> Result<TcpStream, String> {
-        let (stream, _) = listener
-            .0
-            .accept()
-            .map_err(|e| format!("failed to accept connection: {e}"))?;
+    let result = loop {
+        if listener.closed.load(Ordering::Relaxed) {
+            break Err("tcp listener is closed".to_string());
+        }
 
-        Ok(stream)
-    })();
+        let attempt = match listener.listener.lock() {
+            Ok(guard) => guard.as_ref().map(|l| l.accept()),
+            Err(e) => break Err(format!("failed to lock tcp listener: {e}")),
+        };
+
+        match attempt {
+            None => break Err("tcp listener is closed".to_string()),
+            Some(Ok((stream, _))) => {
+                break Ok(stream);
+            }
+            Some(Err(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Some(Err(e)) => {
+                break Err(format!("failed to accept connection: {e}"));
+            }
+        }
+    };
 
     match result {
         Ok(stream) => Value::Host(
@@ -507,6 +550,49 @@ pub extern "C" fn calibre_net_tcp_write(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_net_tcp_close(stream: *mut GcHost) -> *mut GcAggregate {
+    let result = (|| -> Result<(), String> {
+        if let Some(stream) = GcHost::downcast_mut::<HostTcpStream>(stream) {
+            let mut guard = stream
+                .0
+                .lock()
+                .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
+
+            match guard.shutdown(Shutdown::Both) {
+                Ok(()) => Ok(()),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::NotConnected | std::io::ErrorKind::BrokenPipe
+                    ) =>
+                {
+                    Ok(())
+                }
+                Err(e) => Err(format!("failed to close tcp stream: {e}")),
+            }
+        } else if let Some(listener) = GcHost::downcast_mut::<HostTcpListener>(stream) {
+            listener.closed.store(true, Ordering::Relaxed);
+
+            if let Ok(mut guard) = listener.listener.lock() {
+                *guard = None;
+            }
+
+            Ok(())
+        } else {
+            Err("host value is not a tcp stream or listener".to_string())
+        }
+    })();
+
+    match result {
+        Ok(()) => Value::Null.ok(),
+        Err(e) => Value::string(e).err(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_net_tcp_set_timeout(
+    stream: *mut GcHost,
+    timeout_ms: i64,
+) -> *mut GcAggregate {
     let Some(stream) = downcast_stream(stream) else {
         return Value::string("invalid tcp stream").err();
     };
@@ -517,22 +603,84 @@ pub extern "C" fn calibre_net_tcp_close(stream: *mut GcHost) -> *mut GcAggregate
             .lock()
             .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
 
-        match guard.shutdown(Shutdown::Both) {
-            Ok(()) => Ok(()),
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    std::io::ErrorKind::NotConnected | std::io::ErrorKind::BrokenPipe
-                ) =>
-            {
-                Ok(())
-            }
-            Err(e) => Err(format!("failed to close tcp stream: {e}")),
-        }
+        let timeout = if timeout_ms < 0 {
+            None
+        } else {
+            Some(Duration::from_millis(timeout_ms as u64))
+        };
+
+        guard
+            .set_timeout(timeout)
+            .map_err(|e| format!("failed to set tcp timeout: {e}"))
     })();
 
     match result {
         Ok(()) => Value::Null.ok(),
+        Err(e) => Value::string(e).err(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_net_tcp_connect_timeout(
+    host: *mut GcString,
+    port: i64,
+    timeout_ms: i64,
+) -> *mut GcAggregate {
+    let (Some(host), true) = (host_str(host), port >= 0) else {
+        return Value::string("invalid tcp_connect_timeout arguments").err();
+    };
+
+    let port = port as isize;
+
+    let port = {
+        let key = key_for(host.as_str(), port);
+        port_redirects()
+            .lock()
+            .ok()
+            .and_then(|x| x.get(&key).copied())
+            .unwrap_or(port)
+    };
+
+    let addr = format!("{host}:{port}");
+    let timeout = Duration::from_millis(timeout_ms.max(0) as u64);
+
+    let result = (|| -> Result<HostStream, String> {
+        let mut last_err = String::from("no address resolved");
+        let mut resolved = false;
+
+        for socket_addr in addr
+            .to_socket_addrs()
+            .map_err(|e| format!("failed to resolve {addr}: {e}"))?
+        {
+            resolved = true;
+
+            match TcpStream::connect_timeout(&socket_addr, timeout) {
+                Ok(stream) => {
+                    stream
+                        .set_nonblocking(false)
+                        .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
+
+                    return Ok(HostStream::Tcp(stream));
+                }
+                Err(e) => last_err = format!("failed to connect to {addr}: {e}"),
+            }
+        }
+
+        if !resolved {
+            return Err(format!("failed to resolve {addr}"));
+        }
+
+        Err(last_err)
+    })();
+
+    match result {
+        Ok(stream) => Value::Host(
+            GcHost {
+                data: Box::new(HostTcpStream(Mutex::new(stream))),
+            }
+            .alloc(),
+        )
+        .ok(),
         Err(e) => Value::string(e).err(),
     }
 }

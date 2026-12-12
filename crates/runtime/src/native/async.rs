@@ -1,6 +1,11 @@
 use crate::{
     scheduler::{self, BlockResult},
-    values::{Value, ValueTag, aggregate::GcAggregate, enums::calibre_option_none, host::GcHost},
+    values::{
+        Value, ValueTag,
+        aggregate::{GcAggregate, calibre_aggregate_get_field, calibre_dyn_box},
+        enums::calibre_option_none,
+        host::GcHost,
+    },
 };
 use std::{
     cell::UnsafeCell,
@@ -292,13 +297,21 @@ pub extern "C" fn calibre_mutex_new(tag: ValueTag, payload: i64) -> *mut GcHost 
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_mutex_get(host: *mut GcHost) -> i64 {
+pub extern "C" fn calibre_mutex_get(host: *mut GcHost) -> *mut Value {
     let Some(m) = MutexState::from_ptr(host) else {
-        return 0;
+        return std::ptr::null_mut();
     };
 
     let _guard = m.lock.lock();
-    i64::from(m.get_clone())
+
+    let (tag, payload) = m.get_clone().to_tag_and_payload();
+    let agg = calibre_dyn_box(tag, payload);
+
+    if agg.is_null() {
+        return std::ptr::null_mut();
+    }
+
+    calibre_aggregate_get_field(agg, 0)
 }
 
 #[unsafe(no_mangle)]

@@ -11,6 +11,7 @@ use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 use std::{collections::HashMap, fmt::Debug, net::SocketAddr};
 use std::{
     hash::{Hash, Hasher},
@@ -63,6 +64,19 @@ impl HostStream {
             HostStream::Tls(s) => {
                 s.conn.send_close_notify();
                 s.sock.shutdown(how)
+            }
+        }
+    }
+
+    fn set_timeout(&mut self, timeout: Option<Duration>) -> std::io::Result<()> {
+        match self {
+            HostStream::Tcp(s) => {
+                s.set_read_timeout(timeout)?;
+                s.set_write_timeout(timeout)
+            }
+            HostStream::Tls(s) => {
+                s.sock.set_read_timeout(timeout)?;
+                s.sock.set_write_timeout(timeout)
             }
         }
     }
@@ -121,11 +135,16 @@ impl From<StreamOwned<ClientConnection, TcpStream>> for HostTcpStream {
 }
 
 #[derive(Debug)]
-pub struct HostTcpListener(pub TcpListener);
+pub struct HostTcpListener {
+    pub listener: Option<TcpListener>,
+    pub closed: bool,
+}
 
 impl Hash for HostTcpListener {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        if let Ok(x) = self.0.local_addr() {
+        if let Some(listener) = &self.listener
+            && let Ok(x) = listener.local_addr()
+        {
             x.hash(state)
         }
     }
@@ -133,7 +152,10 @@ impl Hash for HostTcpListener {
 
 impl From<TcpListener> for HostTcpListener {
     fn from(value: TcpListener) -> Self {
-        Self(value)
+        Self {
+            listener: Some(value),
+            closed: false,
+        }
     }
 }
 
@@ -375,6 +397,9 @@ impl NativeFunction for TcpListen {
             socket.listen(128).map_err(|e| e.to_string())?;
 
             let listener: TcpListener = socket.into();
+            listener
+                .set_nonblocking(true)
+                .map_err(|e| format!("failed to configure tcp listener {addr}: {e}"))?;
 
             if let Ok(local_addr) = listener.local_addr()
                 && let Ok(mut redirects) = port_redirects().try_lock()
@@ -409,26 +434,38 @@ impl NativeFunction for TcpAccept {
 
         let listener = resolve_host(env, pop_or_null(&mut args))?;
 
-        let result = {
-            let mut guard = listener
-                .lock()
-                .map_err(|e| RuntimeError::Io(e.to_string()))?;
+        let result = loop {
+            let attempt = {
+                let mut guard = listener
+                    .lock()
+                    .map_err(|e| RuntimeError::Io(e.to_string()))?;
 
-            let listener = guard
-                .as_any_mut()
-                .downcast_mut::<HostTcpListener>()
-                .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
+                let listener = guard
+                    .as_any_mut()
+                    .downcast_mut::<HostTcpListener>()
+                    .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
 
-            (|| -> Result<RuntimeValue, String> {
-                let (stream, _) = listener
-                    .0
-                    .accept()
-                    .map_err(|e| format!("failed to accept connection: {e}"))?;
+                if listener.closed {
+                    None
+                } else {
+                    listener.listener.as_ref().map(|l| l.accept())
+                }
+            };
 
-                Ok(RuntimeValue::Host(Arc::new(Mutex::new(
-                    HostTcpStream::from(stream),
-                ))))
-            })()
+            match attempt {
+                None => break Err("tcp listener is closed".to_string()),
+                Some(Ok((stream, _))) => {
+                    break Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+                        HostTcpStream::from(stream),
+                    ))));
+                }
+                Some(Err(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Some(Err(e)) => {
+                    break Err(format!("failed to accept connection: {e}"));
+                }
+            }
         };
 
         Ok(RuntimeValue::result(result))
@@ -575,24 +612,126 @@ impl NativeFunction for TcpClose {
         let result = {
             let mut guard = stream.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
 
+            if let Some(stream) = guard.as_any_mut().downcast_mut::<HostTcpStream>() {
+                match stream.0.shutdown(Shutdown::Both) {
+                    Ok(()) => Ok(RuntimeValue::Null),
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            std::io::ErrorKind::NotConnected | std::io::ErrorKind::BrokenPipe
+                        ) =>
+                    {
+                        Ok(RuntimeValue::Null)
+                    }
+                    Err(e) => Err(format!("failed to close tcp stream: {e}")),
+                }
+            } else if let Some(listener) = guard.as_any_mut().downcast_mut::<HostTcpListener>() {
+                listener.closed = true;
+                listener.listener = None;
+                Ok(RuntimeValue::Null)
+            } else {
+                Err("host value is not a tcp stream or listener".to_string())
+            }
+        };
+
+        Ok(RuntimeValue::result(result))
+    }
+}
+
+pub struct TcpSetTimeout;
+
+impl NativeFunction for TcpSetTimeout {
+    fn name(&self) -> String {
+        String::from("net.tcp_set_timeout")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[2])?;
+
+        let timeout_ms = resolve_int(env, pop_or_null(&mut args))?;
+        let stream = resolve_host(env, pop_or_null(&mut args))?;
+
+        let result = {
+            let mut guard = stream.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+
             let stream = guard
                 .as_any_mut()
                 .downcast_mut::<HostTcpStream>()
                 .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
 
-            match stream.0.shutdown(Shutdown::Both) {
-                Ok(()) => Ok(RuntimeValue::Null),
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        std::io::ErrorKind::NotConnected | std::io::ErrorKind::BrokenPipe
-                    ) =>
-                {
-                    Ok(RuntimeValue::Null)
-                }
-                Err(e) => Err(format!("failed to close tcp stream: {e}")),
-            }
+            let timeout = if timeout_ms < 0 {
+                None
+            } else {
+                Some(Duration::from_millis(timeout_ms as u64))
+            };
+
+            stream
+                .0
+                .set_timeout(timeout)
+                .map_err(|e| format!("failed to set tcp timeout: {e}"))
+                .map(|_| RuntimeValue::Null)
         };
+
+        Ok(RuntimeValue::result(result))
+    }
+}
+
+pub struct TcpConnectTimeout;
+
+impl NativeFunction for TcpConnectTimeout {
+    fn name(&self) -> String {
+        String::from("net.tcp_connect_timeout")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[3])?;
+
+        let timeout_ms = resolve_int(env, pop_or_null(&mut args))?;
+        let port = resolve_int(env, pop_or_null(&mut args))?;
+        let host = resolve_str(env, pop_or_null(&mut args))?.to_string();
+
+        let port = {
+            let key = key_for(host.as_str(), port);
+            port_redirects()
+                .lock()
+                .ok()
+                .and_then(|x| x.get(&key).copied())
+                .unwrap_or(port)
+        };
+
+        let addr = format!("{}:{}", host, port);
+        let timeout = Duration::from_millis(timeout_ms as u64);
+
+        let result = (|| -> Result<RuntimeValue, String> {
+            let mut last_err = String::from("no address resolved");
+            let mut resolved = false;
+
+            for socket_addr in addr
+                .to_socket_addrs()
+                .map_err(|e| format!("failed to resolve {addr}: {e}"))?
+            {
+                resolved = true;
+
+                match TcpStream::connect_timeout(&socket_addr, timeout) {
+                    Ok(stream) => {
+                        stream
+                            .set_nonblocking(false)
+                            .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
+
+                        return Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+                            HostTcpStream::from(stream),
+                        ))));
+                    }
+                    Err(e) => last_err = format!("failed to connect to {addr}: {e}"),
+                }
+            }
+
+            if !resolved {
+                return Err(format!("failed to resolve {addr}"));
+            }
+
+            Err(last_err)
+        })();
 
         Ok(RuntimeValue::result(result))
     }

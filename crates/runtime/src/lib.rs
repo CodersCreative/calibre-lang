@@ -819,6 +819,16 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_net_tcp_close",
             ptr: native::net::calibre_net_tcp_close as *const u8,
         },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_net_tcp_set_timeout",
+            ptr: native::net::calibre_net_tcp_set_timeout as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_net_tcp_connect_timeout",
+            ptr: native::net::calibre_net_tcp_connect_timeout as *const u8,
+        },
         // native process
         #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {

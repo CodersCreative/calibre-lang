@@ -3,7 +3,9 @@ use crate::{
     error::RuntimeError,
     native::{
         NativeFunction,
-        utils::{expect_num_args, pop_or_null, resolve_host, resolve_int, resolve_str},
+        utils::{
+            expect_num_args, pop_or_null, resolve_bool, resolve_host, resolve_int, resolve_str,
+        },
     },
     value::{GcVec, RuntimeValue, ValueSlot},
 };
@@ -66,11 +68,18 @@ impl NativeFunction for JsonStringifyValue {
     }
 
     fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        expect_num_args(&args, &[1])?;
+        expect_num_args(&args, &[2])?;
 
+        let pretty = resolve_bool(env, pop_or_null(&mut args))?;
         let value = resolve_json(env, pop_or_null(&mut args))?;
 
-        match serde_json::to_string(&value) {
+        let text = if pretty {
+            serde_json::to_string_pretty(&value)
+        } else {
+            serde_json::to_string(&value)
+        };
+
+        match text {
             Ok(text) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Str(
                 Ustr::from(&text),
             ))))),

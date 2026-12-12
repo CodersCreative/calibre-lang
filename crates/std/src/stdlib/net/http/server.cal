@@ -1,9 +1,20 @@
 import * from std::str;
 import * from std::net::tcp;
+import (Mutex) from std::async;
 import * from client;
 import * from request;
 import * from response;
 import * from status;
+
+@default
+@builder
+type ServeOptions := struct {
+	max_connections : int,
+	max_body_bytes : int,
+	max_headers : int,
+	max_header_line : int,
+	idle_timeout_ms : int
+};
 
 impl Http {
 	const read_request := fn (stream : TcpStream) -> str!HttpRequest =>
@@ -32,9 +43,17 @@ impl Http {
 		return handler(req, stream);
 	};
 
-	const serve_connection := fn (stream : TcpStream, handler : fn(HttpRequest) -> str!HttpResponse) -> str!null => {
+	const serve_connection := fn (stream : TcpStream, handler : fn(HttpRequest) -> str!HttpResponse) -> str!null =>
+		return Http.serve_connection_with_options(stream, handler, ServeOptions.default());
+
+	const serve_connection_with_options := fn (stream : TcpStream, handler : fn(HttpRequest) -> str!HttpResponse, options : ServeOptions) -> str!null => {
 		for => {
-			let req : HttpRequest = try HttpRequest.read(stream) => {
+			let req : HttpRequest = try HttpRequest.read(
+				stream,
+				options.max_body_bytes,
+				options.max_headers,
+				options.max_header_line
+			) => {
 				try stream.close();
 				return ok(null);
 			};
@@ -96,6 +115,35 @@ impl Http {
 				return err("tcp accept failed");
 
 			let _ := Http.serve_connection_with_stream(stream, handler);
+		};
+	};
+
+	const serve_concurrent := fn (listener : TcpListener, handler : fn(HttpRequest) -> str!HttpResponse, options : ServeOptions) -> str!null => {
+		let mut active := Mutex:<int>.new(0);
+
+		for => {
+			let stream := try Tcp.accept(listener) =>
+				return err("tcp accept failed");
+
+			if options.idle_timeout_ms > 0 =>
+				let _ := stream.set_timeout(options.idle_timeout_ms);
+
+			let count := active.with(fn (n : int) -> int => n + 1);
+
+			if options.max_connections > 0 && count > options.max_connections => {
+				active.update(fn (n : int) -> int => n - 1);
+
+				let _ := HttpResponse.new(HttpStatus.ServiceUnavailable, "server at capacity")
+					.write(stream, "GET");
+
+				let _ := stream.close();
+				continue;
+			};
+
+			let _ := spawn => {
+				let _ := Http.serve_connection_with_options(stream, handler, options);
+				active.update(fn (n : int) -> int => n - 1);
+			};
 		};
 	};
 }

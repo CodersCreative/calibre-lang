@@ -62,12 +62,21 @@ pub extern "C" fn calibre_json_parse_value(text: *mut GcString) -> *mut GcAggreg
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_json_stringify_value(host: *mut GcHost) -> *mut GcAggregate {
+pub extern "C" fn calibre_json_stringify_value(
+    host: *mut GcHost,
+    pretty: bool,
+) -> *mut GcAggregate {
     let Some(json) = HostJsonValue::from_ptr(host) else {
         return Value::string("").err();
     };
 
-    match serde_json::to_string(&json.value) {
+    let text = if pretty {
+        serde_json::to_string_pretty(&json.value)
+    } else {
+        serde_json::to_string(&json.value)
+    };
+
+    match text {
         Ok(text) => Value::string(text).ok(),
         Err(e) => Value::string(e.to_string()).err(),
     }

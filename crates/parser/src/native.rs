@@ -820,6 +820,28 @@ impl ParserDataType {
                 ),
                 #[cfg(feature = "native")]
                 (
+                    "net.tcp_set_timeout",
+                    vec![ParserInnerType::Host, ParserInnerType::Int],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Null)),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "net.tcp_connect_timeout",
+                    vec![
+                        ParserInnerType::Str,
+                        ParserInnerType::Int,
+                        ParserInnerType::Int,
+                    ],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Host)),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
                     "net.tls_connect",
                     vec![ParserInnerType::Str, ParserInnerType::Int],
                     ParserInnerType::Result {
@@ -837,7 +859,7 @@ impl ParserDataType {
                 ),
                 (
                     "json.stringify_value",
-                    vec![ParserInnerType::Host],
+                    vec![ParserInnerType::Host, ParserInnerType::Bool],
                     ParserInnerType::Result {
                         err: Box::new(Self::native_type(ParserInnerType::Str)),
                         ok: Box::new(Self::native_type(ParserInnerType::Str)),
