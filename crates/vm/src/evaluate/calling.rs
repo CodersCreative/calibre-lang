@@ -277,7 +277,7 @@ impl VM {
                         .zip(args)
                         .zip(function.params.iter())
                     {
-                        let arg = if param.var_type == VarType::Mutable && !param.is_ref {
+                        let arg = if param.var_type == VarType::Mutable && !param.is_mut {
                             arg.clone().deep_clone(self)
                         } else {
                             arg.clone()
@@ -295,7 +295,7 @@ impl VM {
                     {
                         let arg = self.get_reg_value_in_frame(caller_frame, arg_reg).clone();
 
-                        let arg = if param.var_type == VarType::Mutable && !param.is_ref {
+                        let arg = if param.var_type == VarType::Mutable && !param.is_mut {
                             arg.deep_clone(self)
                         } else {
                             arg

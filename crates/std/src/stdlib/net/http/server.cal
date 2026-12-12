@@ -6,6 +6,7 @@ import * from client;
 import * from request;
 import * from response;
 import * from status;
+import * from router;
 
 @default
 @builder
@@ -21,7 +22,7 @@ impl Http {
 	const read_request := fn (stream : TcpStream) -> str!HttpRequest =>
 		return HttpRequest.read(stream);
 
-	const serve_once := fn (listener : TcpListener, handler : fn(HttpRequest) -> str!HttpResponse) -> str!null => {
+	const serve_once := fn (listener : TcpListener, handler : Handler) -> str!null => {
 		let stream := try Tcp.accept(listener) =>
 			return err("tcp accept failed");
 			
@@ -36,7 +37,7 @@ impl Http {
 		return ok(null);
 	};
 
-	const serve_once_with_stream := fn (listener : TcpListener, handler : fn(HttpRequest, TcpStream) -> str!null) -> str!null => {
+	const serve_once_with_stream := fn (listener : TcpListener, handler : HandlerWithStream) -> str!null => {
 		let stream := try Tcp.accept(listener) =>
 			return err("tcp accept failed");
 
@@ -44,10 +45,10 @@ impl Http {
 		return handler(req, stream);
 	};
 
-	const serve_connection := fn (stream : TcpStream, handler : fn(HttpRequest) -> str!HttpResponse) -> str!null =>
+	const serve_connection := fn (stream : TcpStream, handler : Handler) -> str!null =>
 		return Http.serve_connection_with_options(stream, handler, ServeOptions.default());
 
-	const serve_connection_with_options := fn (stream : TcpStream, handler : fn(HttpRequest) -> str!HttpResponse, options : ServeOptions) -> str!null => {
+	const serve_connection_with_options := fn (stream : TcpStream, handler : Handler, options : ServeOptions) -> str!null => {
 		for => {
 			let req : HttpRequest = try HttpRequest.read(
 				stream,
@@ -78,7 +79,7 @@ impl Http {
 		return ok(null);
 	};
 
-	const serve_connection_with_stream := fn (stream : TcpStream, handler : fn(HttpRequest, TcpStream) -> str!null) -> str!null => {
+	const serve_connection_with_stream := fn (stream : TcpStream, handler : HandlerWithStream) -> str!null => {
 		for => {
 			let req : HttpRequest = try HttpRequest.read(stream) => {
 				try stream.close();
@@ -101,7 +102,7 @@ impl Http {
 		return ok(null);
 	};
 
-	const serve := fn (listener : TcpListener, handler : fn(HttpRequest) -> str!HttpResponse) -> str!null => {
+	const serve := fn (listener : TcpListener, handler : Handler) -> str!null => {
 		for => {
 			let stream := try Tcp.accept(listener) =>
 				return err("tcp accept failed");
@@ -110,7 +111,7 @@ impl Http {
 		};
 	};
 
-	const serve_with_stream := fn (listener : TcpListener, handler : fn(HttpRequest, TcpStream) -> str!null) -> str!null => {
+	const serve_with_stream := fn (listener : TcpListener, handler : HandlerWithStream) -> str!null => {
 		for => {
 			let stream := try Tcp.accept(listener) =>
 				return err("tcp accept failed");
@@ -119,7 +120,11 @@ impl Http {
 		};
 	};
 
-	const serve_concurrent := fn (listener : TcpListener, handler : fn(HttpRequest) -> str!HttpResponse, options : ServeOptions) -> str!null => {
+	const serve_router := fn (listener : TcpListener, router : Router, options : ServeOptions) -> str!null =>
+		return Http.serve_concurrent(listener, fn (req : HttpRequest) -> str!HttpResponse =>
+			router.handle(req), options);
+
+	const serve_concurrent := fn (listener : TcpListener, handler : Handler, options : ServeOptions) -> str!null => {
 		let mut active := Mutex:<int>.new(0);
 
 		for => {

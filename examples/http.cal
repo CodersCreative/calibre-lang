@@ -3,33 +3,42 @@ import * from std::net::http;
 import * from std::time;
 import JsonValue from std::json;
 
-const handler := fn (req : HttpRequest) -> str!HttpResponse => {
+const log_request := fn (req : HttpRequest, next : Handler) -> str!HttpResponse => {
 	print("server saw => " & req.method & " " & req.path & (if len(req.query) > 0u => "?" & req.query else => ""));
-
-	// Eventually I want a proper registration system where you can mention the path and the path arguments and it just calls the appropriate handler
-	if req.path = "/chunked" =>
-		return ok(HttpResponse.new(HttpStatus.OK, "a\nb\nc")
-			.with_chunked()
-			.with_content_type(MimeType.Text));
-
-	if req.path = "/echo" && req.method = "POST" =>
-		return ok(HttpResponse.new(HttpStatus.OK, "echo:" & req.body)
-			.with_content_type(MimeType.Text));
-
-	if req.path = "/head" =>
-		return ok(HttpResponse.new(HttpStatus.OK, "this body is never sent for HEAD")
-			.with_content_type(MimeType.Text));
-
-	return ok(HttpResponse.new(HttpStatus.OK, "hello from calibre http server")
-		.with_content_type(MimeType.Text));
+	return next(req);
 };
 
+const chunked := fn (req : HttpRequest) -> str!HttpResponse =>
+	return ok(HttpResponse.new(HttpStatus.OK, "a\nb\nc")
+		.with_chunked()
+		.with_content_type(MimeType.Text));
+
+const echo := fn (req : HttpRequest) -> str!HttpResponse =>
+	return ok(HttpResponse.new(HttpStatus.OK, "echo:" & req.body)
+		.with_content_type(MimeType.Text));
+
+const head := fn (req : HttpRequest) -> str!HttpResponse =>
+	return ok(HttpResponse.new(HttpStatus.OK, "this body is never sent for HEAD")
+		.with_content_type(MimeType.Text));
+
+const hello := fn (req : HttpRequest) -> str!HttpResponse =>
+	return ok(HttpResponse.new(HttpStatus.OK, "hello from calibre http server")
+		.with_content_type(MimeType.Text));
+
 const main := fn => {
+	let router := Router.default()
+		.use(log_request)
+		.all("/chunked", chunked)
+		.post("/echo", echo)
+		.get("/echo", hello)
+		.all("/head", head)
+		.get("/", hello)
+		.get("/raw", hello);
+
 	let listener := try Tcp.listen("127.0.0.1", 41001) : e => panic(e);
 	
-	let _ := spawn => {
-		try Http.serve(listener, handler) : e => panic(e);
-	};
+	let _ := spawn =>
+		try Http.serve_router(listener, router, ServeOptions.default()) : e => panic(e);
 
 	Duration.from_ms(100).sleep();
 
@@ -75,4 +84,7 @@ const main := fn => {
 	print(resp.body);
 	let body : JsonValue = try JsonValue.parse(resp.body) : e => panic(e);
 	print("jsonplaceholder body => " & body.stringify(true));
+
+	print("The server will close in 1 minute");
+	Duration.from_m(1).sleep();
 };

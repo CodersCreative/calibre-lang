@@ -45,6 +45,9 @@ impl Duration {
 	const from_s := fn (secs : uint) -> Duration => return Duration { ms : secs * 1000 };
 
 	@pure
+	const from_m := fn (secs : uint) -> Duration => return Duration { ms : secs * 60000 };
+
+	@pure
 	const from_us := fn (us : uint) -> Duration => return Duration { ms : us / 1000 };
 
 	@pure
@@ -52,6 +55,9 @@ impl Duration {
 
 	@pure
 	const as_s := fn (self : Duration) -> uint => return self.ms / 1000;
+
+	@pure
+	const as_m := fn (self : Duration) -> uint => return self.ms / 60000;
 
 	@pure
 	const is_zero := fn (self : Duration) -> bool => return self.ms <= 0;

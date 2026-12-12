@@ -76,15 +76,6 @@ const extract_model := fn (parsed : JsonValue, default : str) -> str => {
 	return default;
 };
 
-const strip_trailing_slash := fn (url : str) -> str => {
-	match url.strip_suffix_if_present("/") {
-		.Some : let stripped => return stripped,
-		.None => {}
-	};
-
-	return url;
-};
-
 const handle_request := fn (raw : str, base_url : str, api_key : str, default_model : str) -> str => {
 	let parsed : JsonValue = try JsonValue.parse(raw) => return error_json("invalid json");
 
@@ -137,7 +128,7 @@ const handle_request := fn (raw : str, base_url : str, api_key : str, default_mo
 	let base_url : str = try Vars.get("BASE_URL") =>
 		panic("BASE_URL is not set (check .env)");
 
-	let base_url := strip_trailing_slash(base_url);
+	let base_url := base_url.strip_suffix("/");
 	
 	let api_key : str = try Vars.get("API_KEY") =>
 		panic("API_KEY is not set (check .env)");

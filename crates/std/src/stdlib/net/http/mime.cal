@@ -1,4 +1,5 @@
 import * from std::str;
+import Path from std::fs;
 
 // TODO Get a complete list. This is just a few I think will be helpful for now
 type MimeType := enum {
@@ -69,4 +70,37 @@ type MimeType := enum {
 		"text/event-stream" => return ok(MimeType.EventStream),
 		let e => return ok(MimeType.Custom : e),
 	}
+}
+
+impl MimeType {
+	const from_extension := fn (ext : str) -> MimeType => {
+		let ext := try ext.split(".")[1] => ext;
+
+		match ext.trim() {
+			"html" | "htm" => return MimeType.Html,
+			"css" => return MimeType.Css,
+			"js" | "mjs" => return MimeType.Javascript,
+			"json" | "map" => return MimeType.Json,
+			"xml" => return MimeType.Xml,
+			"txt" => return MimeType.Text,
+			"md" | "markdown" => return MimeType.Markdown,
+			"csv" => return MimeType.Csv,
+			"pdf" => return MimeType.Pdf,
+			"png" => return MimeType.Png,
+			"jpg" | "jpeg" => return MimeType.Jpeg,
+			"gif" => return MimeType.Gif,
+			"webp" => return MimeType.Webp,
+			"svg" => return MimeType.Svg,
+			_ => return MimeType.OctetStream,
+		}
+	};
+}
+
+impl Path {
+	const mime := fn (path : Path) -> MimeType => {
+		if let .Some : let ext <- path.extension() =>
+			return MimeType.from_extension(ext);
+
+		return MimeType.OctetStream;
+	};
 }

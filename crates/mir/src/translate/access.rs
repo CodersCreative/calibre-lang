@@ -5,7 +5,7 @@ use crate::{
     scoping::ScopeId,
     symbols::{
         TypeKey, VariableKey,
-        resolve::{KeyOrAstNode, ResolutionOptions},
+        resolve::{Key, KeyOrAstNode, ResolutionOptions},
     },
     translate::MirLowering,
     typing::MiddleTypeDefType,
@@ -453,7 +453,18 @@ impl MiddleEnvironment {
 
     fn resolve_named_base_type(&mut self, scope: ScopeId, base: &AstNode) -> Option<MirDataType> {
         match &base.node_type {
-            AstNodeType::Identifier(ident) => self.resolve_to_data_type(scope, &ident.value).ok(),
+            AstNodeType::Identifier(ident) => {
+                if self
+                    .resolve_potential_node(scope, &ident.value, ResolutionOptions::idents())
+                    .is_ok_and(|resolved| {
+                        matches!(resolved, KeyOrAstNode::Key(Key::VariableKey(_)))
+                    })
+                {
+                    None
+                } else {
+                    self.resolve_to_data_type(scope, &ident.value).ok()
+                }
+            }
             AstNodeType::ScopeAccess(_) => {
                 let mut segments = Vec::new();
                 if base.scope_access_path(&mut segments) {

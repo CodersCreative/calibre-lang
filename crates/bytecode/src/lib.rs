@@ -107,7 +107,7 @@ impl From<LirGlobal> for VMGlobal {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VMFunctionParam {
     pub var_type: VarType,
-    pub is_ref: bool,
+    pub is_mut: bool,
     pub identifier: VariableKey,
 }
 
@@ -115,7 +115,7 @@ impl From<LirFunctionParam> for VMFunctionParam {
     fn from(value: LirFunctionParam) -> Self {
         Self {
             var_type: value.var_type,
-            is_ref: value.data_type.is_mut(),
+            is_mut: value.data_type.is_mut(),
             identifier: value.identifier,
         }
     }
