@@ -223,16 +223,15 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
         .clone()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn calibre_net_tls_connect(host: *mut GcString, port: i64) -> *mut GcAggregate {
-    let (Some(host), true) = (host_str(host), port >= 0) else {
-        return Value::string("invalid tls_connect arguments").err();
-    };
-
+fn tls_connect_inner(
+    host: &str,
+    port: i64,
+    timeout: Option<Duration>,
+) -> Result<HostStream, String> {
     let port = port as isize;
 
     let port = {
-        let key = key_for(host.as_str(), port);
+        let key = key_for(host, port);
         port_redirects()
             .lock()
             .ok()
@@ -242,28 +241,92 @@ pub extern "C" fn calibre_net_tls_connect(host: *mut GcString, port: i64) -> *mu
 
     let addr = format!("{host}:{port}");
 
-    let result = (|| -> Result<HostStream, String> {
-        let mut tcp = TcpStream::connect(addr.as_str())
-            .map_err(|e| format!("failed to connect to {addr}: {e}"))?;
+    let mut tcp = match timeout {
+        Some(timeout) => {
+            let mut last_err = String::from("no address resolved");
+            let mut resolved = false;
+            let mut stream = None;
 
-        tcp.set_nonblocking(false)
-            .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
+            for socket_addr in addr
+                .to_socket_addrs()
+                .map_err(|e| format!("failed to resolve {addr}: {e}"))?
+            {
+                resolved = true;
 
-        let config = tls_config()?;
+                match TcpStream::connect_timeout(&socket_addr, timeout) {
+                    Ok(s) => {
+                        stream = Some(s);
+                        break;
+                    }
+                    Err(e) => last_err = format!("failed to connect to {addr}: {e}"),
+                }
+            }
 
-        let server_name = ServerName::try_from(host.clone())
-            .map_err(|e| format!("invalid tls server name '{host}': {e}"))?;
+            match stream {
+                Some(stream) => stream,
+                _ => {
+                    if !resolved {
+                        return Err(format!("failed to resolve {addr}"));
+                    }
 
-        let mut conn = ClientConnection::new(config, server_name)
-            .map_err(|e| format!("failed to create tls connection to {addr}: {e}"))?;
+                    return Err(last_err);
+                }
+            }
+        }
+        _ => TcpStream::connect(addr.as_str())
+            .map_err(|e| format!("failed to connect to {addr}: {e}"))?,
+    };
 
-        conn.complete_io(&mut tcp)
-            .map_err(|e| format!("tls handshake with {addr} failed: {e}"))?;
+    tcp.set_nonblocking(false)
+        .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
 
-        Ok(HostStream::Tls(Box::new(StreamOwned::new(conn, tcp))))
-    })();
+    let config = tls_config()?;
 
-    match result {
+    let server_name = ServerName::try_from(host.to_string())
+        .map_err(|e| format!("invalid tls server name '{host}': {e}"))?;
+
+    let mut conn = ClientConnection::new(config, server_name)
+        .map_err(|e| format!("failed to create tls connection to {addr}: {e}"))?;
+
+    conn.complete_io(&mut tcp)
+        .map_err(|e| format!("tls handshake with {addr} failed: {e}"))?;
+
+    Ok(HostStream::Tls(Box::new(StreamOwned::new(conn, tcp))))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_net_tls_connect(host: *mut GcString, port: i64) -> *mut GcAggregate {
+    let (Some(host), true) = (host_str(host), port >= 0) else {
+        return Value::string("invalid tls_connect arguments").err();
+    };
+
+    match tls_connect_inner(&host, port, None) {
+        Ok(stream) => Value::Host(
+            GcHost {
+                data: Box::new(HostTcpStream(Mutex::new(stream))),
+            }
+            .alloc(),
+        )
+        .ok(),
+        Err(e) => Value::string(e).err(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_net_tls_connect_timeout(
+    host: *mut GcString,
+    port: i64,
+    timeout_ms: i64,
+) -> *mut GcAggregate {
+    let (Some(host), true) = (host_str(host), port >= 0) else {
+        return Value::string("invalid tls_connect_timeout arguments").err();
+    };
+
+    match tls_connect_inner(
+        &host,
+        port,
+        Some(Duration::from_millis(timeout_ms.max(0) as u64)),
+    ) {
         Ok(stream) => Value::Host(
             GcHost {
                 data: Box::new(HostTcpStream(Mutex::new(stream))),

@@ -1930,6 +1930,21 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
+                "calibre_net_tls_connect_timeout",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Host),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
                 "calibre_net_tcp_read_exact",
                 RuntimeFunction {
                     params: vec![
@@ -2271,6 +2286,10 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("net.tcp_set_timeout", "calibre_net_tcp_set_timeout"),
             ("net.tcp_connect_timeout", "calibre_net_tcp_connect_timeout"),
             ("net.tls_connect", "calibre_net_tls_connect"),
+            (
+                "net.tls_connect_timeout",
+                "calibre_net_tls_connect_timeout",
+            ),
             // process
             ("process.raw_exec", "calibre_process_raw_exec"),
             // async

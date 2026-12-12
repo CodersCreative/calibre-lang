@@ -296,6 +296,11 @@ impl RuntimeValue {
                 ),
                 #[cfg(feature = "native")]
                 ("net.tls_connect", Arc::new(stdlib::net::TlsConnect)),
+                #[cfg(feature = "native")]
+                (
+                    "net.tls_connect_timeout",
+                    Arc::new(stdlib::net::TlsConnectTimeout),
+                ),
                 (
                     "async.waitgroup_new",
                     Arc::new(stdlib::r#async::WaitGroupNew),

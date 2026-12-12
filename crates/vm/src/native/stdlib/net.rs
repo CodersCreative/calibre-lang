@@ -289,6 +289,73 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
         .clone()
 }
 
+fn tls_connect_inner(host: &str, port: isize, timeout: Option<Duration>) -> Result<RuntimeValue, String> {
+    let port = {
+        let key = key_for(host, port);
+        port_redirects()
+            .lock()
+            .ok()
+            .and_then(|x| x.get(&key).copied())
+            .unwrap_or(port)
+    };
+
+    let addr = format!("{}:{}", host, port);
+
+    let mut tcp = match timeout {
+        Some(timeout) => {
+            let mut last_err = String::from("no address resolved");
+            let mut resolved = false;
+            let mut stream = None;
+
+            for socket_addr in addr
+                .to_socket_addrs()
+                .map_err(|e| format!("failed to resolve {}: {}", addr, e))?
+            {
+                resolved = true;
+
+                match TcpStream::connect_timeout(&socket_addr, timeout) {
+                    Ok(s) => {
+                        stream = Some(s);
+                        break;
+                    }
+                    Err(e) => last_err = format!("failed to connect to {}: {}", addr, e),
+                }
+            }
+
+            match stream {
+                Some(stream) => stream,
+                _ => {
+                    if !resolved {
+                        return Err(format!("failed to resolve {}", addr));
+                    }
+
+                    return Err(last_err);
+                }
+            }
+        }
+        _ => TcpStream::connect(addr.as_str())
+            .map_err(|e| format!("failed to connect to {}: {}", addr, e))?,
+    };
+
+    tcp.set_nonblocking(false)
+        .map_err(|e| format!("failed to configure tcp stream {}: {}", addr, e))?;
+
+    let config = tls_config()?;
+
+    let server_name = ServerName::try_from(host.to_string())
+        .map_err(|e| format!("invalid tls server name '{}': {}", host, e))?;
+
+    let mut conn = ClientConnection::new(config, server_name)
+        .map_err(|e| format!("failed to create tls connection to {}: {}", addr, e))?;
+
+    conn.complete_io(&mut tcp)
+        .map_err(|e| format!("tls handshake with {} failed: {}", addr, e))?;
+
+    Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+        HostTcpStream::from(StreamOwned::new(conn, tcp)),
+    ))))
+}
+
 pub struct TlsConnect;
 
 impl NativeFunction for TlsConnect {
@@ -302,43 +369,29 @@ impl NativeFunction for TlsConnect {
         let port = resolve_int(env, pop_or_null(&mut args))?;
         let host = resolve_str(env, pop_or_null(&mut args))?.to_string();
 
-        let port = {
-            let key = key_for(host.as_str(), port);
-            port_redirects()
-                .lock()
-                .ok()
-                .and_then(|x| x.get(&key).copied())
-                .unwrap_or(port)
-        };
+        Ok(RuntimeValue::result(tls_connect_inner(&host, port, None)))
+    }
+}
 
-        let addr = format!("{}:{}", host, port);
+pub struct TlsConnectTimeout;
 
-        let result = (|| -> Result<RuntimeValue, String> {
-            let mut tcp = TcpStream::connect(addr.as_str())
-                .map_err(|e| format!("failed to connect to {addr}: {e}"))?;
+impl NativeFunction for TlsConnectTimeout {
+    fn name(&self) -> String {
+        String::from("net.tls_connect_timeout")
+    }
 
-            tcp.set_nonblocking(false)
-                .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[3])?;
 
-            let config = tls_config()?;
+        let timeout_ms = resolve_int(env, pop_or_null(&mut args))?;
+        let port = resolve_int(env, pop_or_null(&mut args))?;
+        let host = resolve_str(env, pop_or_null(&mut args))?.to_string();
 
-            let server_name = ServerName::try_from(host.clone())
-                .map_err(|e| format!("invalid tls server name '{host}': {e}"))?;
-
-            let mut conn = ClientConnection::new(config, server_name)
-                .map_err(|e| format!("failed to create tls connection to {addr}: {e}"))?;
-
-            conn.complete_io(&mut tcp)
-                .map_err(|e| format!("tls handshake with {addr} failed: {e}"))?;
-
-            let tls = StreamOwned::new(conn, tcp);
-
-            Ok(RuntimeValue::Host(Arc::new(Mutex::new(
-                HostTcpStream::from(tls),
-            ))))
-        })();
-
-        Ok(RuntimeValue::result(result))
+        Ok(RuntimeValue::result(tls_connect_inner(
+            &host,
+            port,
+            Some(Duration::from_millis(timeout_ms.max(0) as u64)),
+        )))
     }
 }
 

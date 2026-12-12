@@ -71,7 +71,14 @@ pub fn emit_mir_error(path: &Path, contents: &str, err: &MiddleErr) {
         }
         MiddleErr::At(span, inner) => {
             debug!(span = ?span, "emitting MIR error at span");
-            emit_calibre_error(path, contents, &**inner, Some(*span));
+
+            match &**inner {
+                MiddleErr::ParserErrors { .. }
+                | MiddleErr::InFile { .. }
+                | MiddleErr::AtWithFile { .. }
+                | MiddleErr::Multiple(_) => emit_mir_error(path, contents, inner),
+                _ => emit_calibre_error(path, contents, &**inner, Some(*span)),
+            }
         }
         MiddleErr::ParserErrors {
             path: err_path,
@@ -101,10 +108,18 @@ pub fn emit_mir_error(path: &Path, contents: &str, err: &MiddleErr) {
                 err_contents.clone()
             };
 
-            if span.is_none() {
-                emit_calibre_error(err_path, &file_contents, &**error, None);
-            } else {
-                emit_calibre_error(err_path, &file_contents, &**error, Some(*span));
+            match &**error {
+                MiddleErr::ParserErrors { .. }
+                | MiddleErr::InFile { .. }
+                | MiddleErr::AtWithFile { .. }
+                | MiddleErr::Multiple(_) => emit_mir_error(err_path, &file_contents, error),
+                _ => {
+                    if span.is_none() {
+                        emit_calibre_error(err_path, &file_contents, &**error, None);
+                    } else {
+                        emit_calibre_error(err_path, &file_contents, &**error, Some(*span));
+                    }
+                }
             }
         }
         other => {

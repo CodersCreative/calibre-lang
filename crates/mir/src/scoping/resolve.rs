@@ -152,6 +152,7 @@ impl MiddleEnvironment {
 
                 if !parser.errors.is_empty() {
                     let errors = std::mem::take(&mut parser.errors);
+
                     return Err(MiddleErr::ParserErrors {
                         path,
                         contents: source,

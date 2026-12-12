@@ -11,6 +11,7 @@ type HttpMethod := enum {
 	Connect,
 	Options,
 	Trace,
+	Custom : str,
 }
 
 @overload("as") fn(self : HttpMethod) -> null!str => {
@@ -24,6 +25,7 @@ type HttpMethod := enum {
 		.Connect => return ok("CONNECT"),
 		.Options => return ok("OPTIONS"),
 		.Trace => return ok("TRACE"),
+		.Custom : let x => return ok(x),
 	}
 }
 
@@ -38,6 +40,16 @@ type HttpMethod := enum {
 		"CONNECT" => return ok(HttpMethod.Connect),
 		"OPTIONS" => return ok(HttpMethod.Options),
 		"TRACE" => return ok(HttpMethod.Trace),
-		let e => return err("Method not allowed : " & e);
+		let e => return ok(HttpMethod.Custom : e),
 	}
+}
+
+impl HttpMethod {
+	const is_idempotent := fn (method : HttpMethod) -> bool =>
+		return method = HttpMethod.Get || 
+		method = HttpMethod.Head || 
+		method = HttpMethod.Put || 
+		method = HttpMethod.Delete || 
+		method = HttpMethod.Options || 
+		method = HttpMethod.Trace;
 }

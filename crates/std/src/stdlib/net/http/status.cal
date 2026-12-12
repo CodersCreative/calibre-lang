@@ -1,4 +1,6 @@
 // Based off of Go's net/http library constants (https://pkg.go.dev/net/http#pkg-constants)
+import HttpMethod from method;
+
 type HttpStatus := enum {
 	Continue,
 	SwitchingProtocols,
@@ -286,8 +288,13 @@ impl HttpStatus {
 	};
 
 	@pure
-	const has_no_body := fn (self : HttpStatus, method : str) -> bool => {
-		return method = "HEAD"
+	const has_no_body := fn (self : HttpStatus, method : HttpMethod) -> bool =>
+		return method = HttpMethod.Head
 			|| self.has_no_content_length();
+
+	@pure
+	const is_redirect := fn (self : HttpStatus) -> bool => {
+		let code := self as! uint;
+		return code = 301u || code = 302u || code = 303u || code = 307u || code = 308u;
 	};
 }

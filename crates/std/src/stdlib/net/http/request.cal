@@ -2,9 +2,10 @@ import * from std::str;
 import * from std::net::tcp;
 import * from header;
 import * from body;
+import * from method;
 
 type HttpRequest := struct {
-	method : str,
+	method : HttpMethod,
 	path : str,
 	query : str,
 	version : str,
@@ -75,6 +76,8 @@ impl HttpRequest {
 
 		if !is_token(method) =>
 			return err("invalid http method: " & method);
+
+		let method : HttpMethod = try method as HttpMethod;
 
 		if !starts_with(version, "HTTP/") =>
 			return err("unsupported http version: " & version);

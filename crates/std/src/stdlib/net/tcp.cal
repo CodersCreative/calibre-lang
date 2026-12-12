@@ -186,4 +186,9 @@ impl Tls {
 		let inner : host = try tls_connect(host, port);
 		return ok(TcpStream { inner });
 	};
+
+	const connect_timeout := fn (host : str, port : int, timeout : Duration) -> str!TcpStream => {
+		let inner : host = try tls_connect_timeout(host, port, timeout.as_ms() as! int);
+		return ok(TcpStream { inner });
+	};
 };

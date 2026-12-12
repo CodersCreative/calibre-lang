@@ -4,13 +4,14 @@ import * from request;
 import * from response;
 import * from status;
 import * from mime;
+import HttpMethod from method;
 
 type Handler := fn(HttpRequest) -> str!HttpResponse;
 type HandlerWithStream := fn(HttpRequest, TcpStream) -> str!null;
 type Middleware := fn(HttpRequest, Handler) -> str!HttpResponse;
 
 type Route := struct {
-	method : str,
+	method : HttpMethod?,
 	path : str,
 	handler : Handler
 };
@@ -60,7 +61,7 @@ const serve_static := fn (dir : str, url_path : str, prefix : str) -> str!HttpRe
 };
 
 impl Router {
-	const route := fn (self : Self, method : str, path : str, handler : Handler) -> Self => {
+	const route := fn (self : Self, method : HttpMethod?, path : str, handler : Handler) -> Self => {
 		let mut routes := self.routes;
 		routes.push_back(Route { method, path, handler });
 
@@ -72,25 +73,25 @@ impl Router {
 	};
 
 	const get := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route("GET", path, handler);
+		return self.route(some(HttpMethod.Get), path, handler);
 
 	const head := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route("HEAD", path, handler);
+		return self.route(some(HttpMethod.Head), path, handler);
 
 	const post := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route("POST", path, handler);
+		return self.route(some(HttpMethod.Post), path, handler);
 
 	const put := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route("PUT", path, handler);
+		return self.route(some(HttpMethod.Put), path, handler);
 
 	const patch := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route("PATCH", path, handler);
+		return self.route(some(HttpMethod.Patch), path, handler);
 
 	const delete := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route("DELETE", path, handler);
+		return self.route(some(HttpMethod.Delete), path, handler);
 
 	const all := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route("*", path, handler);
+		return self.route(none, path, handler);
 
 	const use := fn (self : Self, middleware : Middleware) -> Self => {
 		let mut middlewares := self.middlewares;
@@ -132,11 +133,12 @@ impl Router {
 
 		for route in self.routes => {
 			if route.path != req.path => continue;
-			
-			if route.method != "*" && route.method != req.method => {
-				method_not_allowed := true;
-				continue;
-			};
+
+			if let .Some : let route_method <- route.method =>
+				if route_method != req.method => {
+					method_not_allowed := true;
+					continue;
+				};
 
 			return Router.dispatch(self, req, route.handler, self.middlewares);
 		};
@@ -147,7 +149,7 @@ impl Router {
 		for s in self.statics => {
 			if !path_matches_prefix(req.path, s.prefix) => continue;
 
-			if req.method != "GET" && req.method != "HEAD" =>
+			if req.method != HttpMethod.Get && req.method != HttpMethod.Head =>
 				return ok(HttpResponse.new(HttpStatus.MethodNotAllowed, "method not allowed"));
 
 			return serve_static(s.dir, req.path, s.prefix);
