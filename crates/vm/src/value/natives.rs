@@ -52,6 +52,18 @@ impl RuntimeValue {
                     "str.percent_decode",
                     Arc::new(stdlib::str::StrPercentDecode),
                 ),
+                ("str.to_bytes", Arc::new(stdlib::str::StrToBytes)),
+                ("str.from_bytes", Arc::new(stdlib::str::StrFromBytes)),
+                #[cfg(feature = "native")]
+                (
+                    "compression.compress",
+                    Arc::new(stdlib::compression::Compress),
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "compression.decompress",
+                    Arc::new(stdlib::compression::Decompress),
+                ),
                 ("str.char_lowercase", Arc::new(stdlib::str::CharLowercase)),
                 ("str.char_uppercase", Arc::new(stdlib::str::CharUppercase)),
                 ("env.get_all", Arc::new(stdlib::env::EnvGetAll)),
@@ -289,6 +301,8 @@ impl RuntimeValue {
                 ("net.tcp_read_line", Arc::new(stdlib::net::TcpReadLine)),
                 #[cfg(feature = "native")]
                 ("net.tcp_write", Arc::new(stdlib::net::TcpWrite)),
+                ("net.tcp_write_bytes", Arc::new(stdlib::net::TcpWriteBytes)),
+                ("net.tcp_read_bytes", Arc::new(stdlib::net::TcpReadBytes)),
                 #[cfg(feature = "native")]
                 ("net.tcp_close", Arc::new(stdlib::net::TcpClose)),
                 #[cfg(feature = "native")]

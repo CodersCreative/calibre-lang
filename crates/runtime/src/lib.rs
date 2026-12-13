@@ -390,6 +390,22 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_str_percent_decode",
             ptr: native::str::calibre_str_percent_decode as *const u8,
         },
+        RuntimeSymbol {
+            name: "calibre_str_to_bytes",
+            ptr: native::str::calibre_str_to_bytes as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_str_from_bytes",
+            ptr: native::str::calibre_str_from_bytes as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_compression_compress",
+            ptr: native::compression::calibre_compression_compress as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_compression_decompress",
+            ptr: native::compression::calibre_compression_decompress as *const u8,
+        },
         // native crypto
         RuntimeSymbol {
             name: "calibre_crypto_sha256",
@@ -837,6 +853,14 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
         RuntimeSymbol {
             name: "calibre_net_tcp_connect_timeout",
             ptr: native::net::calibre_net_tcp_connect_timeout as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_net_tcp_write_bytes",
+            ptr: native::net::calibre_net_tcp_write_bytes as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_net_tcp_read_bytes",
+            ptr: native::net::calibre_net_tcp_read_bytes as *const u8,
         },
         // native process
         #[cfg(not(target_arch = "wasm32"))]

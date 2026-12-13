@@ -869,6 +869,82 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     typed_return: Some(MirDataType::Str),
                 },
             ),
+            (
+                "calibre_str_to_bytes",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::List(Box::new(MirDataType::Byte))),
+                },
+            ),
+            (
+                "calibre_str_from_bytes",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Str),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_compression_compress",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::List(Box::new(MirDataType::Byte))),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_compression_decompress",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::List(Box::new(MirDataType::Byte))),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_net_tcp_write_bytes",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::UInt),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_net_tcp_read_bytes",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::List(Box::new(MirDataType::Byte))),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
             // crypto
             (
                 "calibre_crypto_sha256",
@@ -2181,6 +2257,12 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("str.starts_with", "calibre_str_starts_with"),
             ("str.ends_with", "calibre_str_ends_with"),
             ("str.percent_decode", "calibre_str_percent_decode"),
+            ("str.to_bytes", "calibre_str_to_bytes"),
+            ("str.from_bytes", "calibre_str_from_bytes"),
+            ("compression.compress", "calibre_compression_compress"),
+            ("compression.decompress", "calibre_compression_decompress"),
+            ("net.tcp_write_bytes", "calibre_net_tcp_write_bytes"),
+            ("net.tcp_read_bytes", "calibre_net_tcp_read_bytes"),
             ("str.char_lowercase", "calibre_str_char_lowercase"),
             ("str.char_uppercase", "calibre_str_char_uppercase"),
             // crypto
@@ -2295,10 +2377,7 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("net.tcp_set_timeout", "calibre_net_tcp_set_timeout"),
             ("net.tcp_connect_timeout", "calibre_net_tcp_connect_timeout"),
             ("net.tls_connect", "calibre_net_tls_connect"),
-            (
-                "net.tls_connect_timeout",
-                "calibre_net_tls_connect_timeout",
-            ),
+            ("net.tls_connect_timeout", "calibre_net_tls_connect_timeout"),
             // process
             ("process.raw_exec", "calibre_process_raw_exec"),
             // async

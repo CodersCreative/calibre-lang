@@ -3,6 +3,14 @@
 	for i in len(self) => 
 		return self[i]!;
 
+@pure
+@overload("as") fn (self : str) -> null!list:<byte> =>
+	return ok(to_bytes(self))
+
+@pure
+@overload("as") fn (self : list:<byte>) -> str!str =>
+	return from_bytes(self)
+
 impl char {
 	@pure
 	const lowercase := fn (self : char) -> char => return char_lowercase(self);

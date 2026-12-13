@@ -9,6 +9,7 @@ use std::{
 pub mod array;
 pub mod r#async;
 pub mod collections;
+pub mod compression;
 pub mod console;
 pub mod crypto;
 pub mod env;

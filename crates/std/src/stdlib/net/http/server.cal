@@ -24,7 +24,7 @@ impl Http {
 		return HttpRequest.read(stream);
 
 	const serve_once := fn (listener : TcpListener, handler : Handler) -> str!null => {
-		let stream := try Tcp.accept(listener) =>
+		let stream := try listener.accept() =>
 			return err("tcp accept failed");
 			
 		let req := try HttpRequest.read(stream);
@@ -39,7 +39,7 @@ impl Http {
 	};
 
 	const serve_once_with_stream := fn (listener : TcpListener, handler : HandlerWithStream) -> str!null => {
-		let stream := try Tcp.accept(listener) =>
+		let stream := try listener.accept() =>
 			return err("tcp accept failed");
 
 		let req := try HttpRequest.read(stream);
@@ -105,7 +105,7 @@ impl Http {
 
 	const serve := fn (listener : TcpListener, handler : Handler) -> str!null => {
 		for => {
-			let stream := try Tcp.accept(listener) =>
+			let stream := try listener.accept() =>
 				return err("tcp accept failed");
 
 			let _ := Http.serve_connection(stream, handler);
@@ -114,7 +114,7 @@ impl Http {
 
 	const serve_with_stream := fn (listener : TcpListener, handler : HandlerWithStream) -> str!null => {
 		for => {
-			let stream := try Tcp.accept(listener) =>
+			let stream := try listener.accept() =>
 				return err("tcp accept failed");
 
 			let _ := Http.serve_connection_with_stream(stream, handler);
@@ -129,7 +129,7 @@ impl Http {
 		let mut active := Mutex:<int>.new(0);
 
 		for => {
-			let stream := try Tcp.accept(listener) =>
+			let stream := try listener.accept() =>
 				return err("tcp accept failed");
 
 			if !options.idle_timeout.is_zero() =>

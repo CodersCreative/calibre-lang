@@ -244,6 +244,7 @@ impl MiddleEnvironment {
         add("regex", false);
         add("process", false);
         add("net", false);
+        add("compression", false);
         add("json", false);
     }
 

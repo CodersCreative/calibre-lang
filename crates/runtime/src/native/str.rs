@@ -1,4 +1,4 @@
-use crate::values::{Value, list::GcList, string::GcString};
+use crate::values::{Value, aggregate::GcAggregate, list::GcList, string::GcString};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_str_char_lowercase(char: u32) -> u32 {
@@ -102,12 +102,13 @@ pub extern "C" fn calibre_str_percent_decode(text: *mut GcString) -> *mut GcStri
         let mut i = 0;
 
         while i < bytes.len() {
-            if bytes[i] == b'%' && i + 2 < bytes.len() {
-                if let (Some(h), Some(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
-                    out.push(h << 4 | l);
-                    i += 3;
-                    continue;
-                }
+            if bytes[i] == b'%'
+                && i + 2 < bytes.len()
+                && let (Some(h), Some(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+            {
+                out.push(h << 4 | l);
+                i += 3;
+                continue;
             }
 
             out.push(bytes[i]);
@@ -118,5 +119,43 @@ pub extern "C" fn calibre_str_percent_decode(text: *mut GcString) -> *mut GcStri
             data: String::from_utf8_lossy(&out).to_string(),
         }
         .alloc()
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_str_to_bytes(text: *mut GcString) -> *mut GcList {
+    if text.is_null() {
+        return GcList::default().alloc();
+    }
+
+    unsafe {
+        GcList {
+            data: (*text)
+                .data
+                .as_bytes()
+                .iter()
+                .map(|b| Value::Byte(*b))
+                .collect(),
+        }
+        .alloc()
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_str_from_bytes(data: *mut GcList) -> *mut GcAggregate {
+    if data.is_null() {
+        return Value::string("null byte list").err();
+    }
+
+    unsafe {
+        let data = match (*data).get_bytes() {
+            Ok(x) => x,
+            Err(e) => return Value::string(e).err(),
+        };
+
+        match String::from_utf8(data) {
+            Ok(s) => Value::string(s).ok(),
+            Err(_) => Value::string("invalid utf-8 byte sequence").err(),
+        }
     }
 }

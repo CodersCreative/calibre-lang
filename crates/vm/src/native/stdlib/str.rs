@@ -3,7 +3,7 @@ use crate::{
     error::RuntimeError,
     native::{
         NativeFunction,
-        utils::{expect_num_args, pop_or_null, resolve_char, resolve_str},
+        utils::{expect_num_args, pop_or_null, resolve_char, resolve_list, resolve_str},
     },
     value::{GcVec, RuntimeValue},
 };
@@ -148,12 +148,13 @@ impl NativeFunction for StrPercentDecode {
         let mut i = 0;
 
         while i < bytes.len() {
-            if bytes[i] == b'%' && i + 2 < bytes.len() {
-                if let (Some(h), Some(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
-                    out.push(h << 4 | l);
-                    i += 3;
-                    continue;
-                }
+            if bytes[i] == b'%'
+                && i + 2 < bytes.len()
+                && let (Some(h), Some(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+            {
+                out.push(h << 4 | l);
+                i += 3;
+                continue;
             }
 
             out.push(bytes[i]);
@@ -163,5 +164,54 @@ impl NativeFunction for StrPercentDecode {
         Ok(RuntimeValue::Str(Ustr::from(
             String::from_utf8_lossy(&out).as_ref(),
         )))
+    }
+}
+
+pub struct StrToBytes;
+
+impl NativeFunction for StrToBytes {
+    fn name(&self) -> String {
+        String::from("str.to_bytes")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let text = resolve_str(env, pop_or_null(&mut args))?;
+
+        Ok(RuntimeValue::List(GcVec::new(
+            text.as_bytes()
+                .iter()
+                .map(|b| RuntimeValue::Byte(*b))
+                .collect(),
+        )))
+    }
+}
+
+pub struct StrFromBytes;
+
+impl NativeFunction for StrFromBytes {
+    fn name(&self) -> String {
+        String::from("str.from_bytes")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let data = resolve_list(env, pop_or_null(&mut args))?;
+
+        let data = match data.get_bytes() {
+            Ok(x) => x,
+            Err(e) => return Ok(RuntimeValue::result(Err(e))),
+        };
+
+        match String::from_utf8(data) {
+            Ok(s) => Ok(RuntimeValue::result(Ok(RuntimeValue::Str(Ustr::from(
+                s.as_str(),
+            ))))),
+            Err(_) => Ok(RuntimeValue::result(Err(
+                "invalid utf-8 byte sequence".to_string()
+            ))),
+        }
     }
 }

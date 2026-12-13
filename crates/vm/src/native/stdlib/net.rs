@@ -3,9 +3,11 @@ use crate::{
     error::RuntimeError,
     native::{
         NativeFunction,
-        utils::{expect_num_args, pop_or_null, resolve_host, resolve_int, resolve_str},
+        utils::{
+            expect_num_args, pop_or_null, resolve_host, resolve_int, resolve_list, resolve_str,
+        },
     },
-    value::RuntimeValue,
+    value::{GcVec, RuntimeValue},
 };
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
@@ -289,7 +291,11 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
         .clone()
 }
 
-fn tls_connect_inner(host: &str, port: isize, timeout: Option<Duration>) -> Result<RuntimeValue, String> {
+fn tls_connect_inner(
+    host: &str,
+    port: isize,
+    timeout: Option<Duration>,
+) -> Result<RuntimeValue, String> {
     let port = {
         let key = key_for(host, port);
         port_redirects()
@@ -785,6 +791,82 @@ impl NativeFunction for TcpConnectTimeout {
 
             Err(last_err)
         })();
+
+        Ok(RuntimeValue::result(result))
+    }
+}
+
+pub struct TcpWriteBytes;
+
+impl NativeFunction for TcpWriteBytes {
+    fn name(&self) -> String {
+        String::from("net.tcp_write_bytes")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[2])?;
+
+        let data = resolve_list(env, pop_or_null(&mut args))?;
+        let stream = resolve_host(env, pop_or_null(&mut args))?;
+
+        let bytes = match data.get_bytes() {
+            Ok(b) => b,
+            Err(e) => return Ok(RuntimeValue::result(Err(e))),
+        };
+
+        let result = {
+            let mut guard = stream.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+
+            let stream = guard
+                .as_any_mut()
+                .downcast_mut::<HostTcpStream>()
+                .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
+
+            stream
+                .0
+                .write_all(&bytes)
+                .map_err(|e| format!("failed to write to tcp stream: {e}"))
+                .map(|_| RuntimeValue::UInt(bytes.len()))
+        };
+
+        Ok(RuntimeValue::result(result))
+    }
+}
+
+pub struct TcpReadBytes;
+
+impl NativeFunction for TcpReadBytes {
+    fn name(&self) -> String {
+        String::from("net.tcp_read_bytes")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[2])?;
+
+        let len = resolve_int(env, pop_or_null(&mut args))?;
+        let stream = resolve_host(env, pop_or_null(&mut args))?;
+
+        let mut buf = vec![0u8; len.max(0).cast_unsigned()];
+
+        let result = {
+            let mut guard = stream.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+
+            let stream = guard
+                .as_any_mut()
+                .downcast_mut::<HostTcpStream>()
+                .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
+
+            stream
+                .0
+                .read(&mut buf)
+                .map_err(|e| format!("failed to read from tcp stream: {e}"))
+                .map(|n| {
+                    buf.truncate(n);
+                    RuntimeValue::List(GcVec::new(
+                        buf.iter().map(|b| RuntimeValue::Byte(*b)).collect(),
+                    ))
+                })
+        };
 
         Ok(RuntimeValue::result(result))
     }

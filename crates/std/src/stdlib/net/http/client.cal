@@ -280,7 +280,15 @@ impl Http {
 		};
 	};
 
-	const request := fn (method : HttpMethod, url : str, payload : str = "", headers : Header = Header.default()) -> str!HttpResponse => {
+	const request := fn (
+		method : HttpMethod,
+		url : str,
+		payload : str = "",
+		headers : Header = Header.default(),
+		connect_timeout : Duration = NO_TIMEOUT,
+		io_timeout : Duration = NO_TIMEOUT,
+		max_redirects : int = DEFAULT_REDIRECTS
+	) -> str!HttpResponse => {
 		let uri := try Uri.parse_url(url);
 
 		return send_http(
@@ -291,9 +299,9 @@ impl Http {
 			payload,
 			headers,
 			uri.scheme = "https",
-			NO_TIMEOUT,
-			NO_TIMEOUT,
-			DEFAULT_REDIRECTS
+			connect_timeout,
+			io_timeout,
+			max_redirects
 		);
 	};
 

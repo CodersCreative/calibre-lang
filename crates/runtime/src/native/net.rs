@@ -1,3 +1,4 @@
+use crate::values::list::GcList;
 use crate::values::{Value, aggregate::GcAggregate, host::GcHost, string::GcString};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
@@ -744,6 +745,67 @@ pub extern "C" fn calibre_net_tcp_connect_timeout(
             .alloc(),
         )
         .ok(),
+        Err(e) => Value::string(e).err(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_net_tcp_write_bytes(
+    stream: *mut GcHost,
+    data: *mut GcList,
+) -> *mut GcAggregate {
+    let Some(stream) = downcast_stream(stream) else {
+        return Value::string("invalid tcp stream").err();
+    };
+
+    let result = unsafe { (*data).get_bytes() }.and_then(|bytes| {
+        let mut guard = stream
+            .0
+            .lock()
+            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
+
+        guard
+            .write_all(&bytes)
+            .map_err(|e| format!("failed to write to tcp stream: {e}"))
+            .map(|_| bytes.len())
+    });
+
+    match result {
+        Ok(n) => Value::UInt(n as u64).ok(),
+        Err(e) => Value::string(e).err(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_net_tcp_read_bytes(stream: *mut GcHost, len: i64) -> *mut GcAggregate {
+    let Some(stream) = downcast_stream(stream) else {
+        return Value::string("invalid tcp stream").err();
+    };
+
+    let mut buf = vec![0u8; len.max(0) as usize];
+
+    let result = (|| -> Result<usize, String> {
+        let mut guard = stream
+            .0
+            .lock()
+            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
+
+        guard
+            .read(&mut buf)
+            .map_err(|e| format!("failed to read from tcp stream: {e}"))
+    })();
+
+    match result {
+        Ok(n) => {
+            buf.truncate(n);
+            Value::List(
+                GcList {
+                    data: buf.into_iter().map(Value::Byte).collect(),
+                }
+                .alloc(),
+            )
+            .ok()
+        }
         Err(e) => Value::string(e).err(),
     }
 }

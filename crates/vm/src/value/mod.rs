@@ -105,6 +105,22 @@ impl GcVec {
     pub fn new(values: Vec<RuntimeValue>) -> Self {
         Self(Arc::new(values.into_iter().map(ValueSlot::new).collect()))
     }
+
+    pub fn get_bytes(&self) -> Result<Vec<u8>, String> {
+        let mut out = Vec::new();
+
+        for slot in self.iter() {
+            match RuntimeValue::from(slot) {
+                RuntimeValue::Byte(b) => out.push(b),
+                RuntimeValue::UInt(u) if u <= 255 => out.push(u as u8),
+                RuntimeValue::Int(u) if u <= 255 => out.push(u as u8),
+                RuntimeValue::Char(u) if u as u32 <= 255 => out.push(u as u8),
+                _ => return Err("expected a list of bytes".to_string()),
+            }
+        }
+
+        Ok(out)
+    }
 }
 
 impl Deref for GcVec {
@@ -447,9 +463,11 @@ impl RuntimeValue {
             RuntimeValue::Str(s) => JsonValue::String(s.to_string()),
             RuntimeValue::List(list) => {
                 let mut items = Vec::with_capacity(list.0.len());
+
                 for slot in list.0.iter() {
                     items.push(slot.to_json(env)?);
                 }
+
                 JsonValue::Array(items)
             }
             RuntimeValue::Option(Some(slot)) => slot.to_json(env)?,
@@ -461,7 +479,9 @@ impl RuntimeValue {
                     .map
                     .lock()
                     .map_err(|e| RuntimeError::Io(e.to_string()))?;
+
                 let mut obj = serde_json::Map::new();
+
                 for (key, slot) in guard.iter() {
                     if let HashKey::Str(s) = key {
                         obj.insert(s.to_string(), slot.to_json(env)?);
@@ -469,6 +489,7 @@ impl RuntimeValue {
                         return Err(RuntimeError::unsupported(RuntimeValue::Null));
                     }
                 }
+
                 JsonValue::Object(obj)
             }
             RuntimeValue::Aggregate(_, map) => {
@@ -480,10 +501,13 @@ impl RuntimeValue {
                         return inner.to_json(env);
                     }
                 }
+
                 let mut obj = serde_json::Map::new();
+
                 for (name, slot) in map.0.0.iter() {
                     obj.insert(name.to_string(), slot.to_json(env)?);
                 }
+
                 JsonValue::Object(obj)
             }
             RuntimeValue::Host(host) => {

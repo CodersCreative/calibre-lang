@@ -162,6 +162,21 @@ impl ParserDataType {
                     ParserInnerType::Str,
                 ),
                 (
+                    "str.to_bytes",
+                    vec![ParserInnerType::Str],
+                    ParserInnerType::List(Box::new(Self::native_type(ParserInnerType::Byte))),
+                ),
+                (
+                    "str.from_bytes",
+                    vec![ParserInnerType::List(Box::new(Self::native_type(
+                        ParserInnerType::Byte,
+                    )))],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Str)),
+                    },
+                ),
+                (
                     "str.char_lowercase",
                     vec![ParserInnerType::Char],
                     ParserInnerType::Char,
@@ -843,6 +858,58 @@ impl ParserDataType {
                     ParserInnerType::Result {
                         err: Box::new(Self::native_type(ParserInnerType::Str)),
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "compression.compress",
+                    vec![
+                        ParserInnerType::Int,
+                        ParserInnerType::List(Box::new(Self::native_type(ParserInnerType::Byte))),
+                        ParserInnerType::Int,
+                    ],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::List(Box::new(
+                            Self::native_type(ParserInnerType::Byte),
+                        )))),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "compression.decompress",
+                    vec![
+                        ParserInnerType::Int,
+                        ParserInnerType::List(Box::new(Self::native_type(ParserInnerType::Byte))),
+                    ],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::List(Box::new(
+                            Self::native_type(ParserInnerType::Byte),
+                        )))),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "net.tcp_write_bytes",
+                    vec![
+                        ParserInnerType::Host,
+                        ParserInnerType::List(Box::new(Self::native_type(ParserInnerType::Byte))),
+                    ],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::UInt)),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "net.tcp_read_bytes",
+                    vec![ParserInnerType::Host, ParserInnerType::Int],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::List(Box::new(
+                            Self::native_type(ParserInnerType::Byte),
+                        )))),
                     },
                 ),
                 #[cfg(feature = "native")]

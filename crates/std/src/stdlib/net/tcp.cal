@@ -22,45 +22,17 @@ impl Tcp {
 		let inner : host = try tcp_listen(host, port);
 		return ok(TcpListener { inner });
 	};
+};
 
-	const accept := fn (listener : TcpListener) -> str!TcpStream => {
-		let inner : host = try tcp_accept(listener.inner);
+impl Tls {
+	const connect := fn (host : str, port : int = 443) -> str!TcpStream => {
+		let inner : host = try tls_connect(host, port);
 		return ok(TcpStream { inner });
 	};
 
-	const read := fn (stream : TcpStream, size : int = 4096) -> str!str => {
-		let data : str = try tcp_read(stream.inner, size);
-		return ok(data);
-	};
-
-	const read_exact := fn (stream : TcpStream, size : uint) -> str!str => {
-		let data : str = try tcp_read_exact(stream.inner, size as! int);
-		return ok(data);
-	};
-
-	const read_line := fn (stream : TcpStream) -> str!str => {
-		let data : str = try tcp_read_line(stream.inner);
-		return ok(data);
-	};
-
-	const write := fn (stream : TcpStream, data : str) -> str!uint => {
-		let n : uint = try tcp_write(stream.inner, data);
-		return ok(n);
-	};
-
-	const close := fn (stream : TcpStream) -> str!null => {
-		try tcp_close(stream.inner);
-		return ok(null);
-	};
-
-	const set_timeout := fn (stream : TcpStream, timeout : Duration?) -> str!null => {
-		let ms : int = match timeout {
-			.Some : let d => d.as_ms() as! int,
-			_ => -1,
-		};
-
-		try tcp_set_timeout(stream.inner, ms);
-		return ok(null);
+	const connect_timeout := fn (host : str, port : int, timeout : Duration) -> str!TcpStream => {
+		let inner : host = try tls_connect_timeout(host, port, timeout.as_ms() as! int);
+		return ok(TcpStream { inner });
 	};
 };
 
@@ -105,6 +77,16 @@ impl TcpStream {
 
 	const connect_timeout := fn (host : str, port : int, timeout : Duration) -> str!TcpStream =>
 		return Tcp.connect_timeout(host, port, timeout);
+
+	const read_bytes := fn (self : TcpStream, size : int = 4096) -> str!list:<byte> => {
+		let data : list:<byte> = try tcp_read_bytes(self.inner, size);
+		return ok(data);
+	};
+
+	const write_bytes := fn (self : TcpStream, data : list:<byte>) -> str!uint => {
+		let n : uint = try tcp_write_bytes(self.inner, data);
+		return ok(n);
+	};
 
 	const read_chunked := fn (self : TcpStream, max_bytes : int = 0) -> str!str => {
 		let mut body := "";
@@ -178,17 +160,5 @@ impl TcpListener {
 	const close := fn (self : TcpListener) -> str!null => {
 		try tcp_close(self.inner);
 		return ok(null);
-	};
-};
-
-impl Tls {
-	const connect := fn (host : str, port : int = 443) -> str!TcpStream => {
-		let inner : host = try tls_connect(host, port);
-		return ok(TcpStream { inner });
-	};
-
-	const connect_timeout := fn (host : str, port : int, timeout : Duration) -> str!TcpStream => {
-		let inner : host = try tls_connect_timeout(host, port, timeout.as_ms() as! int);
-		return ok(TcpStream { inner });
 	};
 };

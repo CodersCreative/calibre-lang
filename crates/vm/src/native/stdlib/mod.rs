@@ -13,6 +13,8 @@ pub mod str;
 pub mod time;
 
 #[cfg(feature = "native")]
+pub mod compression;
+#[cfg(feature = "native")]
 pub mod fs;
 #[cfg(feature = "native")]
 pub mod libc;

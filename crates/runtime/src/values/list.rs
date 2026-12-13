@@ -30,6 +30,29 @@ impl GcList {
             }
         }
     }
+
+    pub fn get_bytes(&self) -> Result<Vec<u8>, String> {
+        let mut out = Vec::new();
+
+        for value in self.data.iter() {
+            match value {
+                Value::Byte(b) => out.push(*b),
+                Value::UInt(u) if *u <= 255 => out.push(*u as u8),
+                Value::Int(u) if *u <= 255 => out.push(*u as u8),
+                Value::Char(u) if *u <= 255 => out.push(*u as u8),
+                _ => return Err("expected a list of bytes".to_string()),
+            }
+        }
+
+        Ok(out)
+    }
+
+    pub fn from_bytes(data: Vec<u8>) -> *mut GcList {
+        GcList {
+            data: data.into_iter().map(Value::Byte).collect(),
+        }
+        .alloc()
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -61,10 +84,8 @@ pub extern "C" fn calibre_list_set_index(
     payload: i64,
 ) {
     unsafe {
-        if !lst.is_null() {
-            if index < (*lst).data.len() {
-                (&mut (*lst).data)[index] = Value::from_tag(tag, payload);
-            }
+        if !lst.is_null() && index < (*lst).data.len() {
+            (&mut (*lst).data)[index] = Value::from_tag(tag, payload);
         }
     }
 }
