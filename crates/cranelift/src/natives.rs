@@ -1481,6 +1481,17 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
+                "calibre_fs_file_read_bytes",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::List(Box::new(MirDataType::Byte))),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
                 "calibre_fs_file_stream_lines",
                 RuntimeFunction {
                     params: vec![(types::I64, ArgumentKind::Direct)],
@@ -2323,6 +2334,7 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("fs.file_write", "calibre_fs_file_write"),
             ("fs.file_write_line", "calibre_fs_file_write_line"),
             ("fs.file_read_all", "calibre_fs_file_read_all"),
+            ("fs.file_read_bytes", "calibre_fs_file_read_bytes"),
             ("fs.file_stream_lines", "calibre_fs_file_stream_lines"),
             ("fs.file_flush", "calibre_fs_file_flush"),
             ("fs.dir_create", "calibre_fs_dir_create"),

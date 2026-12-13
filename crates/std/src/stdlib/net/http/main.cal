@@ -8,3 +8,4 @@ import * from response;
 import * from client;
 import * from server;
 import * from router;
+import * from static;

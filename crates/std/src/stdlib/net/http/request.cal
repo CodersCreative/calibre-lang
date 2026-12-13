@@ -248,4 +248,16 @@ impl HttpRequest {
 
 		return !starts_with(self.version, "HTTP/1.0");
 	};
+
+	const accepts_gzip := fn (req : HttpRequest) -> bool => {
+		for raw in req.headers.get_all("accept-encoding") =>
+			for coding in raw.split(",") => {
+				let c := coding.trim().lowercase();
+
+				if c = "gzip" || c = "x-gzip" || c = "*" =>
+					return true;
+			};
+
+		return false;
+	};
 }

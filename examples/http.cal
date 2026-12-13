@@ -50,6 +50,8 @@ const main := fn => {
 		.all("/head", head)
 		.get("/users/:id", user_profile)
 		.get("/files/*", file_download)
+		.static_files("/static", "examples/site")
+		.static_files("/browse", "examples/site", StaticOptions { index : "index.html", listing : true, gzip : false })
 		.get("/", hello)
 		.get("/raw", hello);
 
@@ -97,6 +99,31 @@ const main := fn => {
 
 	let resp := try client.get("/users/john%20doe") : e => panic(e);
 	print("decoded => " & resp.body);
+
+	// static files
+	let resp := try client.get("/static/") : e => panic(e);
+	print("static index => " & resp.body);
+
+	let resp := try client.get("/static/style.css") : e => panic(e);
+	print("static css => " & resp.body);
+
+	let resp := try client.get("/static/docs") : e => panic(e);
+	print("static dir redirect => " & resp.body);
+
+	let resp := try client.get("/static/hello.txt") : e => panic(e);
+	print("static precompressed gzip => " & resp.body);
+
+	let resp := try client.get("/static/docs/guide.txt") : e => panic(e);
+	print("static on-the-fly gzip => " & resp.body);
+
+	let resp := try client.head("/static/index.html") : e => panic(e);
+	print("static head => status " & (resp.status as! uint) & " body len " & len(resp.body));
+
+	let resp := try client.get("/browse/files/") : e => panic(e);
+	print("static listing => " & resp.body);
+
+	let resp := try client.get("/static/../http.cal") : e => panic(e);
+	print("static traversal => status " & (resp.status as! uint));
 
 	// GET 
 	let resp := try Http.get("http://127.0.0.1:41001/echo?x=1") : e => panic(e);

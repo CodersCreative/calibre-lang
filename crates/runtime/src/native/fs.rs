@@ -894,6 +894,35 @@ pub extern "C" fn calibre_fs_file_read_all(file: *mut GcHost) -> *mut GcAggregat
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn calibre_fs_file_read_bytes(file: *mut GcHost) -> *mut GcAggregate {
+    if file.is_null() {
+        return Value::string("null ptr").err();
+    }
+
+    let mut buf = Vec::new();
+
+    match unsafe {
+        (*file)
+            .data
+            .as_any_mut()
+            .downcast_mut::<HostFile>()
+            .expect("Invalid type when downcasting host")
+    }
+    .0
+    .read_to_end(&mut buf)
+    {
+        Ok(_) => Value::List(
+            GcList {
+                data: buf.into_iter().map(Value::Byte).collect(),
+            }
+            .alloc(),
+        )
+        .ok(),
+        Err(e) => Value::string(e.to_string()).err(),
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn calibre_fs_file_stream_lines(file: *mut GcHost) -> *mut GcReader {
     if file.is_null() {
         return std::ptr::null_mut();

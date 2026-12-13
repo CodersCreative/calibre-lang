@@ -148,33 +148,13 @@ impl str {
 	@pure
 	const strip_prefix_if_present := fn (self prefix : str) -> str? => {
 		if !self.starts_with(prefix) => return none;
-		let rest := self.split(prefix);
-		if len(rest) <= 1u => some("");
-		let mut out := "";
-		let mut idx := 1;
-		
-		for _ in rest => {
-			if (idx > 0) && (idx < len(rest)) => out &= rest[idx]!;
-			idx += 1;
-		};
-		
-		return some(out);
+		return some(self[len(prefix)..len(self)]!);
 	};
 
 	@pure
 	const strip_suffix_if_present := fn (self suffix : str) -> str? => {
 		if !self.ends_with(suffix) => return none;
-		let parts := self.split(suffix);
-		if len(parts) <= 1 => return some("");
-		let mut out := "";
-		let mut idx := 0;
-		
-		for _ in parts => {
-			if idx < len(parts) - 1 => out &= parts[idx]!;
-			idx += 1;
-		};
-		
-		return some(out);
+		return some(self[0..len(self) - len(suffix)]!);
 	};
 
 	@pure
@@ -183,7 +163,7 @@ impl str {
 
 	@pure
 	const strip_suffix := fn (self suffix : str) -> str =>
-		return try self.strip_suffix_if_present(prefix) => self;
+		return try self.strip_suffix_if_present(suffix) => self;
 
 	@pure
 	const lowercase := fn (self : str) -> str => {

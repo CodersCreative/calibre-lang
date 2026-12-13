@@ -490,6 +490,17 @@ impl ParserDataType {
                 ),
                 #[cfg(feature = "native")]
                 (
+                    "fs.file_read_bytes",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::List(Box::new(
+                            Self::native_type(ParserInnerType::Byte),
+                        )))),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
                     "fs.file_stream_lines",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Host,

@@ -963,6 +963,40 @@ impl NativeFunction for FsFileReadAll {
     }
 }
 
+pub struct FsFileReadBytes;
+
+impl NativeFunction for FsFileReadBytes {
+    fn name(&self) -> String {
+        String::from("fs.file_read_bytes")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let file = resolve_host(env, pop_or_null(&mut args))?;
+        let mut buf = Vec::new();
+
+        match file
+            .lock()
+            .map_err(|e| RuntimeError::Io(e.to_string()))?
+            .as_any_mut()
+            .downcast_mut::<HostFile>()
+            .ok_or_else(|| RuntimeError::UnexpectedType(Box::new(RuntimeValue::Null)))?
+            .0
+            .read_to_end(&mut buf)
+        {
+            Ok(_) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(
+                RuntimeValue::List(GcVec::new(
+                    buf.iter().map(|b| RuntimeValue::Byte(*b)).collect(),
+                )),
+            )))),
+            Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
+                RuntimeValue::Str(Ustr::from(&e.to_string())),
+            )))),
+        }
+    }
+}
+
 pub struct FsFileStreamLines;
 
 impl NativeFunction for FsFileStreamLines {

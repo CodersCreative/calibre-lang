@@ -118,6 +118,9 @@ impl File {
 		};
 	};
 
+	const read_bytes := fn (self : File) -> str!list:<byte> =>
+		return file_read_bytes(self.inner);
+
 	const read_lines := fn (self : File) -> str!list:<str> => {
 		let result : str!str = self.read_all();
 		match result {

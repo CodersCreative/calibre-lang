@@ -515,7 +515,7 @@ impl Uri {
 		} else => {
 			if len(rel.path) = 0u => {
 				out.path := base.path;
-				out.query := if rel.query.is_some() => rel.query else => base.query;
+				out.query := rel.query if rel.query.is_some() else base.query;
 			} else => {
 				if rel.path.starts_with("/") => {
 					out.path := rel.path;
@@ -528,7 +528,7 @@ impl Uri {
 					for i in len(base_path) =>
 						if base_path[i]! = '/' => slash := i as! int;
 
-					out.path := if slash < 0 => rel.path else => base_path[0..slash + 1]! & rel.path;
+					out.path := rel.path if slash < 0 else base_path[0..slash + 1]! & rel.path;
 				};
 
 				out.query := rel.query;

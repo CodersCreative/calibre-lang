@@ -172,6 +172,8 @@ impl RuntimeValue {
                 #[cfg(feature = "native")]
                 ("fs.file_read_all", Arc::new(stdlib::fs::FsFileReadAll)),
                 #[cfg(feature = "native")]
+                ("fs.file_read_bytes", Arc::new(stdlib::fs::FsFileReadBytes)),
+                #[cfg(feature = "native")]
                 (
                     "fs.file_stream_lines",
                     Arc::new(stdlib::fs::FsFileStreamLines),

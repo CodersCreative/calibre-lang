@@ -11,7 +11,8 @@ import HttpMethod from method;
 type HttpResponse := struct {
 	status : HttpStatus,
 	headers : Header,
-	body : str
+	body : str,
+	body_bytes : list:<byte>?
 };
 
 const chunk_body := fn (body : str) -> str =>
@@ -42,13 +43,15 @@ impl HttpResponse {
 			status : parts.0 as! HttpStatus,
 			headers : Header { data : parts.1 },
 			body : parts.2,
+			body_bytes : none,
 		};
 
 	const new := fn (status : HttpStatus, body : str = "") -> Self => 
 		return Self {
 			status,
 			headers : Header { data : list:<str>[] },
-			body
+			body,
+			body_bytes : none
 		};
 
 	const with_header := fn (self : Self, name : str, value : str) -> Self => {
@@ -61,18 +64,30 @@ impl HttpResponse {
 		return Self {
 			status : self.status,
 			headers,
-			body : self.body
+			body : self.body,
+			body_bytes : self.body_bytes
 		};
 	};
 
 	const with_content_type := fn (self : Self, mime : MimeType) -> Self =>
 		return self.with_header("Content-Type", mime as! str);
 
+	const with_content_encoding := fn (self : Self, encoding : str) -> Self =>
+		return self.with_header("Content-Encoding", encoding);
+
+	const with_body_bytes := fn (self : Self, bytes : list:<byte>) -> Self =>
+		return Self {
+			status : self.status,
+			headers : self.headers,
+			body : "",
+			body_bytes : some(bytes)
+		};
+
 	const with_chunked := fn (self : Self) -> Self =>
 		return self.with_header("Transfer-Encoding", "chunked");
 
 	const redirect := fn (status : HttpStatus, url : str) -> Self =>
-		return Self { status : status, headers : Header.default(), body : "" }.with_header("Location", url);
+		return Self { status : status, headers : Header.default(), body : "", body_bytes : none }.with_header("Location", url);
 
 	const read := fn (stream : TcpStream, method : HttpMethod = HttpMethod.Get) -> str!HttpResponse => {
 		let status_line := try stream.read_line() =>
@@ -147,11 +162,12 @@ impl HttpResponse {
 		return ok(HttpResponse {
 			status,
 			headers,
-			body
+			body,
+			body_bytes : none
 		});
 	};
 
-	const build_for := fn (self : Self, method : HttpMethod) -> str => {
+	const head_for := fn (self : Self, body_length : uint) -> str => {
 		let code := self.status as! uint;
 		let reason := self.status as! str;
 
@@ -168,23 +184,52 @@ impl HttpResponse {
 		let chunked := self.headers.is_chunked();
 
 		if !chunked && !self.headers.has("content-length") && !self.status.has_no_content_length() =>
-			out &= "Content-Length: " & len(self.body) & "\r\n";
+			out &= "Content-Length: " & body_length & "\r\n";
 
 		out &= "\r\n";
 
+		return out;
+	};
+
+	const body_length := fn (self : Self) -> uint => {
+		if let .Some : let bytes <- self.body_bytes =>
+			return len(bytes);
+
+		return len(self.body);
+	};
+
+	const build_for := fn (self : Self, method : HttpMethod) -> str => {
+		let head := self.head_for(self.body_length());
+
 		if self.status.has_no_body(method) =>
-			return out;
+			return head;
 
-		if chunked =>
-			return out & chunk_body(self.body);
+		if self.headers.is_chunked() =>
+			return head & chunk_body(self.body);
 
-		return out & self.body;
+		if let .Some : let _bytes <- self.body_bytes =>
+			return head;
+
+		return head & self.body;
 	};
 
 	const build := fn (self : Self) -> str =>
 		return self.build_for(HttpMethod.Get);
 
 	const write := fn (self : Self, stream : TcpStream, method : HttpMethod = HttpMethod.Get) -> str!uint => {
+		if let .Some : let bytes <- self.body_bytes => {
+			let head := self.head_for(len(bytes));
+
+			if self.status.has_no_body(method) => {
+				let n : uint = try tcp_write(stream.inner, head);
+				return ok(n);
+			};
+
+			let h : uint = try tcp_write(stream.inner, head);
+			let n : uint = try tcp_write_bytes(stream.inner, bytes);
+			return ok(h + n);
+		};
+
 		let n : uint = try tcp_write(stream.inner, self.build_for(method));
 		return ok(n);
 	};

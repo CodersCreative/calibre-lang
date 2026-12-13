@@ -94,6 +94,15 @@ impl MimeType {
 			_ => return MimeType.OctetStream,
 		}
 	};
+
+	const is_compressible := fn (self: Self) -> bool => {
+		let mime := self as! str;
+		
+		return mime.starts_with("text/")
+			|| mime = "application/json" || mime = "application/javascript"
+			|| mime = "application/xml" || mime = "image/svg+xml"
+			|| mime.ends_with("+json") || mime.ends_with("+xml");
+	}
 }
 
 impl Path {

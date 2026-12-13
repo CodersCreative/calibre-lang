@@ -1,10 +1,9 @@
 import * from std::str;
-import (Path, File) from std::fs;
 import * from request;
 import * from response;
 import * from status;
-import * from mime;
 import HttpMethod from method;
+import * from static;
 
 type Handler := fn(HttpRequest) -> str!HttpResponse;
 type HandlerWithStream := fn(HttpRequest, TcpStream) -> str!null;
@@ -16,16 +15,12 @@ type Route := struct {
 	handler : Handler
 };
 
-type StaticRoute := struct {
-	prefix : str,
-	dir : str
-};
-
 @default
+@builder
 type Router := struct {
 	routes : list:<Route>,
 	middlewares : list:<Middleware>,
-	statics : list:<StaticRoute>
+	statics : list:<StaticFiles>
 };
 
 const match_segments := fn (route_segments : list:<str>, target_segments : list:<str>) -> list:<str>? => {
@@ -69,38 +64,6 @@ const match_segments := fn (route_segments : list:<str>, target_segments : list:
 		return none;
 
 	return some(params);
-};
-
-const path_matches_prefix := fn (path : str, prefix : str) -> bool => {
-	return path = prefix || prefix = "/" || path.starts_with(prefix & "/");
-};
-
-const serve_static := fn (dir : str, url_path : str, prefix : str) -> str!HttpResponse => {
-	let rel := url_path.strip_prefix(prefix).strip_prefix("/");
-
-	if rel.contains("..") =>
-		return ok(HttpResponse.new(HttpStatus.Forbidden, "forbidden"));
-
-	let mut file_path := Path.new(dir);
-	file_path.join(rel);
-
-	let ft := file_path.file_type();
-
-	if !ft.is_file =>
-		return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
-
-	let file : File = try File.open_read(file_path) : e =>
-		return err("failed to open static file: " & e);
-
-	let content : str = try file.read_all() : e => {
-		let _ := file.close();
-		return err("failed to read static file: " & e);
-	};
-
-	let _ := file.close();
-
-	return ok(HttpResponse.new(HttpStatus.OK, content)
-		.with_content_type(file_path.mime()));
 };
 
 impl Router {
@@ -152,9 +115,9 @@ impl Router {
 		};
 	};
 
-	const static_files := fn (self : Self, prefix : str, dir : str) -> Self => {
+	const static_files := fn (self : Self, prefix : str, dir : str, options : StaticOptions = StaticOptions.default()) -> Self => {
 		let mut statics := self.statics;
-		statics.push_back(StaticRoute { prefix, dir });
+		statics.push_back(StaticFiles { prefix, dir, options });
 
 		return Self {
 			routes : self.routes,
@@ -202,10 +165,7 @@ impl Router {
 		for s in self.statics => {
 			if !path_matches_prefix(req.path, s.prefix) => continue;
 
-			if req.method != HttpMethod.Get && req.method != HttpMethod.Head =>
-				return ok(HttpResponse.new(HttpStatus.MethodNotAllowed, "method not allowed"));
-
-			return serve_static(s.dir, req.path, s.prefix);
+			return s.serve(req);
 		};
 
 		return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));

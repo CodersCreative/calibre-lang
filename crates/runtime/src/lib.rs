@@ -632,6 +632,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: fs::calibre_fs_file_read_all as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_fs_file_read_bytes",
+            ptr: fs::calibre_fs_file_read_bytes as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_fs_file_stream_lines",
             ptr: fs::calibre_fs_file_stream_lines as *const u8,
         },
