@@ -1,13 +1,17 @@
-use crate::ast::{
-    binary::BinaryOperator,
-    comparison::{BooleanOperator, ComparisonOperator},
-    types::ParserDataType,
+use crate::{
+    Span,
+    ast::{
+        binary::BinaryOperator,
+        comparison::{BooleanOperator, ComparisonOperator},
+        types::ParserDataType,
+    },
 };
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::{
     cmp::Ordering,
     fmt::{Debug, Display},
+    hash::Hash,
     ops::{Deref, DerefMut},
     str::FromStr,
 };
@@ -20,6 +24,47 @@ pub mod idents;
 pub mod nodes;
 pub mod traversal;
 pub mod types;
+
+#[derive(Debug, Copy, Clone, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+pub struct EqSpan(pub Span);
+
+impl PartialEq for EqSpan {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Hash for EqSpan {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
+impl From<Span> for EqSpan {
+    fn from(value: Span) -> Self {
+        EqSpan(value)
+    }
+}
+
+impl From<EqSpan> for Span {
+    fn from(value: EqSpan) -> Self {
+        value.0
+    }
+}
+
+impl Deref for EqSpan {
+    type Target = Span;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for EqSpan {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Operator {

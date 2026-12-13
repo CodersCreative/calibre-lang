@@ -13,6 +13,7 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
+        EqSpan,
         idents::{ParserText, PotentialDollarIdentifier},
         nodes::{
             AstNode, AstNodeType, VarType,
@@ -427,7 +428,7 @@ impl MirLowering for AstTry {
 
         let wildcard_arm = |body: AstNode| {
             (
-                MatchArmType::Wildcard(body.span),
+                MatchArmType::Wildcard(EqSpan(body.span)),
                 Vec::new(),
                 Box::new(body),
             )

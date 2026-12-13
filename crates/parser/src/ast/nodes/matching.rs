@@ -1,7 +1,7 @@
 use crate::{
     Span,
     ast::{
-        Substitutable,
+        EqSpan, Substitutable,
         idents::{ParserText, PotentialDollarIdentifier},
         nodes::{AstNode, VarType, binary::IsType, functions::FunctionHeader},
         types::ParserDataType,
@@ -44,7 +44,7 @@ pub enum MatchStringPatternPart {
         var_type: VarType,
         name: PotentialDollarIdentifier,
     },
-    Wildcard(Span),
+    Wildcard(EqSpan),
 }
 
 #[repr(u8)]
@@ -54,7 +54,7 @@ pub enum RestPattern {
         var_type: VarType,
         name: PotentialDollarIdentifier,
     },
-    Discard(Span),
+    Discard(EqSpan),
 }
 
 #[repr(u8)]
@@ -84,7 +84,7 @@ pub enum MatchArmType {
     },
     Value(AstNode),
     IsType(IsType),
-    Wildcard(Span),
+    Wildcard(EqSpan),
     Rest(RestPattern),
 }
 

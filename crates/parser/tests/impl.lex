@@ -1,6 +1,4 @@
-Impl 
-Identifier 
-For 
+Impl
 Identifier
 LeftBracket
 RightBracket

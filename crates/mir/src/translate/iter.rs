@@ -9,6 +9,7 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
+        EqSpan,
         binary::BinaryOperator,
         comparison::BooleanOperator,
         idents::{ParserText, PotentialDollarIdentifier},
@@ -159,7 +160,7 @@ pub fn transform_spawn_iter(
                                 )),
                             ),
                             (
-                                MatchArmType::Wildcard(span),
+                                MatchArmType::Wildcard(EqSpan(span)),
                                 Vec::new(),
                                 Box::new(AstNode::new(
                                     span,

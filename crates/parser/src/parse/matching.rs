@@ -1,3 +1,4 @@
+use crate::ast::EqSpan;
 use crate::ast::idents::ParserText;
 use crate::ast::idents::PotentialDollarIdentifier;
 use crate::ast::nodes::DestructurePattern;
@@ -134,7 +135,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
             }),
             // wildcard
             select! { Token::Identifier(x) if x == "_" => () }
-                .map_with_span(|_, span| MatchStringPatternPart::Wildcard(span)),
+                .map_with_span(|_, span| MatchStringPatternPart::Wildcard(EqSpan(span))),
             // binding
             VarType::parser(())
                 .then(data.dollar_ident.clone())
@@ -244,7 +245,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                     var_type: x.0,
                     name: x.1,
                 },
-                _ => RestPattern::Discard(span),
+                _ => RestPattern::Discard(EqSpan(span)),
             })
     }
 }
@@ -331,7 +332,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                     }),
                 // wildcard
                 select! { Token::Identifier(x) if x == "_" => () }
-                    .map_with_span(|_, span| MatchArmType::Wildcard(span)),
+                    .map_with_span(|_, span| MatchArmType::Wildcard(EqSpan(span))),
                 // @
                 VarType::parser(())
                     .then(data.dollar_ident.clone())

@@ -10,6 +10,7 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
+        EqSpan,
         comparison::BooleanOperator,
         nodes::{
             AstNode, AstNodeType,
@@ -192,7 +193,7 @@ impl MirLowering for AstIf {
                             .collect();
 
                         lst.push((
-                            MatchArmType::Wildcard(Span::default()),
+                            MatchArmType::Wildcard(EqSpan::default()),
                             Vec::new(),
                             self.otherwise.unwrap_or(Box::new(AstNode {
                                 node_type: AstNodeType::EmptyLine,
