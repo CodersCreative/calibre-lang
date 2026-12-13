@@ -48,10 +48,7 @@ impl Http {
 		return handler(req, stream);
 	};
 
-	const serve_connection := fn (stream : TcpStream, handler : Handler) -> str!null =>
-		return Http.serve_connection_with_options(stream, handler, ServeOptions.default());
-
-	const serve_connection_with_options := fn (stream : TcpStream, handler : Handler, options : ServeOptions) -> str!null => {
+	const serve_connection := fn (stream : TcpStream, handler : Handler, options : ServeOptions = ServeOptions.default()) -> str!null => {
 		if !options.tls_cert.is_empty() =>
 			let _ := try Tls.accept(stream, options.tls_cert, options.tls_key) => {
 				try stream.close();
@@ -120,15 +117,12 @@ impl Http {
 		return ok(null);
 	};
 
-	const serve := fn (listener : TcpListener, handler : Handler) -> str!null =>
-		return Http.serve_with_options(listener, handler, ServeOptions.default());
-
-	const serve_with_options := fn (listener : TcpListener, handler : Handler, options : ServeOptions) -> str!null => {
+	const serve := fn (listener : TcpListener, handler : Handler, options : ServeOptions = ServeOptions.default()) -> str!null => {
 		for => {
 			let stream := try listener.accept() =>
 				return err("tcp accept failed");
 
-			let _ := Http.serve_connection_with_options(stream, handler, options);
+			let _ := Http.serve_connection(stream, handler, options);
 		};
 	};
 
@@ -142,7 +136,7 @@ impl Http {
 	};
 
 	const serve_https := fn (listener : TcpListener, handler : Handler, cert : str, key : str) -> str!null =>
-		return Http.serve_with_options(listener, handler, ServeOptions {
+		return Http.serve(listener, handler, ServeOptions {
 			max_connections : 0,
 			max_body_bytes : 0,
 			max_headers : 0,
@@ -193,7 +187,7 @@ impl Http {
 			};
 
 			let _ := spawn => {
-				let _ := Http.serve_connection_with_options(stream, handler, options);
+				let _ := Http.serve_connection(stream, handler, options);
 				active.update(fn (n : int) -> int => n - 1);
 			};
 		};

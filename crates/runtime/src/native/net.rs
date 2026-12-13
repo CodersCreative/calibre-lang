@@ -30,6 +30,17 @@ pub enum HostStream {
     Empty,
 }
 
+impl From<HostStream> for Value {
+    fn from(value: HostStream) -> Self {
+        Value::Host(
+            GcHost {
+                data: Box::new(HostTcpStream(Mutex::new(value))),
+            }
+            .alloc(),
+        )
+    }
+}
+
 impl Debug for HostStream {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -165,6 +176,76 @@ impl Hash for HostTcpListener {
     }
 }
 
+fn remapped_port(host: &str, port: isize) -> isize {
+    let key = key_for(host, port);
+    port_redirects()
+        .lock()
+        .ok()
+        .and_then(|x| x.get(&key).copied())
+        .unwrap_or(port)
+}
+
+fn tcp_connect_stream(
+    host: &str,
+    port: isize,
+    timeout: Option<Duration>,
+) -> Result<TcpStream, String> {
+    let port = remapped_port(host, port);
+    let addr = format!("{host}:{port}");
+
+    let tcp = match timeout {
+        Some(timeout) => {
+            let mut last_err = String::from("no address resolved");
+            let mut resolved = false;
+            let mut stream = None;
+
+            for socket_addr in addr
+                .to_socket_addrs()
+                .map_err(|e| format!("failed to resolve {addr}: {e}"))?
+            {
+                resolved = true;
+
+                match TcpStream::connect_timeout(&socket_addr, timeout) {
+                    Ok(s) => {
+                        stream = Some(s);
+                        break;
+                    }
+                    Err(e) => last_err = format!("failed to connect to {addr}: {e}"),
+                }
+            }
+
+            match stream {
+                Some(stream) => stream,
+                _ if !resolved => return Err(format!("failed to resolve {addr}")),
+                _ => return Err(last_err),
+            }
+        }
+        _ => TcpStream::connect(addr.as_str())
+            .map_err(|e| format!("failed to connect to {addr}: {e}"))?,
+    };
+
+    tcp.set_nonblocking(false)
+        .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
+
+    Ok(tcp)
+}
+
+fn with_stream<T>(
+    stream: *mut GcHost,
+    f: impl FnOnce(&mut HostStream) -> Result<T, String>,
+) -> Result<T, String> {
+    let Some(stream) = downcast_stream(stream) else {
+        return Err("invalid tcp stream".to_string());
+    };
+
+    let mut guard = stream
+        .0
+        .lock()
+        .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
+
+    f(&mut guard)
+}
+
 fn host_str(ptr: *mut GcString) -> Option<String> {
     if ptr.is_null() {
         return None;
@@ -187,38 +268,8 @@ pub extern "C" fn calibre_net_tcp_connect(host: *mut GcString, port: i64) -> *mu
         return Value::string("invalid tcp_connect arguments").err();
     };
 
-    let port = port as isize;
-
-    let remapped_port = {
-        let key = key_for(host.as_str(), port);
-        port_redirects()
-            .lock()
-            .ok()
-            .and_then(|x| x.get(&key).copied())
-            .unwrap_or(port)
-    };
-
-    let addr = format!("{host}:{remapped_port}");
-
-    let result = (|| -> Result<TcpStream, String> {
-        let stream = TcpStream::connect(addr.as_str())
-            .map_err(|e| format!("failed to connect to {addr}: {e}"))?;
-
-        stream
-            .set_nonblocking(false)
-            .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
-
-        Ok(stream)
-    })();
-
-    match result {
-        Ok(stream) => Value::Host(
-            GcHost {
-                data: Box::new(HostTcpStream(Mutex::new(HostStream::Tcp(stream)))),
-            }
-            .alloc(),
-        )
-        .ok(),
+    match tcp_connect_stream(&host, port as isize, None) {
+        Ok(stream) => Value::from(HostStream::Tcp(stream)).ok(),
         Err(e) => Value::string(e).err(),
     }
 }
@@ -259,57 +310,8 @@ fn tls_connect_inner(
     port: i64,
     timeout: Option<Duration>,
 ) -> Result<HostStream, String> {
-    let port = port as isize;
-
-    let port = {
-        let key = key_for(host, port);
-        port_redirects()
-            .lock()
-            .ok()
-            .and_then(|x| x.get(&key).copied())
-            .unwrap_or(port)
-    };
-
-    let addr = format!("{host}:{port}");
-
-    let mut tcp = match timeout {
-        Some(timeout) => {
-            let mut last_err = String::from("no address resolved");
-            let mut resolved = false;
-            let mut stream = None;
-
-            for socket_addr in addr
-                .to_socket_addrs()
-                .map_err(|e| format!("failed to resolve {addr}: {e}"))?
-            {
-                resolved = true;
-
-                match TcpStream::connect_timeout(&socket_addr, timeout) {
-                    Ok(s) => {
-                        stream = Some(s);
-                        break;
-                    }
-                    Err(e) => last_err = format!("failed to connect to {addr}: {e}"),
-                }
-            }
-
-            match stream {
-                Some(stream) => stream,
-                _ => {
-                    if !resolved {
-                        return Err(format!("failed to resolve {addr}"));
-                    }
-
-                    return Err(last_err);
-                }
-            }
-        }
-        _ => TcpStream::connect(addr.as_str())
-            .map_err(|e| format!("failed to connect to {addr}: {e}"))?,
-    };
-
-    tcp.set_nonblocking(false)
-        .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
+    let addr = format!("{host}:{}", remapped_port(host, port as isize));
+    let mut tcp = tcp_connect_stream(host, port as isize, timeout)?;
 
     let config = tls_config()?;
 
@@ -332,13 +334,7 @@ pub extern "C" fn calibre_net_tls_connect(host: *mut GcString, port: i64) -> *mu
     };
 
     match tls_connect_inner(&host, port, None) {
-        Ok(stream) => Value::Host(
-            GcHost {
-                data: Box::new(HostTcpStream(Mutex::new(stream))),
-            }
-            .alloc(),
-        )
-        .ok(),
+        Ok(stream) => Value::from(stream).ok(),
         Err(e) => Value::string(e).err(),
     }
 }
@@ -358,13 +354,7 @@ pub extern "C" fn calibre_net_tls_connect_timeout(
         port,
         Some(Duration::from_millis(timeout_ms.max(0) as u64)),
     ) {
-        Ok(stream) => Value::Host(
-            GcHost {
-                data: Box::new(HostTcpStream(Mutex::new(stream))),
-            }
-            .alloc(),
-        )
-        .ok(),
+        Ok(stream) => Value::from(stream).ok(),
         Err(e) => Value::string(e).err(),
     }
 }
@@ -381,14 +371,13 @@ fn tls_server_config(cert: &str, key: &str) -> Result<Arc<ServerConfig>, String>
     let key = PrivateKeyDer::from_pem_slice(key.as_bytes())
         .map_err(|e| format!("failed to parse tls private key: {e}"))?;
 
-    let config = ServerConfig::builder_with_provider(
-        rustls::crypto::aws_lc_rs::default_provider().into(),
-    )
-    .with_safe_default_protocol_versions()
-    .map_err(|e| format!("failed to configure tls protocol versions: {e}"))?
-    .with_no_client_auth()
-    .with_single_cert(certs, key)
-    .map_err(|e| format!("failed to configure tls server certificate: {e}"))?;
+    let config =
+        ServerConfig::builder_with_provider(rustls::crypto::aws_lc_rs::default_provider().into())
+            .with_safe_default_protocol_versions()
+            .map_err(|e| format!("failed to configure tls protocol versions: {e}"))?
+            .with_no_client_auth()
+            .with_single_cert(certs, key)
+            .map_err(|e| format!("failed to configure tls server certificate: {e}"))?;
 
     Ok(Arc::new(config))
 }
@@ -399,44 +388,38 @@ pub extern "C" fn calibre_net_tls_accept(
     cert: *mut GcString,
     key: *mut GcString,
 ) -> *mut GcAggregate {
-    let (Some(stream), Some(cert), Some(key)) =
-        (downcast_stream(stream), host_str(cert), host_str(key))
+    let (Some(_), Some(cert), Some(key)) = (downcast_stream(stream), host_str(cert), host_str(key))
     else {
         return Value::string("invalid tls_accept arguments").err();
     };
 
-    let result = (|| -> Result<(), String> {
-        let mut guard = stream
-            .0
-            .lock()
-            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
+    let result = with_stream(stream, |guard| {
+        let config = tls_server_config(&cert, &key)?;
 
-            let config = tls_server_config(&cert, &key)?;
+        let old = std::mem::replace(guard, HostStream::Empty);
 
-            let old = std::mem::replace(&mut *guard, HostStream::Empty);
-
-            let mut tcp = match old {
-                HostStream::Tcp(tcp) => tcp,
-                other => {
-                    *guard = other;
-                    return Err("tls_accept requires a plain tcp stream".to_string());
-                }
-            };
-
-            let mut conn = ServerConnection::new(config)
-                .map_err(|e| format!("failed to create tls server connection: {e}"))?;
-
-            match conn.complete_io(&mut tcp) {
-                Ok(_) => {
-                    *guard = HostStream::TlsServer(Box::new(StreamOwned::new(conn, tcp)));
-                    Ok(())
-                }
-                Err(e) => {
-                    *guard = HostStream::Tcp(tcp);
-                    Err(format!("tls handshake failed: {e}"))
-                }
+        let mut tcp = match old {
+            HostStream::Tcp(tcp) => tcp,
+            other => {
+                *guard = other;
+                return Err("tls_accept requires a plain tcp stream".to_string());
             }
-    })();
+        };
+
+        let mut conn = ServerConnection::new(config)
+            .map_err(|e| format!("failed to create tls server connection: {e}"))?;
+
+        match conn.complete_io(&mut tcp) {
+            Ok(_) => {
+                *guard = HostStream::TlsServer(Box::new(StreamOwned::new(conn, tcp)));
+                Ok(())
+            }
+            Err(e) => {
+                *guard = HostStream::Tcp(tcp);
+                Err(format!("tls handshake failed: {e}"))
+            }
+        }
+    });
 
     match result {
         Ok(()) => Value::Null.ok(),
@@ -572,25 +555,17 @@ pub extern "C" fn calibre_net_tcp_accept(listener: *mut GcHost) -> *mut GcAggreg
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_net_tcp_read(stream: *mut GcHost, len: i64) -> *mut GcAggregate {
-    let Some(stream) = downcast_stream(stream) else {
-        return Value::string("invalid tcp stream").err();
-    };
-
     let mut buf = vec![0u8; len.max(0) as usize];
 
-    let result = (|| -> Result<String, String> {
-        let mut guard = stream
-            .0
-            .lock()
-            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
-
-        let n = guard
+    let result = with_stream(stream, |guard| {
+        guard
             .read(&mut buf)
-            .map_err(|e| format!("failed to read from tcp stream: {e}"))?;
-
-        buf.truncate(n);
-        Ok(String::from_utf8_lossy(&buf).to_string())
-    })();
+            .map_err(|e| format!("failed to read from tcp stream: {e}"))
+            .map(|n| {
+                buf.truncate(n);
+                String::from_utf8_lossy(&buf).to_string()
+            })
+    });
 
     match result {
         Ok(text) => Value::string(text).ok(),
@@ -600,16 +575,7 @@ pub extern "C" fn calibre_net_tcp_read(stream: *mut GcHost, len: i64) -> *mut Gc
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_net_tcp_read_line(stream: *mut GcHost) -> *mut GcAggregate {
-    let Some(stream) = downcast_stream(stream) else {
-        return Value::string("invalid tcp stream").err();
-    };
-
-    let result = (|| -> Result<String, String> {
-        let mut guard = stream
-            .0
-            .lock()
-            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
-
+    let result = with_stream(stream, |guard| {
         let mut out = Vec::new();
         let mut byte = [0u8; 1];
 
@@ -622,20 +588,12 @@ pub extern "C" fn calibre_net_tcp_read_line(stream: *mut GcHost) -> *mut GcAggre
                         break;
                     }
                 }
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                    ) =>
-                {
-                    return Err(format!("failed to read from tcp stream: {e}"));
-                }
                 Err(e) => return Err(format!("failed to read from tcp stream: {e}")),
             }
         }
 
         Ok(String::from_utf8_lossy(&out).to_string())
-    })();
+    });
 
     match result {
         Ok(text) => Value::string(text).ok(),
@@ -645,18 +603,9 @@ pub extern "C" fn calibre_net_tcp_read_line(stream: *mut GcHost) -> *mut GcAggre
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_net_tcp_read_exact(stream: *mut GcHost, len: i64) -> *mut GcAggregate {
-    let Some(stream) = downcast_stream(stream) else {
-        return Value::string("invalid tcp stream").err();
-    };
-
     let mut buf = vec![0u8; len.max(0) as usize];
 
-    let result = (|| -> Result<String, String> {
-        let mut guard = stream
-            .0
-            .lock()
-            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
-
+    let result = with_stream(stream, |guard| {
         let mut filled = 0usize;
 
         while filled < buf.len() {
@@ -669,20 +618,12 @@ pub extern "C" fn calibre_net_tcp_read_exact(stream: *mut GcHost, len: i64) -> *
                     ));
                 }
                 Ok(n) => filled += n,
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                    ) =>
-                {
-                    return Err(format!("failed to read from tcp stream: {e}"));
-                }
                 Err(e) => return Err(format!("failed to read from tcp stream: {e}")),
             }
         }
 
         Ok(String::from_utf8_lossy(&buf).to_string())
-    })();
+    });
 
     match result {
         Ok(text) => Value::string(text).ok(),
@@ -695,21 +636,16 @@ pub extern "C" fn calibre_net_tcp_write(
     stream: *mut GcHost,
     data: *mut GcString,
 ) -> *mut GcAggregate {
-    let (Some(stream), Some(data)) = (downcast_stream(stream), host_str(data)) else {
+    let (Some(_), Some(data)) = (downcast_stream(stream), host_str(data)) else {
         return Value::string("invalid tcp_write arguments").err();
     };
 
-    let result = (|| -> Result<usize, String> {
-        let mut guard = stream
-            .0
-            .lock()
-            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
-
+    let result = with_stream(stream, |guard| {
         guard
             .write_all(data.as_bytes())
             .map_err(|e| format!("failed to write to tcp stream: {e}"))
             .map(|_| data.len())
-    })();
+    });
 
     match result {
         Ok(n) => Value::UInt(n as u64).ok(),
@@ -762,26 +698,17 @@ pub extern "C" fn calibre_net_tcp_set_timeout(
     stream: *mut GcHost,
     timeout_ms: i64,
 ) -> *mut GcAggregate {
-    let Some(stream) = downcast_stream(stream) else {
-        return Value::string("invalid tcp stream").err();
+    let timeout = if timeout_ms < 0 {
+        None
+    } else {
+        Some(Duration::from_millis(timeout_ms as u64))
     };
 
-    let result = (|| -> Result<(), String> {
-        let mut guard = stream
-            .0
-            .lock()
-            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
-
-        let timeout = if timeout_ms < 0 {
-            None
-        } else {
-            Some(Duration::from_millis(timeout_ms as u64))
-        };
-
+    let result = with_stream(stream, |guard| {
         guard
             .set_timeout(timeout)
             .map_err(|e| format!("failed to set tcp timeout: {e}"))
-    })();
+    });
 
     match result {
         Ok(()) => Value::Null.ok(),
@@ -799,57 +726,10 @@ pub extern "C" fn calibre_net_tcp_connect_timeout(
         return Value::string("invalid tcp_connect_timeout arguments").err();
     };
 
-    let port = port as isize;
-
-    let port = {
-        let key = key_for(host.as_str(), port);
-        port_redirects()
-            .lock()
-            .ok()
-            .and_then(|x| x.get(&key).copied())
-            .unwrap_or(port)
-    };
-
-    let addr = format!("{host}:{port}");
     let timeout = Duration::from_millis(timeout_ms.max(0) as u64);
 
-    let result = (|| -> Result<HostStream, String> {
-        let mut last_err = String::from("no address resolved");
-        let mut resolved = false;
-
-        for socket_addr in addr
-            .to_socket_addrs()
-            .map_err(|e| format!("failed to resolve {addr}: {e}"))?
-        {
-            resolved = true;
-
-            match TcpStream::connect_timeout(&socket_addr, timeout) {
-                Ok(stream) => {
-                    stream
-                        .set_nonblocking(false)
-                        .map_err(|e| format!("failed to configure tcp stream {addr}: {e}"))?;
-
-                    return Ok(HostStream::Tcp(stream));
-                }
-                Err(e) => last_err = format!("failed to connect to {addr}: {e}"),
-            }
-        }
-
-        if !resolved {
-            return Err(format!("failed to resolve {addr}"));
-        }
-
-        Err(last_err)
-    })();
-
-    match result {
-        Ok(stream) => Value::Host(
-            GcHost {
-                data: Box::new(HostTcpStream(Mutex::new(stream))),
-            }
-            .alloc(),
-        )
-        .ok(),
+    match tcp_connect_stream(&host, port as isize, Some(timeout)) {
+        Ok(stream) => Value::from(HostStream::Tcp(stream)).ok(),
         Err(e) => Value::string(e).err(),
     }
 }
@@ -859,20 +739,13 @@ pub extern "C" fn calibre_net_tcp_write_bytes(
     stream: *mut GcHost,
     data: *mut GcList,
 ) -> *mut GcAggregate {
-    let Some(stream) = downcast_stream(stream) else {
-        return Value::string("invalid tcp stream").err();
-    };
-
     let result = unsafe { (*data).get_bytes() }.and_then(|bytes| {
-        let mut guard = stream
-            .0
-            .lock()
-            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
-
-        guard
-            .write_all(&bytes)
-            .map_err(|e| format!("failed to write to tcp stream: {e}"))
-            .map(|_| bytes.len())
+        with_stream(stream, |guard| {
+            guard
+                .write_all(&bytes)
+                .map_err(|e| format!("failed to write to tcp stream: {e}"))
+                .map(|_| bytes.len())
+        })
     });
 
     match result {
@@ -883,34 +756,26 @@ pub extern "C" fn calibre_net_tcp_write_bytes(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_net_tcp_read_bytes(stream: *mut GcHost, len: i64) -> *mut GcAggregate {
-    let Some(stream) = downcast_stream(stream) else {
-        return Value::string("invalid tcp stream").err();
-    };
-
     let mut buf = vec![0u8; len.max(0) as usize];
 
-    let result = (|| -> Result<usize, String> {
-        let mut guard = stream
-            .0
-            .lock()
-            .map_err(|e| format!("failed to lock tcp stream: {e}"))?;
-
+    let result = with_stream(stream, |guard| {
         guard
             .read(&mut buf)
             .map_err(|e| format!("failed to read from tcp stream: {e}"))
-    })();
+            .map(|n| {
+                buf.truncate(n);
+                std::mem::take(&mut buf)
+            })
+    });
 
     match result {
-        Ok(n) => {
-            buf.truncate(n);
-            Value::List(
-                GcList {
-                    data: buf.into_iter().map(Value::Byte).collect(),
-                }
-                .alloc(),
-            )
-            .ok()
-        }
+        Ok(bytes) => Value::List(
+            GcList {
+                data: bytes.into_iter().map(Value::Byte).collect(),
+            }
+            .alloc(),
+        )
+        .ok(),
         Err(e) => Value::string(e).err(),
     }
 }

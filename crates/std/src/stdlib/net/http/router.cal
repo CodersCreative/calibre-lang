@@ -15,10 +15,17 @@ type Route := struct {
 	handler : Handler
 };
 
+type Mount := struct {
+	prefix : str,
+	segments : list:<str>,
+	router : Router
+};
+
 @default
 @builder
 type Router := struct {
 	routes : list:<Route>,
+	mounts : list:<Mount>,
 	middlewares : list:<Middleware>,
 	statics : list:<StaticFiles>
 };
@@ -66,6 +73,38 @@ const match_segments := fn (route_segments : list:<str>, target_segments : list:
 	return some(params);
 };
 
+const normalize_mount_prefix := fn (prefix : str) -> str => {
+	let mut p := prefix;
+
+	if !p.starts_with("/") =>
+		p := "/" & p;
+
+	if len(p) > 1u && p.ends_with("/") =>
+		p := p[0..len(p) - 1u]!;
+
+	return p;
+};
+
+const mount_segments_match := fn (target : list:<str>, mount : list:<str>) -> bool => {
+	if len(mount) > len(target) => return false;
+
+	for i in len(mount) => {
+		if target[i]! != mount[i]! => return false;
+	};
+
+	return true;
+};
+
+const strip_mount_prefix := fn (path : str, prefix : str) -> str => {
+	if prefix = "/" || prefix = "" => return path;
+	if path = prefix => return "/";
+
+	if path.starts_with(prefix & "/") =>
+		return path[len(prefix)..len(path)]!;
+
+	return path;
+};
+
 impl Router {
 	const route := fn (self : Self, methods : list:<HttpMethod>, path : str, handler : Handler) -> Self => {
 		let mut routes := self.routes;
@@ -78,6 +117,7 @@ impl Router {
 
 		return Self {
 			routes,
+			mounts : self.mounts,
 			middlewares : self.middlewares,
 			statics : self.statics
 		};
@@ -113,6 +153,7 @@ impl Router {
 
 		return Self {
 			routes : self.routes,
+			mounts : self.mounts,
 			middlewares,
 			statics : self.statics
 		};
@@ -124,8 +165,27 @@ impl Router {
 
 		return Self {
 			routes : self.routes,
+			mounts : self.mounts,
 			middlewares : self.middlewares,
 			statics
+		};
+	};
+
+	const mount := fn (self : Self, prefix : str, router : Router) -> Self => {
+		let normalized := normalize_mount_prefix(prefix);
+		let mut segments := path_segments(normalized);
+
+		if normalized = "/" =>
+			segments := list:<str>[];
+
+		let mut mounts := self.mounts;
+		mounts.push_back(Mount { prefix : normalized, segments, router });
+
+		return Self {
+			routes : self.routes,
+			mounts,
+			middlewares : self.middlewares,
+			statics : self.statics
 		};
 	};
 
@@ -177,6 +237,25 @@ impl Router {
 		if let .Some : let route <- fallback_route => {
 			if let .Some : let p <- fallback_params =>
 				req.params := p;
+
+			return Router.dispatch(self, req, route, self.middlewares);
+		};
+
+		for mount in self.mounts => {
+			if !mount_segments_match(req.segments, mount.segments) => continue;
+
+			req.path := strip_mount_prefix(req.path, mount.prefix);
+			req.segments := req.segments[len(mount.segments)..len(req.segments)]!;
+			req.params := list:<str>[];
+
+			let handler := fn (r : HttpRequest) -> str!HttpResponse =>
+				return mount.router.handle(r);
+
+			let route := Route {
+				method : list:<HttpMethod>[],
+				segments : list:<str>[],
+				handler
+			};
 
 			return Router.dispatch(self, req, route, self.middlewares);
 		};
