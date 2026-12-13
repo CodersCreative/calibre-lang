@@ -69,10 +69,19 @@ impl Http {
 				return ok(null);
 			};
 
-			let keep_alive := req.should_keep_alive();
-
-			let resp : HttpResponse = try handler(req) =>
+			let mut resp : HttpResponse = try handler(req) =>
 				HttpResponse.new(HttpStatus.InternalServerError, "internal server error");
+
+			let keep_alive := req.should_keep_alive()
+				&& (resp.status as! uint) != 101u
+				&& !resp.headers.has_connection("close");
+
+			if (resp.status as! uint) != 101u => {
+				if !keep_alive =>
+					resp := resp.with_connection("close");
+				else if starts_with(req.version, "HTTP/1.0") =>
+					resp := resp.with_connection("keep-alive");
+			};
 
 			let _ := try resp.write(stream, req.method) => {
 				try stream.close();

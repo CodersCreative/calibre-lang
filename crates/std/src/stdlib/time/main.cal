@@ -1,8 +1,98 @@
 type DateTime := struct { ms : uint };
 type Duration := struct { ms : uint };
 
+type DateParts := struct { year month day hour minute second weekday unix_secs : uint };
+
+const ISO8601_FORMAT := "%Y-%m-%dT%H:%M:%SZ";
+const RFC2822_FORMAT := "%a, %d %b %Y %H:%M:%S +0000";
+
+// From https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Date
+const HTTP_DATE_FORMAT := "%a, %d %b %Y %H:%M:%S GMT";
+
+const WEEKDAYS := ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAYS_LONG := ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS_LONG := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// Ideally there would be a way to impl this on all types and just have it be available at all times
+// but such a feature would probably not be worth it long term...
+const pad_left := fn<T>(value : T, width : uint, filler : str = "0") -> str => {
+	return (value as! str).pad_left(width, filler);
+};
+
+impl DateParts {
+	@pure
+	const from_unix_ms := fn (ms : uint) -> DateParts => {
+		let secs := ms / 1000u;
+		let days := secs / 86400u;
+		let rem := secs - days * 86400u;
+		let hour := rem / 3600u;
+		let minute := (rem - hour * 3600u) / 60u;
+		let second := rem - hour * 3600u - minute * 60u;
+
+		let z := days + 719468u;
+		let era := z / 146097u;
+		let doe := z - era * 146097u;
+		let yoe := (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u;
+		let doy := doe - (365u * yoe + yoe / 4u - yoe / 100u);
+		let mp := (5u * doy + 2u) / 153u;
+		let day := doy - (153u * mp + 2u) / 5u + 1u;
+		let mut month := mp + 3u;
+
+		if mp >= 10u =>
+			month := mp - 9u;
+
+		let mut year := yoe + era * 400u;
+
+		if month <= 2u =>
+			year += 1u;
+
+		let weekday := (days + 4u) % 7u;
+
+		return DateParts {
+			year,
+			month,
+			day,
+			hour,
+			minute,
+			second,
+			weekday,
+			unix_secs : ms / 1000u
+		};
+	};
+
+	@pure
+	const format := fn (self : DateParts, directive : char) -> str => {
+		match directive {
+			'Y' => return pad_left(self.year, 4u),
+			'y' => return pad_left(self.year % 100u, 2u),
+			'm' => return pad_left(self.month, 2u),
+			'd' => return pad_left(self.day, 2u),
+			'e' => return pad_left(self.day, 2u, " "),
+			'H' => return pad_left(self.hour, 2u),
+			'M' => return pad_left(self.minute, 2u),
+			'S' => return pad_left(self.second, 2u),
+			'F' => return pad_left(self.year, 4u) & "-" & pad_left(self.month, 2u) & "-" & pad_left(self.day, 2u),
+			'T' => return pad_left(self.hour, 2u) & ":" & pad_left(self.minute, 2u) & ":" & pad_left(self.second, 2u),
+			'R' => return pad_left(self.hour, 2u) & ":" & pad_left(self.minute, 2u),
+			's' => return "" & self.unix_secs,
+			'a' => return WEEKDAYS[self.weekday]!,
+			'A' => return WEEKDAYS_LONG[self.weekday]!,
+			'b' => return MONTHS[self.month - 1u]!,
+			'B' => return MONTHS_LONG[self.month - 1u]!,
+			'z' => return "+0000",
+			'Z' => return "GMT",
+			'%' => return "%",
+			_ => return "%" & directive,
+		}
+	};
+}
+
 @overload("as") fn(self : DateTime) -> null!Duration => 
 	return ok(Duration {ms : self.ms});
+
+@overload("as") fn(self : DateTime) -> null!DateParts => 
+	return ok(DateParts.from_unix_ms(self.ms));
 
 @overload("+") fn(self : DateTime, duration : Duration) -> DateTime => 
 	return DateTime {
@@ -21,6 +111,14 @@ impl DateTime {
 	@pure
 	const to_unix_duration := fn (self : Self) -> Duration => return self as! Duration;
 
+	@pure
+	const to_unix_ms := fn (self : Self) -> uint =>
+		return self.ms;
+
+	@pure
+	const to_unix_s := fn (self : Self) -> uint =>
+		return self.ms / 1000u;
+
 	const now := fn -> Self =>
 		return DateTime { ms : unix_now() }
 
@@ -35,6 +133,34 @@ impl DateTime {
 		return Duration {
 			ms : self.ms - other.ms
 		}
+
+	@pure
+	const format := fn (self : Self, fmt : str = ISO8601_FORMAT) -> str => {
+		let parts := self as! DateParts;
+
+		let segments := fmt.split("%");
+		let mut result := segments[0]!;
+		let mut next_is_literal := false;
+
+		for i in 1..len(segments) => {
+			let segment := segments[i]!;
+
+			if next_is_literal => {
+				result &= segment;
+				next_is_literal := false;
+			} else if len(segment) = 0u => {
+				result &= "%";
+				next_is_literal := true;
+			} else => {
+				result &= parts.format(segment[0]!);
+
+				if len(segment) > 1u =>
+					result &= segment[1..len(segment)]!;
+			};
+		};
+
+		return result;
+	};
 }
 
 impl Duration {

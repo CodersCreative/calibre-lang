@@ -10,7 +10,7 @@ type HandlerWithStream := fn(HttpRequest, TcpStream) -> str!null;
 type Middleware := fn(HttpRequest, Handler) -> str!HttpResponse;
 
 type Route := struct {
-	method : HttpMethod?,
+	method : list:<HttpMethod>,
 	segments : list:<str>,
 	handler : Handler
 };
@@ -67,11 +67,11 @@ const match_segments := fn (route_segments : list:<str>, target_segments : list:
 };
 
 impl Router {
-	const route := fn (self : Self, method : HttpMethod?, path : str, handler : Handler) -> Self => {
+	const route := fn (self : Self, methods : list:<HttpMethod>, path : str, handler : Handler) -> Self => {
 		let mut routes := self.routes;
 		
 		routes.push_back(Route {
-			method,
+			method : methods,
 			segments : path_segments(path),
 			handler
 		});
@@ -84,25 +84,28 @@ impl Router {
 	};
 
 	const get := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route(some(HttpMethod.Get), path, handler);
+		return self.route([HttpMethod.Get], path, handler);
 
 	const head := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route(some(HttpMethod.Head), path, handler);
+		return self.route([HttpMethod.Head], path, handler);
 
 	const post := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route(some(HttpMethod.Post), path, handler);
+		return self.route([HttpMethod.Post], path, handler);
 
 	const put := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route(some(HttpMethod.Put), path, handler);
+		return self.route([HttpMethod.Put], path, handler);
 
 	const patch := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route(some(HttpMethod.Patch), path, handler);
+		return self.route([HttpMethod.Patch], path, handler);
 
 	const delete := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route(some(HttpMethod.Delete), path, handler);
+		return self.route([HttpMethod.Delete], path, handler);
+
+	const methods := fn (self : Self, methods : list:<HttpMethod>, path : str, handler : Handler) -> Self =>
+		return self.route(methods, path, handler);
 
 	const all := fn (self : Self, path : str, handler : Handler) -> Self =>
-		return self.route(none, path, handler);
+		return self.route(list:<HttpMethod>[], path, handler);
 
 	const use := fn (self : Self, middleware : Middleware) -> Self => {
 		let mut middlewares := self.middlewares;
@@ -140,27 +143,47 @@ impl Router {
 	};
 
 	const handle := fn (self : Self, mut req : HttpRequest) -> str!HttpResponse => {
-		let mut method_not_allowed := false;
+		let mut allowed := list:<str>[];
+		let mut fallback_route : Route? = none;
+		let mut fallback_params : list:<str>? = none;
 
 		for route in self.routes => {
 			let params := match_segments(route.segments, req.segments);
 
 			if params.is_none() => continue;
 
-			if let .Some : let route_method <- route.method =>
-				if route_method != req.method => {
-					method_not_allowed := true;
-					continue;
-				};
+			if len(route.method) = 0u || route.method.contains(req.method) => {
+				if let .Some : let p <- params =>
+					req.params := p;
 
-			if let .Some : let p <- params =>
+				return Router.dispatch(self, req, route, self.middlewares);
+			};
+
+			for m in route.method => {
+				let name := m as! str;
+
+				if !allowed.contains(name) =>
+					allowed <<= name;
+			};
+
+			if req.method = HttpMethod.Head
+				&& route.method.contains(HttpMethod.Get)
+				&& fallback_route.is_none() => {
+					fallback_route := some(route);
+					fallback_params := params;
+				};
+		};
+
+		if let .Some : let route <- fallback_route => {
+			if let .Some : let p <- fallback_params =>
 				req.params := p;
 
 			return Router.dispatch(self, req, route, self.middlewares);
 		};
 
-		if method_not_allowed =>
-			return ok(HttpResponse.new(HttpStatus.MethodNotAllowed, "method not allowed"));
+		if len(allowed) > 0u =>
+			return ok(HttpResponse.new(HttpStatus.MethodNotAllowed, "method not allowed")
+				.with_header("Allow", allowed.join(", ")));
 
 		for s in self.statics => {
 			if !path_matches_prefix(req.path, s.prefix) => continue;

@@ -49,7 +49,8 @@ impl Header {
 
 	const push := fn (self : Self.mut, name : str, value : str) => {
 		let mut data := list:<str>[h for h in self.data];
-		data <<= name.trim() & ": " & value.trim();
+		data <<= name.trim().replace("\r", "").replace("\n", "")
+			& ": " & value.trim().replace("\r", "").replace("\n", "");
 		self.data := data;
 	};
 
@@ -137,6 +138,16 @@ impl Header {
 		for raw in self.get_all("transfer-encoding") =>
 			for coding in raw.split(",") =>
 				if coding.trim().lowercase() = "chunked" => return true;
+
+		return false;
+	};
+
+	const has_connection := fn (self : Self, token : str) -> bool => {
+		let target := token.trim().lowercase();
+
+		for raw in self.get_all("connection") =>
+			for t in raw.split(",") =>
+				if t.trim().lowercase() = target => return true;
 
 		return false;
 	};

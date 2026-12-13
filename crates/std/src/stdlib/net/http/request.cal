@@ -3,6 +3,7 @@ import * from std::net::tcp;
 import * from header;
 import * from body;
 import * from method;
+import HttpStatus from status;
 
 type HttpRequest := struct {
 	method : HttpMethod,
@@ -76,6 +77,60 @@ const is_token := fn (text : str) -> bool => {
 	return true;
 };
 
+impl TcpStream {
+	const reject := fn (stream : TcpStream, status : HttpStatus) -> str!null => {
+		let code := status as! uint;
+		let reason := status as! str;
+		let mut out := "HTTP/1.1 " & code;
+
+		if len(reason) > 0u =>
+			out &= " " & reason;
+
+		out &= "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+		let _ := try stream.write(out);
+		return ok(null);
+	};
+}
+
+const valid_version := fn (version : str) -> bool => {
+	let parts := version.split("/");
+
+	if len(parts) != 2u || parts[0]! != "HTTP" =>
+		return false;
+
+	let v := parts[1]!.split(".");
+
+	if len(v) != 2u || len(v[0]!) != 1u || len(v[1]!) != 1u =>
+		return false;
+
+	return v[0]![0]! = '1' && v[1]![0]!.is_digit();
+};
+
+const origin_form := fn (raw_path : str) -> str => {
+	if !starts_with(raw_path, "http://") && !starts_with(raw_path, "https://") =>
+		return raw_path;
+
+	let rest := raw_path.split("://");
+
+	if len(rest) < 2u =>
+		return raw_path;
+
+	let segs := rest[1]!.split("/");
+
+	if len(segs) <= 1u =>
+		return "/";
+
+	let mut out := "/";
+
+	for i in 1..len(segs) => {
+		if i > 1 => out &= "/";
+		out &= segs[i]!;
+	};
+
+	return out;
+};
+
 impl HttpRequest {
 	const read := fn (stream : TcpStream, max_body_bytes : int = 0, max_headers : int = 0, max_header_line : int = 0) -> str!HttpRequest => {
 		let request_line := try read_line_capped(stream, max_header_line) =>
@@ -83,23 +138,29 @@ impl HttpRequest {
 
 		let tokens := non_empty_tokens(request_line.trim());
 
-		if len(tokens) != 3u =>
+		if len(tokens) != 3u => {
+			let _ := stream.reject(HttpStatus.BadRequest);
 			return err("invalid request line: " & request_line.trim());
+		};
 
 		let method := tokens[0]!;
 		let target := tokens[1]!;
 		let version := tokens[2]!;
 
-		if !is_token(method) =>
+		if !is_token(method) => {
+			let _ := stream.reject(HttpStatus.BadRequest);
 			return err("invalid http method: " & method);
+		};
 
 		let method : HttpMethod = try method as HttpMethod;
 
-		if !starts_with(version, "HTTP/") =>
+		if !valid_version(version) => {
+			let _ := stream.reject(HttpStatus.HTTPVersionNotSupported);
 			return err("unsupported http version: " & version);
+		};
 
 		let qp := target.split("?");
-		let raw_path := qp[0]!;
+		let raw_path := origin_form(qp[0]!);
 		let path := raw_path.percent_decode();
 		let segments := path_segments(raw_path);
 		let mut query := "";
@@ -109,7 +170,7 @@ impl HttpRequest {
 			query &= qp[i]!;
 		};
 
-		let mut raw_headers := list:<str>[];
+		let mut headers := list:<str>[];
 
 		for => {
 			let line := try read_line_capped(stream, max_header_line) =>
@@ -121,34 +182,61 @@ impl HttpRequest {
 
 			if max_headers > 0 => {
 				let cap := max_headers as! uint;
-				if len(raw_headers) >= cap =>
+				if len(headers) >= cap => {
+					let _ := stream.reject(HttpStatus.RequestHeaderFieldsTooLarge);
 					return err("too many headers");
+				};
 			};
 
 			let parts := line.split(":");
-			if len(parts) < 2u || len(parts[0]!.trim()) = 0u =>
+			if len(parts) < 2u || len(parts[0]!.trim()) = 0u => {
+				let _ := stream.reject(HttpStatus.BadRequest);
 				return err("malformed header line: " & line);
+			};
 
-			raw_headers <<= parts[0]!.trim() & ": " & header_value(line);
+			headers <<= parts[0]!.trim() & ": " & header_value(line);
 		};
 
-		let headers := Header { data : raw_headers };
+		let headers := Header { data : headers };
 
-		match headers["expect"] {
-			.Some : let v => {
-				if v.trim().lowercase() = "100-continue" =>
-					let _ := try stream.write("HTTP/1.1 100 Continue\r\n\r\n") =>
-						return err("failed to send 100 continue");
-			},
-			_ => {},
+		if !starts_with(version, "HTTP/1.0") && headers["host"].is_none() => {
+			let _ := stream.reject(HttpStatus.BadRequest);
+			return err("missing host header");
+		};
+
+		let mut expect_continue := false;
+		let mut expect_unsupported := false;
+
+		for raw in headers.get_all("expect") =>
+			for token in raw.split(",") => {
+				let t := token.trim().lowercase();
+
+				if len(t) = 0u => continue;
+
+				if t = "100-continue" =>
+					expect_continue := true;
+				else =>
+					expect_unsupported := true;
+			};
+
+		if expect_continue => {
+			let _ := try stream.write("HTTP/1.1 100 Continue\r\n\r\n") =>
+				return err("failed to send 100 continue");
+		};
+
+		if expect_unsupported => {
+			let _ := stream.reject(HttpStatus.ExpectationFailed);
+			return err("unsupported expect header");
 		};
 
 		let encodings := headers.transfer_encodings();
 		let mut chunked := false;
 
 		for coding in encodings => {
-			if coding != "chunked" =>
+			if coding != "chunked" => {
+				let _ := stream.reject(HttpStatus.NotImplemented);
 				return err("unsupported transfer-encoding: " & coding);
+			};
 
 			chunked := true;
 		};
@@ -159,12 +247,16 @@ impl HttpRequest {
 			let text := raw.trim();
 			let pres : str!uint = text as uint;
 
-			let parsed := try pres =>
+			let parsed := try pres => {
+				let _ := stream.reject(HttpStatus.BadRequest);
 				return err("invalid content-length: " & text)
+			};
 
 			if let .Some : let e <- content_length => {
-				if e != parsed =>
+				if e != parsed => {
+					let _ := stream.reject(HttpStatus.BadRequest);
 					return err("conflicting content-length headers");
+				};
 			} else => {
 				content_length := some(parsed);
 			};
@@ -184,8 +276,10 @@ impl HttpRequest {
 
 				if max_body_bytes > 0 => {
 					let cap := max_body_bytes as! uint;
-					if content_length > cap =>
+					if content_length > cap => {
+						let _ := stream.reject(HttpStatus.RequestEntityTooLarge);
 						return err("request body too large");
+					};
 				};
 
 				if content_length > 0u => {
@@ -233,18 +327,11 @@ impl HttpRequest {
 	};
 
 	const should_keep_alive := fn (self : HttpRequest) -> bool => {
-		match self.headers["connection"] {
-			.Some : let x => {
-				let x := x.lowercase();
+		if self.headers.has_connection("close") =>
+			return false;
 
-				if x.contains("close") =>
-					return false;
-
-				if x.contains("keep-alive") =>
-					return true;
-			},
-			_ => {},
-		};
+		if self.headers.has_connection("keep-alive") =>
+			return true;
 
 		return !starts_with(self.version, "HTTP/1.0");
 	};

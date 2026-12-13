@@ -142,7 +142,8 @@ const dir_listing_response := fn (dir : Path, url_path : str, show_parent : bool
 impl StaticFiles {
 	const serve := fn (self : Self, req : HttpRequest) -> str!HttpResponse => {
 		if req.method != HttpMethod.Get && req.method != HttpMethod.Head =>
-			return ok(HttpResponse.new(HttpStatus.MethodNotAllowed, "method not allowed"));
+			return ok(HttpResponse.new(HttpStatus.MethodNotAllowed, "method not allowed")
+				.with_header("Allow", "GET, HEAD"));
 
 		let relative := req.path.strip_prefix(self.prefix).strip_prefix("/");
 

@@ -1,6 +1,7 @@
 import * from std::str;
 import * from std::net::tcp;
 import * from std::compression;
+import (DateTime, HTTP_DATE_FORMAT) from std::time;
 import * from header;
 import * from body;
 import * from status;
@@ -85,6 +86,14 @@ impl HttpResponse {
 
 	const with_chunked := fn (self : Self) -> Self =>
 		return self.with_header("Transfer-Encoding", "chunked");
+
+	const with_connection := fn (self : Self, value : str) -> Self =>
+		return Self {
+			status : self.status,
+			headers : self.headers.set("Connection", value),
+			body : self.body,
+			body_bytes : self.body_bytes
+		};
 
 	const redirect := fn (status : HttpStatus, url : str) -> Self =>
 		return Self { status : status, headers : Header.default(), body : "", body_bytes : none }.with_header("Location", url);
@@ -178,6 +187,9 @@ impl HttpResponse {
 		
 		out &= "\r\n";
 
+		if !self.headers.has("date") =>
+			out &= "Date: " & DateTime.now().format(HTTP_DATE_FORMAT) & "\r\n";
+
 		for h in self.headers.data =>
 			out &= h & "\r\n";
 
@@ -225,9 +237,23 @@ impl HttpResponse {
 				return ok(n);
 			};
 
-			let h : uint = try tcp_write(stream.inner, head);
-			let n : uint = try tcp_write_bytes(stream.inner, bytes);
-			return ok(h + n);
+			let mut n : uint = try tcp_write(stream.inner, head);
+
+			if self.headers.is_chunked() => {
+				let h : uint = try tcp_write(stream.inner, format_digits(len(bytes), 16u, HEX_DIGITS) & "\r\n");
+				n += h;
+
+				let b : uint = try tcp_write_bytes(stream.inner, bytes);
+				n += b;
+
+				let t : uint = try tcp_write(stream.inner, "\r\n0\r\n\r\n");
+				n += t;
+
+				return ok(n);
+			};
+
+			let b : uint = try tcp_write_bytes(stream.inner, bytes);
+			return ok(n + b);
 		};
 
 		let n : uint = try tcp_write(stream.inner, self.build_for(method));
@@ -272,12 +298,14 @@ impl HttpResponse {
 
 	@pure
 	const reusable := fn (self : HttpResponse, method : HttpMethod) -> bool => {
-		if (self.status as! uint) = 101u => return false;
+		if (self.status as! uint) = 101u =>
+			return false;
 
-		if let .Some : let c <- self.headers["connection"] =>
-			if c.lowercase().contains("close") => return false;
+		if self.headers.has_connection("close") =>
+			return false;
 
-		if self.headers.is_chunked() || self.headers.has("content-length") => return true;
+		if self.headers.is_chunked() || self.headers.has("content-length") =>
+			return true;
 
 		return self.status.has_no_body(method);
 	};

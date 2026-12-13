@@ -214,4 +214,24 @@ impl str {
 
 	@pure
 	const percent_decode := fn (self : str) -> str => return percent_decode(self);
+
+	@pure
+	const pad_left := fn (mut self : str, width : uint, filler : str) -> str => {
+		for width => {
+			if len(self) >= width => break;
+			self := filler & self;
+		};
+
+		return self;
+	};
+
+	@pure
+	const pad_right := fn (mut self : str, width : uint, filler : str) -> str => {
+		for width => {
+			if len(self) >= width => break;
+			self := self & filler;
+		};
+
+		return self;
+	};
 };
