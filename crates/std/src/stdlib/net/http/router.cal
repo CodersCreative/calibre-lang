@@ -163,16 +163,16 @@ impl Router {
 		};
 	};
 
-	const dispatch := fn (self : Self, req : HttpRequest, next : Handler, mut rest : list:<Middleware>) -> str!HttpResponse => {
+	const dispatch := fn (self : Self, req : HttpRequest, route : Route, mut rest : list:<Middleware>) -> str!HttpResponse => {
 		let middleware := rest.pop_front();
 
 		if let .Some : let middleware <- middleware => {
 			let cont := fn (r : HttpRequest) -> str!HttpResponse =>
-				return Router.dispatch(self, r, next, rest);
+				return Router.dispatch(self, r, route, rest);
 
 			return middleware(req, cont);
 		} else => {
-			return next(req);
+			return route.handler(req);
 		};
 	};
 
@@ -193,7 +193,7 @@ impl Router {
 			if let .Some : let p <- params =>
 				req.params := p;
 
-			return Router.dispatch(self, req, route.handler, self.middlewares);
+			return Router.dispatch(self, req, route, self.middlewares);
 		};
 
 		if method_not_allowed =>
