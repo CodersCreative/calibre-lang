@@ -386,6 +386,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_str_ends_with",
             ptr: native::str::calibre_str_ends_with as *const u8,
         },
+        RuntimeSymbol {
+            name: "calibre_str_percent_decode",
+            ptr: native::str::calibre_str_percent_decode as *const u8,
+        },
         // native crypto
         RuntimeSymbol {
             name: "calibre_crypto_sha256",

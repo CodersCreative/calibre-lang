@@ -157,6 +157,11 @@ impl ParserDataType {
                     ParserInnerType::Bool,
                 ),
                 (
+                    "str.percent_decode",
+                    vec![ParserInnerType::Str],
+                    ParserInnerType::Str,
+                ),
+                (
                     "str.char_lowercase",
                     vec![ParserInnerType::Char],
                     ParserInnerType::Char,

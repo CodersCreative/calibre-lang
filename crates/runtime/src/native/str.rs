@@ -80,3 +80,43 @@ pub extern "C" fn calibre_str_ends_with(text: *mut GcString, suffix: *mut GcStri
 
     unsafe { (*text).data.ends_with((*suffix).data.as_str()) }
 }
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_str_percent_decode(text: *mut GcString) -> *mut GcString {
+    if text.is_null() {
+        return text;
+    }
+
+    unsafe {
+        let bytes = (*text).data.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+
+        while i < bytes.len() {
+            if bytes[i] == b'%' && i + 2 < bytes.len() {
+                if let (Some(h), Some(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                    out.push(h << 4 | l);
+                    i += 3;
+                    continue;
+                }
+            }
+
+            out.push(bytes[i]);
+            i += 1;
+        }
+
+        GcString {
+            data: String::from_utf8_lossy(&out).to_string(),
+        }
+        .alloc()
+    }
+}

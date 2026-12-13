@@ -3,7 +3,7 @@ import * from std::net::tcp;
 import * from std::net::uri;
 import (Mutex) from std::async;
 import (Duration) from std::time;
-import (Header, header_name) from header;
+import (Header, header_name, header_value) from header;
 import * from method;
 import * from response;
 
@@ -26,6 +26,13 @@ type Http := struct;
 const DEFAULT_REDIRECTS := 10;
 const NO_TIMEOUT := Duration.from_ms(0);
 
+const is_hop_by_hop := fn (name : str) -> bool => {
+	return name = "connection" || name = "keep-alive"
+		|| name = "proxy-authenticate" || name = "proxy-authorization"
+		|| name = "te" || name = "trailer" || name = "transfer-encoding"
+		|| name = "upgrade";
+};
+
 const build_request := fn (
 	method : HttpMethod,
 	authority : str,
@@ -36,6 +43,16 @@ const build_request := fn (
 ) -> str => {
 	let mut req := method & " " & target & " HTTP/1.1\r\n";
 
+	let mut nominated := list:<str>[];
+
+	for h in headers.data => {
+		if header_name(h) = "connection" =>
+			for token in header_value(h).split(",") => {
+				let t := token.trim().lowercase();
+				if len(t) > 0u => nominated <<= t;
+			};
+	};
+
 	let mut wrote_host := false;
 	let mut wrote_length := false;
 
@@ -45,7 +62,7 @@ const build_request := fn (
 		if name = "host" => {
 			wrote_host := true;
 			req &= h & "\r\n";
-		} else if name != "content-length" && name != "connection" =>
+		} else if name != "content-length" && !is_hop_by_hop(name) && !(name in nominated) =>
 			req &= h & "\r\n";
 	};
 

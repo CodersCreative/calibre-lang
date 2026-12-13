@@ -25,6 +25,22 @@ const hello := fn (req : HttpRequest) -> str!HttpResponse =>
 	return ok(HttpResponse.new(HttpStatus.OK, "hello from calibre http server")
 		.with_content_type(MimeType.Text));
 
+const user_profile := fn (req : HttpRequest) -> str!HttpResponse => {
+	if let .Some : let id <- req.param("id") =>
+		return ok(HttpResponse.new(HttpStatus.OK, "user id = " & id)
+			.with_content_type(MimeType.Text));
+
+	return ok(HttpResponse.new(HttpStatus.BadRequest, "missing id"));
+};
+
+const file_download := fn (req : HttpRequest) -> str!HttpResponse => {
+	if let .Some : let rest <- req.param("*") =>
+		return ok(HttpResponse.new(HttpStatus.OK, "serving: " & rest)
+			.with_content_type(MimeType.Text));
+
+	return ok(HttpResponse.new(HttpStatus.BadRequest, "missing path"));
+};
+
 const main := fn => {
 	let router := Router.default()
 		.use(log_request)
@@ -32,6 +48,8 @@ const main := fn => {
 		.post("/echo", echo)
 		.get("/echo", hello)
 		.all("/head", head)
+		.get("/users/:id", user_profile)
+		.get("/files/*", file_download)
 		.get("/", hello)
 		.get("/raw", hello);
 
@@ -69,6 +87,16 @@ const main := fn => {
 	// HEAD
 	let resp := try client.head("/head") : e => panic(e);
 	print("head => status " & (resp.status as! uint) & " body len " & len(resp.body));
+
+	// Args
+	let resp := try client.get("/users/42") : e => panic(e);
+	print("param => " & resp.body);
+
+	let resp := try client.get("/files/css/site/main.css") : e => panic(e);
+	print("wildcard => " & resp.body);
+
+	let resp := try client.get("/users/john%20doe") : e => panic(e);
+	print("decoded => " & resp.body);
 
 	// GET 
 	let resp := try Http.get("http://127.0.0.1:41001/echo?x=1") : e => panic(e);

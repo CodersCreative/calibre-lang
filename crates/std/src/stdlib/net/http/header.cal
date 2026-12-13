@@ -123,7 +123,7 @@ impl Header {
 		let mut out := "";
 		
 		for h in self.data => {
-			out &= h & "\n";
+			out &= h & "\r\n";
 		};
 
 		return out;

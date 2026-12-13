@@ -107,10 +107,25 @@ impl HttpResponse {
 				let values := headers.get_all("content-length");
 
 				if len(values) > 0u => {
-					let n := values[0]!.trim() as! uint;
+					let mut expected : uint? = none;
 
-					body := try stream.read_exact(n) =>
-						return err("failed to read body");
+					for raw in values => {
+						let text := raw.trim();
+
+						let value := try text as uint =>
+							return err("invalid content-length: " & text)
+
+						if let .Some : let e <- expected => {
+							if e != value =>
+								return err("conflicting content-length headers");
+						} else => {
+							expected := some(value);
+						};
+					};
+
+					if let .Some : let n <- expected =>
+						body := try stream.read_exact(n) =>
+							return err("failed to read body");
 				} else => {
 					body := try stream.read_close_delimited() =>
 						return err("failed to read body");

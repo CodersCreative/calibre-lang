@@ -861,6 +861,14 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     typed_return: Some(MirDataType::Bool),
                 },
             ),
+            (
+                "calibre_str_percent_decode",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Str),
+                },
+            ),
             // crypto
             (
                 "calibre_crypto_sha256",
@@ -2172,6 +2180,7 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("str.contains", "calibre_str_contains"),
             ("str.starts_with", "calibre_str_starts_with"),
             ("str.ends_with", "calibre_str_ends_with"),
+            ("str.percent_decode", "calibre_str_percent_decode"),
             ("str.char_lowercase", "calibre_str_char_lowercase"),
             ("str.char_uppercase", "calibre_str_char_uppercase"),
             // crypto

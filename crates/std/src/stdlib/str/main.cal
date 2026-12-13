@@ -222,5 +222,8 @@ impl str {
 				return some(i as! int);
 
 		return none;
-	}
+	};
+
+	@pure
+	const percent_decode := fn (self : str) -> str => return percent_decode(self);
 };

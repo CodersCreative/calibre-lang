@@ -11,7 +11,23 @@ type HttpRequest := struct {
 	version : str,
 	headers : Header,
 	body : str,
-	has_body : bool
+	has_body : bool,
+	segments : list:<str>,
+	params : list:<str>
+};
+
+const path_segments := fn (raw_path : str) -> list:<str> => {
+	let mut p := raw_path;
+
+	if p.starts_with("/") =>
+		p := p[1..len(p)]!;
+
+	let mut out := list:<str>[];
+
+	for seg in p.split("/") =>
+		out <<= seg.percent_decode();
+
+	return out;
 };
 
 const is_token_char := fn (c : char) -> bool => {
@@ -83,7 +99,9 @@ impl HttpRequest {
 			return err("unsupported http version: " & version);
 
 		let qp := target.split("?");
-		let path := qp[0]!;
+		let raw_path := qp[0]!;
+		let path := raw_path.percent_decode();
+		let segments := path_segments(raw_path);
 		let mut query := "";
 
 		for i in 1..len(qp) => {
@@ -185,7 +203,25 @@ impl HttpRequest {
 			headers,
 			body,
 			has_body,
+			segments,
+			params : list:<str>[]
 		});
+	};
+
+	const param := fn (self : Self, name : str) -> str? => {
+		let mut i := 0u;
+
+		for => {
+			if i + 1u >= len(self.params) =>
+				break;
+
+			if self.params[i]! = name =>
+				return some(self.params[i + 1u]!);
+
+			i += 2u;
+		};
+
+		return none;
 	};
 
 	const header := fn (self : Self, name : str) -> str? =>

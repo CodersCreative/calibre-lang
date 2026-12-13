@@ -96,7 +96,7 @@ const handle_request := fn (raw : str, base_url : str, api_key : str, default_mo
 	headers.push("Authorization", "Bearer " & api_key);
 	headers.push("Content-Type", "application/json");
 
-	let resp : HttpResponse = try Http.request("POST", base_url & "/chat/completions", body, headers) : e =>
+	let resp : HttpResponse = try Http.request(HttpMethod.Post, base_url & "/chat/completions", body, headers) : e =>
 		return error_json("upstream request failed: " & e);
 
 	let resp_json : JsonValue = try JsonValue.parse(resp.body) =>

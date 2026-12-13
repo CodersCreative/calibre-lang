@@ -12,7 +12,7 @@ type Middleware := fn(HttpRequest, Handler) -> str!HttpResponse;
 
 type Route := struct {
 	method : HttpMethod?,
-	path : str,
+	segments : list:<str>,
 	handler : Handler
 };
 
@@ -26,6 +26,49 @@ type Router := struct {
 	routes : list:<Route>,
 	middlewares : list:<Middleware>,
 	statics : list:<StaticRoute>
+};
+
+const match_segments := fn (route_segments : list:<str>, target_segments : list:<str>) -> list:<str>? => {
+	let mut params := list:<str>[];
+	let mut i := 0;
+
+	for segment in route_segments => {
+		if segment = "*" => {
+			let mut rest := "";
+			let mut first := true;
+
+			for j in i..len(target_segments) => {
+				if !first => rest &= "/";
+				rest &= target_segments[j]!;
+				first := false;
+			};
+
+			params <<= "*";
+			params <<= rest;
+
+			return some(params);
+		};
+
+		if i >= len(target_segments) =>
+			return none;
+
+		let target := target_segments[i]!;
+
+		if segment.starts_with(":") && len(segment) > 1 => {
+			params <<= segment[1..len(segment)]!;
+			params <<= target;
+		} else => {
+			if segment != target =>
+				return none;
+		};
+
+		i += 1;
+	};
+
+	if i != len(target_segments) =>
+		return none;
+
+	return some(params);
 };
 
 const path_matches_prefix := fn (path : str, prefix : str) -> bool => {
@@ -63,7 +106,12 @@ const serve_static := fn (dir : str, url_path : str, prefix : str) -> str!HttpRe
 impl Router {
 	const route := fn (self : Self, method : HttpMethod?, path : str, handler : Handler) -> Self => {
 		let mut routes := self.routes;
-		routes.push_back(Route { method, path, handler });
+		
+		routes.push_back(Route {
+			method,
+			segments : path_segments(path),
+			handler
+		});
 
 		return Self {
 			routes,
@@ -128,17 +176,22 @@ impl Router {
 		};
 	};
 
-	const handle := fn (self : Self, req : HttpRequest) -> str!HttpResponse => {
+	const handle := fn (self : Self, mut req : HttpRequest) -> str!HttpResponse => {
 		let mut method_not_allowed := false;
 
 		for route in self.routes => {
-			if route.path != req.path => continue;
+			let params := match_segments(route.segments, req.segments);
+
+			if params.is_none() => continue;
 
 			if let .Some : let route_method <- route.method =>
 				if route_method != req.method => {
 					method_not_allowed := true;
 					continue;
 				};
+
+			if let .Some : let p <- params =>
+				req.params := p;
 
 			return Router.dispatch(self, req, route.handler, self.middlewares);
 		};

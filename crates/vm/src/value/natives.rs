@@ -48,6 +48,10 @@ impl RuntimeValue {
                 ("str.contains", Arc::new(stdlib::str::StrContains)),
                 ("str.starts_with", Arc::new(stdlib::str::StrStartsWith)),
                 ("str.ends_with", Arc::new(stdlib::str::StrEndsWith)),
+                (
+                    "str.percent_decode",
+                    Arc::new(stdlib::str::StrPercentDecode),
+                ),
                 ("str.char_lowercase", Arc::new(stdlib::str::CharLowercase)),
                 ("str.char_uppercase", Arc::new(stdlib::str::CharUppercase)),
                 ("env.get_all", Arc::new(stdlib::env::EnvGetAll)),
