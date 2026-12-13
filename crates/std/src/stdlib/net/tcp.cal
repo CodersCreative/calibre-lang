@@ -34,6 +34,9 @@ impl Tls {
 		let inner : host = try tls_connect_timeout(host, port, timeout.as_ms() as! int);
 		return ok(TcpStream { inner });
 	};
+
+	const accept := fn (stream : TcpStream, cert : str, key : str) -> str!null =>
+		return tls_accept(stream.inner, cert, key);
 };
 
 impl TcpStream {
@@ -243,6 +246,12 @@ impl TcpListener {
 	const accept := fn (self : TcpListener) -> str!TcpStream => {
 		let inner : host = try tcp_accept(self.inner);
 		return ok(TcpStream { inner });
+	};
+
+	const accept_tls := fn (self : TcpListener, cert : str, key : str) -> str!TcpStream => {
+		let stream := try self.accept();
+		try Tls.accept(stream, cert, key);
+		return ok(stream);
 	};
 
 	const close := fn (self : TcpListener) -> str!null => {

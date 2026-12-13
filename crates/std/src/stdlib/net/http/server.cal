@@ -16,7 +16,9 @@ type ServeOptions := struct {
 	max_body_bytes : int,
 	max_headers : int,
 	max_header_line : int,
-	idle_timeout : Duration = Duration.from_ms(0)
+	idle_timeout : Duration = Duration.from_ms(0),
+	tls_cert : str = "",
+	tls_key : str = ""
 };
 
 impl Http {
@@ -50,6 +52,12 @@ impl Http {
 		return Http.serve_connection_with_options(stream, handler, ServeOptions.default());
 
 	const serve_connection_with_options := fn (stream : TcpStream, handler : Handler, options : ServeOptions) -> str!null => {
+		if !options.tls_cert.is_empty() =>
+			let _ := try Tls.accept(stream, options.tls_cert, options.tls_key) => {
+				try stream.close();
+				return ok(null);
+			};
+
 		for => {
 			let req : HttpRequest = try HttpRequest.read(
 				stream,
@@ -103,12 +111,15 @@ impl Http {
 		return ok(null);
 	};
 
-	const serve := fn (listener : TcpListener, handler : Handler) -> str!null => {
+	const serve := fn (listener : TcpListener, handler : Handler) -> str!null =>
+		return Http.serve_with_options(listener, handler, ServeOptions.default());
+
+	const serve_with_options := fn (listener : TcpListener, handler : Handler, options : ServeOptions) -> str!null => {
 		for => {
 			let stream := try listener.accept() =>
 				return err("tcp accept failed");
 
-			let _ := Http.serve_connection(stream, handler);
+			let _ := Http.serve_connection_with_options(stream, handler, options);
 		};
 	};
 
@@ -116,6 +127,31 @@ impl Http {
 		for => {
 			let stream := try listener.accept() =>
 				return err("tcp accept failed");
+
+			let _ := Http.serve_connection_with_stream(stream, handler);
+		};
+	};
+
+	const serve_https := fn (listener : TcpListener, handler : Handler, cert : str, key : str) -> str!null =>
+		return Http.serve_with_options(listener, handler, ServeOptions {
+			max_connections : 0,
+			max_body_bytes : 0,
+			max_headers : 0,
+			max_header_line : 0,
+			idle_timeout : Duration.from_ms(0),
+			tls_cert : cert,
+			tls_key : key
+		});
+
+	const serve_https_with_stream := fn (listener : TcpListener, handler : HandlerWithStream, cert : str, key : str) -> str!null => {
+		for => {
+			let stream := try listener.accept() =>
+				return err("tcp accept failed");
+
+			let _ := try Tls.accept(stream, cert, key) => {
+				let _ := stream.close();
+				continue;
+			};
 
 			let _ := Http.serve_connection_with_stream(stream, handler);
 		};

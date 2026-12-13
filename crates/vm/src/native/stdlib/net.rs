@@ -9,8 +9,10 @@ use crate::{
     },
     value::{GcVec, RuntimeValue},
 };
-use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+use rustls::server::ServerConfig;
+use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConnection, StreamOwned};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -34,6 +36,8 @@ fn key_for(host: &str, port: isize) -> String {
 pub enum HostStream {
     Tcp(TcpStream),
     Tls(Box<StreamOwned<ClientConnection, TcpStream>>),
+    TlsServer(Box<StreamOwned<ServerConnection, TcpStream>>),
+    Empty,
 }
 
 impl Debug for HostStream {
@@ -41,8 +45,14 @@ impl Debug for HostStream {
         match self {
             HostStream::Tcp(_) => f.write_str("HostStream::Tcp(...)"),
             HostStream::Tls(_) => f.write_str("HostStream::Tls(...)"),
+            HostStream::TlsServer(_) => f.write_str("HostStream::TlsServer(...)"),
+            HostStream::Empty => f.write_str("HostStream::Empty"),
         }
     }
+}
+
+fn closed_stream() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::NotConnected, "stream is closed")
 }
 
 impl HostStream {
@@ -50,6 +60,8 @@ impl HostStream {
         match self {
             HostStream::Tcp(s) => s.local_addr(),
             HostStream::Tls(s) => s.sock.local_addr(),
+            HostStream::TlsServer(s) => s.sock.local_addr(),
+            HostStream::Empty => Err(closed_stream()),
         }
     }
 
@@ -57,6 +69,8 @@ impl HostStream {
         match self {
             HostStream::Tcp(s) => s.peer_addr(),
             HostStream::Tls(s) => s.sock.peer_addr(),
+            HostStream::TlsServer(s) => s.sock.peer_addr(),
+            HostStream::Empty => Err(closed_stream()),
         }
     }
 
@@ -67,6 +81,11 @@ impl HostStream {
                 s.conn.send_close_notify();
                 s.sock.shutdown(how)
             }
+            HostStream::TlsServer(s) => {
+                s.conn.send_close_notify();
+                s.sock.shutdown(how)
+            }
+            HostStream::Empty => Ok(()),
         }
     }
 
@@ -80,6 +99,11 @@ impl HostStream {
                 s.sock.set_read_timeout(timeout)?;
                 s.sock.set_write_timeout(timeout)
             }
+            HostStream::TlsServer(s) => {
+                s.sock.set_read_timeout(timeout)?;
+                s.sock.set_write_timeout(timeout)
+            }
+            HostStream::Empty => Ok(()),
         }
     }
 }
@@ -89,6 +113,8 @@ impl Read for HostStream {
         match self {
             HostStream::Tcp(s) => s.read(buf),
             HostStream::Tls(s) => s.read(buf),
+            HostStream::TlsServer(s) => s.read(buf),
+            HostStream::Empty => Err(closed_stream()),
         }
     }
 }
@@ -98,6 +124,8 @@ impl Write for HostStream {
         match self {
             HostStream::Tcp(s) => s.write(buf),
             HostStream::Tls(s) => s.write(buf),
+            HostStream::TlsServer(s) => s.write(buf),
+            HostStream::Empty => Err(closed_stream()),
         }
     }
 
@@ -105,6 +133,8 @@ impl Write for HostStream {
         match self {
             HostStream::Tcp(s) => s.flush(),
             HostStream::Tls(s) => s.flush(),
+            HostStream::TlsServer(s) => s.flush(),
+            HostStream::Empty => Ok(()),
         }
     }
 }
@@ -398,6 +428,87 @@ impl NativeFunction for TlsConnectTimeout {
             port,
             Some(Duration::from_millis(timeout_ms.max(0) as u64)),
         )))
+    }
+}
+
+fn tls_server_config(cert: &str, key: &str) -> Result<Arc<ServerConfig>, String> {
+    let certs = CertificateDer::pem_slice_iter(cert.as_bytes())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("failed to parse tls certificate: {e}"))?;
+
+    if certs.is_empty() {
+        return Err("tls certificate contained no certificates".to_string());
+    }
+
+    let key = PrivateKeyDer::from_pem_slice(key.as_bytes())
+        .map_err(|e| format!("failed to parse tls private key: {e}"))?;
+
+    let config = ServerConfig::builder_with_provider(
+        rustls::crypto::aws_lc_rs::default_provider().into(),
+    )
+    .with_safe_default_protocol_versions()
+    .map_err(|e| format!("failed to configure tls protocol versions: {e}"))?
+    .with_no_client_auth()
+    .with_single_cert(certs, key)
+    .map_err(|e| format!("failed to configure tls server certificate: {e}"))?;
+
+    Ok(Arc::new(config))
+}
+
+fn tls_accept(stream: &mut HostStream, cert: &str, key: &str) -> Result<(), String> {
+    let config = tls_server_config(cert, key)?;
+
+    let old = std::mem::replace(stream, HostStream::Empty);
+
+    let mut tcp = match old {
+        HostStream::Tcp(tcp) => tcp,
+        other => {
+            *stream = other;
+            return Err("tls_accept requires a plain tcp stream".to_string());
+        }
+    };
+
+    let mut conn = ServerConnection::new(config)
+        .map_err(|e| format!("failed to create tls server connection: {e}"))?;
+
+    match conn.complete_io(&mut tcp) {
+        Ok(_) => {
+            *stream = HostStream::TlsServer(Box::new(StreamOwned::new(conn, tcp)));
+            Ok(())
+        }
+        Err(e) => {
+            *stream = HostStream::Tcp(tcp);
+            Err(format!("tls handshake failed: {e}"))
+        }
+    }
+}
+
+pub struct TlsAccept;
+
+impl NativeFunction for TlsAccept {
+    fn name(&self) -> String {
+        String::from("net.tls_accept")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[3])?;
+
+        let key = resolve_str(env, pop_or_null(&mut args))?.to_string();
+        let cert = resolve_str(env, pop_or_null(&mut args))?.to_string();
+        let stream = resolve_host(env, pop_or_null(&mut args))?;
+
+        let result = {
+            let mut guard = stream.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+
+            let stream = guard
+                .as_any_mut()
+                .downcast_mut::<HostTcpStream>()
+                .ok_or_else(|| RuntimeError::Io(String::from("Downcasted to wrong type")))?;
+
+            tls_accept(&mut stream.0, &cert, &key).map(|_| RuntimeValue::Null)
+        };
+
+        Ok(RuntimeValue::result(result))
     }
 }
 
