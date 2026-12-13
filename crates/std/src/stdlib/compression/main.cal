@@ -1,3 +1,5 @@
+import * from std::str;
+
 type CompressionFormat := enum {
 	@default
 	Gzip,
@@ -14,9 +16,9 @@ type CompressionFormat := enum {
 
 @pure
 @overload("as") fn (self : CompressionFormat) -> null!str => match self {
-	.Gzip => ok("gzip"),
-	.Zlib => ok("zlib"),
-	.Deflate => ok("deflate"),
+	.Gzip => return ok("gzip"),
+	.Zlib => return ok("zlib"),
+	.Deflate => return ok("deflate"),
 }
 
 type Compression := struct;
@@ -27,11 +29,16 @@ const LEVEL_FASTEST := 1;
 const LEVEL_BEST := 9;
 
 impl Compression {
-	const compress := fn<T>(format : CompressionFormat, data : T>, level : int = 6) -> str!list:<byte> =>
+	const compress := fn<T>(format : CompressionFormat, data : T, level : int = 6) -> str!list:<byte> =>
 		return compress(format as! int, try data as list:<byte>, level);
 
 	const decompress := fn<T>(format : CompressionFormat, data : T) -> str!list:<byte> =>
 		return decompress(format as! int, try data as list:<byte>);
+
+	const decompress_str := fn<T>(format : CompressionFormat, data : T) -> str!str => {
+		let bytes := try Compression.decompress(format, try data as list:<byte>);
+		return bytes as str;
+	};
 
 	const detect := fn (data : list:<byte>) -> CompressionFormat? => {
 		if len(data) >= 2u => {

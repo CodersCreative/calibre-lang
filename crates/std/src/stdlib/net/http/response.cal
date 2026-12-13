@@ -1,5 +1,6 @@
 import * from std::str;
 import * from std::net::tcp;
+import * from std::compression;
 import * from header;
 import * from body;
 import * from status;
@@ -13,9 +14,27 @@ type HttpResponse := struct {
 	body : str
 };
 
-const chunk_body := fn (body : str) -> str => {
+const chunk_body := fn (body : str) -> str =>
 	return format_digits(len(body), 16u, HEX_DIGITS) & "\r\n" & body & "\r\n0\r\n\r\n";
-};
+
+impl TcpStream {
+	const read_framed_bytes := fn (self : TcpStream, headers : Header) -> str!list:<byte> => {
+		if headers.is_chunked() =>
+			return self.read_chunked_bytes();
+
+		let n := try headers.body_length();
+
+		if let .Some : let size <- n =>
+			return self.read_exact_bytes(size);
+
+		return self.read_close_delimited_bytes();
+	};
+}
+
+const is_supported_encoding := fn (encoding : str) -> bool =>
+	return encoding = "gzip" || encoding = "x-gzip"
+		|| encoding = "deflate" || encoding = "x-deflate"
+		|| encoding = "zlib";
 
 impl HttpResponse {
 	const from_parts := fn(parts : <uint, list:<str>, str>) -> Self => 
@@ -100,36 +119,28 @@ impl HttpResponse {
 		let mut body := "";
 
 		if !status.has_no_body(method) => {
-			if headers.is_chunked() => {
+			let encoding := headers.content_encoding();
+
+			if is_supported_encoding(encoding) => {
+				let bytes := try stream.read_framed_bytes(headers) =>
+					return err("failed to read body");
+
+				let decoded := try Compression.decompress_any(bytes);
+				
+				body := try decoded as str =>
+					return err("decompressed body is not valid utf-8");
+			} else if headers.is_chunked() => {
 				body := try stream.read_chunked() =>
 					return err("failed to read chunked body");
 			} else => {
-				let values := headers.get_all("content-length");
+				let n := try headers.body_length();
 
-				if len(values) > 0u => {
-					let mut expected : uint? = none;
-
-					for raw in values => {
-						let text := raw.trim();
-
-						let value := try text as uint =>
-							return err("invalid content-length: " & text)
-
-						if let .Some : let e <- expected => {
-							if e != value =>
-								return err("conflicting content-length headers");
-						} else => {
-							expected := some(value);
-						};
-					};
-
-					if let .Some : let n <- expected =>
-						body := try stream.read_exact(n) =>
-							return err("failed to read body");
-				} else => {
+				if let .Some : let size <- n =>
+					body := try stream.read_exact(size) =>
+						return err("failed to read body");
+				else =>
 					body := try stream.read_close_delimited() =>
 						return err("failed to read body");
-				};
 			};
 		};
 

@@ -54,6 +54,7 @@ const build_request := fn (
 	};
 
 	let mut wrote_host := false;
+	let mut wrote_accept := false;
 	let mut wrote_length := false;
 
 	for h in headers.data => {
@@ -62,11 +63,18 @@ const build_request := fn (
 		if name = "host" => {
 			wrote_host := true;
 			req &= h & "\r\n";
+		} else if name = "accept-encoding" => {
+			wrote_accept := true;
+			req &= h & "\r\n";
 		} else if name != "content-length" && !is_hop_by_hop(name) && !(name in nominated) =>
 			req &= h & "\r\n";
 	};
 
-	if !wrote_host => req &= "Host: " & authority & "\r\n";
+	if !wrote_host =>
+		req &= "Host: " & authority & "\r\n";
+
+	if !wrote_accept =>
+		req &= "Accept-Encoding: gzip, deflate\r\n";
 
 	let has_body := len(body) > 0u
 		|| method = HttpMethod.Post || method = HttpMethod.Put || method = HttpMethod.Patch;

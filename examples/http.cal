@@ -113,6 +113,15 @@ const main := fn => {
 	let body : JsonValue = try JsonValue.parse(resp.body) : e => panic(e);
 	print("jsonplaceholder body => " & body.stringify(true));
 
+	// content-encoding
+	let resp := try Http.get("https://httpbin.org/gzip") : e => panic(e);
+	print("gzip status => " & (resp.status as! uint));
+	print("gzip body => " & resp.body);
+
+	let resp := try Http.get("https://httpbin.org/deflate") : e => panic(e);
+	print("deflate status => " & (resp.status as! uint));
+	print("deflate body => " & resp.body);
+
 	print("The server will close in 1 minute");
 	Duration.from_m(1).sleep();
 };

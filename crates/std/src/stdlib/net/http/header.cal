@@ -102,6 +102,37 @@ impl Header {
 		return out;
 	};
 
+	const body_length := fn (self : Header) -> str!uint? => {
+		let values := self.get_all("content-length");
+
+		if len(values) = 0u =>
+			return ok(none);
+
+		let mut expected : uint? = none;
+
+		for raw in values => {
+			let text := raw.trim();
+
+			let value := try text as uint =>
+				return err("invalid content-length: " & text)
+
+			if let .Some : let e <- expected => {
+				if e != value =>
+					return err("conflicting content-length headers");
+			} else => {
+				expected := some(value);
+			};
+		};
+
+		return ok(expected);
+	};
+
+	const content_encoding := fn (self : Header) -> str =>
+		match self["content-encoding"] {
+			.Some : let x => return x.split(",")[0]!.trim().lowercase(),
+			_ => return "",
+		};
+
 	const is_chunked := fn (self : Self) -> bool => {
 		for raw in self.get_all("transfer-encoding") =>
 			for coding in raw.split(",") =>

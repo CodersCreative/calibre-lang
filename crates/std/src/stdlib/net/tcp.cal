@@ -146,6 +146,94 @@ impl TcpStream {
 
 		return ok(body);
 	};
+
+	const read_exact_bytes := fn (self : TcpStream, size : uint) -> str!list:<byte> => {
+		let mut out := list:<byte>[];
+		let mut remaining := size;
+
+		for => {
+			if remaining = 0u => break;
+
+			let chunk := try self.read_bytes(remaining as! int) =>
+				return err("failed to read exact bytes");
+
+			if len(chunk) = 0u =>
+				return err("unexpected end of stream");
+
+			for b in chunk =>
+				out <<= b;
+
+			remaining -= len(chunk) as! uint;
+		};
+
+		return ok(out);
+	};
+
+	const read_chunked_bytes := fn (self : TcpStream, max_bytes : int = 0) -> str!list:<byte> => {
+		let mut body := list:<byte>[];
+		let mut total : uint = 0u;
+
+		for => {
+			let size_line := try self.read_line() =>
+				return err("failed to read chunk size");
+
+			let trimmed := size_line.trim();
+			let parts := trimmed.split(";");
+
+			let size := try uint.from_hex(parts[0]!.trim()) =>
+				return err("invalid chunk size: " & trimmed);
+
+			if size = 0u => {
+				for => {
+					let trailer := try self.read_line() =>
+						return err("failed to read chunk trailer");
+
+					if len(trailer.trim()) = 0u => break;
+				};
+
+				break;
+			};
+
+			let chunk := try self.read_exact_bytes(size) =>
+				return err("failed to read chunk data");
+
+			for b in chunk =>
+				body <<= b;
+
+			total += size;
+
+			if max_bytes > 0 => {
+				let cap := max_bytes as! uint;
+
+				if total > cap =>
+					return err("chunked body too large");
+			};
+
+			let terminator := try self.read_exact(2u) =>
+				return err("failed to read chunk terminator");
+
+			if terminator != "\r\n" =>
+				return err("invalid chunk terminator");
+		};
+
+		return ok(body);
+	};
+
+	const read_close_delimited_bytes := fn (self : TcpStream) -> str!list:<byte> => {
+		let mut body := list:<byte>[];
+
+		for => {
+			let chunk := try self.read_bytes(65536) =>
+				return err("failed to read body");
+
+			if len(chunk) = 0u => break;
+
+			for b in chunk =>
+				body <<= b;
+		};
+
+		return ok(body);
+	};
 };
 
 impl TcpListener {
