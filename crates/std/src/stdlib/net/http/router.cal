@@ -267,7 +267,16 @@ impl Router {
 		for s in self.statics => {
 			if !path_matches_prefix(req.path, s.prefix) => continue;
 
-			return s.serve(req);
+			let handler := fn (r : HttpRequest) -> str!HttpResponse =>
+				return s.serve(r);
+
+			let route := Route {
+				method : list:<HttpMethod>[],
+				segments : list:<str>[],
+				handler
+			};
+
+			return Router.dispatch(self, req, route, self.middlewares);
 		};
 
 		return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
