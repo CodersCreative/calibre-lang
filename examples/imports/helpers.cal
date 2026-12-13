@@ -1,9 +1,9 @@
-type Point := struct { x : int, y : int };
+type Point := struct { x y : int };
 type Marker := struct;
 
 impl Marker {
 	const kind := fn (_self : Marker) -> str => return "Marker[]";
-}
+};
 
 const PI2 := 6.283185307179586;
 

@@ -1,2 +1,2 @@
-fmt"Hello {name}! {{value}}"
-fmt"{{ {user.name} }}"
+fmt"Hello {name}! {{value}}";
+fmt"{{ {user.name} }}";

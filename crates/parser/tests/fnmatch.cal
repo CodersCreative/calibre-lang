@@ -1,4 +1,4 @@
 fn match {
-    .Some : let x => x,
-    _ => 1000
+	.Some : let x => x,
+	_ => 1000
 };

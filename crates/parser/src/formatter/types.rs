@@ -167,8 +167,9 @@ impl TypeDefPreFormat {
                 let has_comments = entries
                     .iter()
                     .any(|(_, _, _, leading, trailing)| leading.is_some() || trailing.is_some());
+                let has_tags = entries.iter().any(|(tags, _, _, _, _)| !tags.is_empty());
 
-                let (single, multi) = if has_comments {
+                let (single, multi) = if has_comments || has_tags {
                     Self::format_enum_with_comments(
                         &entries,
                         default_value,
@@ -212,42 +213,83 @@ impl TypeDefPreFormat {
             Option<String>,
             Option<String>,
         )],
-        _default_value: &Option<Box<AstNode>>,
+        default_value: &Option<Box<AstNode>>,
         _default_variant: usize,
         formatter: &mut Formatter,
     ) -> (String, String) {
         let single = entries
             .iter()
-            .map(|(_, name, data, _, _)| {
-                if let Some(x) = data {
-                    format!("{} : {}, ", name, x)
+            .map(|(tags, name, data, _, _)| {
+                let tags_txt = if tags.is_empty() {
+                    String::new()
                 } else {
-                    format!("{}, ", name)
+                    format!(
+                        "{} ",
+                        tags.iter()
+                            .map(|x| x.format(formatter))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    )
+                };
+
+                let mut entry = if let Some(x) = data {
+                    format!("{}{} : {}", tags_txt, name, x)
+                } else {
+                    format!("{}{}", tags_txt, name)
+                };
+                
+                if tags.iter().any(|tag| tag.tag.text == "default")
+                    && let Some(default) = default_value
+                {
+                    entry.push_str(&format!(" = {}", default.format(formatter)));
                 }
+                
+                format!("{}, ", entry)
             })
             .collect::<String>();
         let single = format!("enum {{ {} }}", single.trim().trim_end_matches(','));
 
         let multi = entries
             .iter()
-            .map(|(_, name, data, leading, trailing)| {
-                let base = if let Some(x) = data {
-                    format!("{} : {}", name, x)
+            .map(|(tags, name, data, leading, trailing)| {
+                let tags_txt = if tags.is_empty() {
+                    String::new()
                 } else {
-                    name.to_string()
+                    format!(
+                        "{} ",
+                        tags.iter()
+                            .map(|x| x.format(formatter))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    )
                 };
+
+                let mut base = if let Some(x) = data {
+                    format!("{}{} : {}", tags_txt, name, x)
+                } else {
+                    format!("{}{}", tags_txt, name)
+                };
+                
+                if tags.iter().any(|tag| tag.tag.text == "default")
+                    && let Some(default) = default_value
+                {
+                    base.push_str(&format!(" = {}", default.format(formatter)));
+                }
+                
                 let mut line = handle_comment!(leading.clone(), base);
+                
                 if let Some(trailing) = trailing {
                     line.push(' ');
                     line.push_str(trailing);
                 }
+                
                 format!("{},", line)
             })
             .collect::<Vec<_>>()
             .join("\n");
         let multi = format!(
             "enum {{\n{}\n}}",
-            formatter.fmt_txt_with_tab(multi.trim().trim_end_matches(','), 1, false)
+            formatter.fmt_txt_with_tab(multi.trim().trim_end_matches(','), 1, true)
         );
 
         (single, multi)
@@ -350,7 +392,7 @@ impl TypeDefPreFormat {
 
         let multi = format!(
             "enum {{\n{}\n}}",
-            formatter.fmt_txt_with_tab(multi.trim().trim_end_matches(','), 1, false)
+            formatter.fmt_txt_with_tab(multi.trim().trim_end_matches(','), 1, true)
         );
 
         (single, multi)
@@ -384,11 +426,11 @@ impl TypeDefPreFormat {
                     String::new()
                 } else {
                     format!(
-                        "{}\n",
+                        "{} ",
                         tags.iter()
                             .map(|x| x.format(formatter))
                             .collect::<Vec<_>>()
-                            .join("\n")
+                            .join(" ")
                     )
                 };
                 let field_txt = if let Some(default) = default_value {
@@ -409,7 +451,7 @@ impl TypeDefPreFormat {
                     field_txt,
                     leading,
                     trailing,
-                    default_value.is_some(),
+                    default_value.is_some() || !tags.is_empty(),
                 )
             })
             .collect();

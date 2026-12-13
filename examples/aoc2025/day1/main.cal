@@ -1,8 +1,6 @@
 import (Path, File) from std::fs;
 
-const parse_direction := fn (line : str) -> char => {
-	return trim(line)[0]!;
-};
+const parse_direction := fn (line : str) -> char => return trim(line)[0]!;
 
 const parse_distance := fn (line : str) -> int => {
 	let chars : str = trim(line);
@@ -55,19 +53,22 @@ const count_zeros_part2 := fn (lines : list:<str>) -> int => {
 	return zero_count;
 };
 
-@current_context const main := fn => {
-	let file : File = try File.open_read(Path.new(current_context.path.replace("main.cal", "input.txt"))) : e => {
-		try File.open_read(Path.new(current_context.path.replace("main.cal", "custom_input.txt"))) => {
-			print(e);
-			return;
-		};
+@current_context
+const main :=
+	fn => {
+		let file : File =
+			try File.open_read(Path.new(current_context.path.replace("main.cal", "input.txt"))) : e => try File.open_read(
+				Path.new(current_context.path.replace("main.cal", "custom_input.txt"))
+			) => {
+				print(e);
+				return;
+			};
+		
+		let lines := try file.read_lines() => panic("Failed to read file.");
+		
+		let part1 := count_zeros_part1(lines);
+		let part2 := count_zeros_part2(lines);
+		
+		print("Part 1 - The password is: " & part1);
+		print("Part 2 - The password using 0x434C49434B is: " & part2);
 	};
-	
-	let lines := try file.read_lines() => panic("Failed to read file.");
-	
-	let part1 := count_zeros_part1(lines);
-	let part2 := count_zeros_part2(lines);
-	
-	print("Part 1 - The password is: " & part1);
-	print("Part 2 - The password using 0x434C49434B is: " & part2);
-};

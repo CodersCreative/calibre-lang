@@ -1,4 +1,5 @@
-const fib := fn (n : big) -> big => return n if n < 2g else (fib(n - 1g) + fib(n - 2g));
+const fib := fn (n : big) -> big =>
+	return n if n < 2g else (fib(n - 1g) + fib(n - 2g));
 
 const main := fn => {
 	let n := 28g;
@@ -8,4 +9,5 @@ const main := fn => {
 
 @bench test "fib" => main();
 
-test "fib_10" => assert(fib(10g) = 55g, "Fib 10 did not equal 55 as expected");
+test "fib_10" =>
+	assert(fib(10g) = 55g, "Fib 10 did not equal 55 as expected");

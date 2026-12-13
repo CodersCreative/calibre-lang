@@ -8,12 +8,12 @@ const worker := fn (id : int) => {
 		sum += i * i;
 		i += 1;
 	};
-
-	print("task " & id & " = " & sum)
-}
+	
+	print("task " & id & " = " & sum);
+};
 
 const main := fn => {
 	spawn@ for i in 64 => worker(i);
-
+	
 	print("all tasks finished");
 };

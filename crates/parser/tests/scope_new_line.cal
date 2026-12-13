@@ -1,3 +1,1 @@
-const main := fn => {
-    print();
-}
+const main := fn => print();

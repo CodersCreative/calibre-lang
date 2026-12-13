@@ -1,36 +1,27 @@
-@pure
-@overload("as") fn<T> (self : range) -> gen:<T> =>
-	for i in self =>
-		return i as! T;
+@pure @overload("as") fn <T> (self : range) -> gen:<T> => {
+	for i in self => return i as! T;
+};
 
-@pure
-@overload("as") fn (self : range) -> null!list:<int> =>
+@pure @overload("as") fn (self : range) -> null!list:<int> =>
 	return ok(list:<int>[i for i in self]);
 
-@pure
-@overload("as") fn (self : range) -> null!list:<uint> =>
+@pure @overload("as") fn (self : range) -> null!list:<uint> =>
 	return ok(list:<uint>[i as! uint for i in 0..len(self)]);
 
 impl range {
-	@pure
-	const len := fn (self : range) -> uint => return len(self);
+	@pure const len := fn (self : range) -> uint => return len(self);
 
-	@pure
-	const start := fn (self : range) -> int => return min_or_zero(self);
+	@pure const start := fn (self : range) -> int => return min_or_zero(self);
 
-	@pure
-	const end := fn (self : range) -> int => return min_or_zero(self) + len(self) as! int;
+	@pure const end := fn (self : range) -> int =>
+		return min_or_zero(self) + len(self) as! int;
 
-	@pure
-	const is_empty := fn (self : range) -> bool => return len(self) = 0;
+	@pure const is_empty := fn (self : range) -> bool => return len(self) = 0;
 
-	@pure
-	const contains := fn (self : range, value : int) -> bool => {
+	@pure const contains := fn (self : range, value : int) -> bool =>
 		return (value >= self.start()) && (value < self.end());
-	};
 
-	@pure
-	const sum := fn (self : range) -> int => {
+	@pure const sum := fn (self : range) -> int => {
 		let mut acc := 0;
 		
 		for i in self => acc += i;

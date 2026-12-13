@@ -13,4 +13,5 @@ const main := fn => {
 
 @bench test "factorial" => main();
 
-test "factorial_10" => assert(factorial(10) = 3628800, "10! did not equal 3628800 as expected");
+test "factorial_10" =>
+	assert(factorial(10) = 3628800, "10! did not equal 3628800 as expected");

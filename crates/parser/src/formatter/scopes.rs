@@ -1,5 +1,5 @@
 use crate::{
-    ast::nodes::scopes::AstScopeDef,
+    ast::nodes::{AstNodeType, scopes::AstScopeDef},
     formatter::{AstFormatting, Formatter},
 };
 
@@ -29,8 +29,26 @@ impl AstFormatting for AstScopeDef {
 
             if !self.body.is_empty() {
                 if self.create_new_scope {
-                    if self.body.len() == 1 {
-                        txt.push_str(&format!(" {}", self.body[0].format(formatter)));
+                    if self.body.len() == 1
+                        && !matches!(
+                            self.body[0].node_type,
+                            AstNodeType::IfStatement(_)
+                                | AstNodeType::LoopDeclaration(_)
+                                | AstNodeType::Ternary(_)
+                                | AstNodeType::Tag(_)
+                        )
+                    {
+                        let body = self.body[0].format(formatter);
+
+                        if !body.contains('\n')
+                            && txt.len() + body.len() > formatter.max_width.saturating_sub(40)
+                        {
+                            txt.push('\n');
+                            txt.push_str(&formatter.tab.get_tab_from_amt(1));
+                            txt.push_str(&body);
+                        } else {
+                            txt.push_str(&format!(" {}", body));
+                        }
                     } else {
                         txt.push_str(" {\n");
                         if let Some(first_stmt) = self.body.first()

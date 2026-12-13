@@ -286,8 +286,10 @@ impl TestHarness {
                 };
 
                 println!(
-                    "\n-----------------------------\n({}): {}",
-                    stage, failure.message
+                    "\n-----------------------------\n({}) {}:\n{}",
+                    stage,
+                    failure.file.display(),
+                    failure.message
                 );
             }
         }

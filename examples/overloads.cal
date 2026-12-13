@@ -1,9 +1,10 @@
 import * from std::list;
 import * from std::str;
 
-type Vec2 := struct { x y : int }
+type Vec2 := struct { x y : int };
 
-@overload("+") fn (a b : Vec2) -> Vec2 => return Vec2 { x : a.x + b.x, y : a.y + b.y };
+@overload("+") fn (a b : Vec2) -> Vec2 =>
+	return Vec2 { x : a.x + b.x, y : a.y + b.y };
 
 @overload("=") fn (a b : Vec2) -> bool => return (a.x = b.x) && (a.y = b.y);
 
@@ -21,9 +22,11 @@ type Vec2 := struct { x y : int }
 	return self;
 };
 
-@overload("in") fn (value : int, vec : Vec2) -> bool => return (value = vec.x) || (value = vec.y);
+@overload("in") fn (value : int, vec : Vec2) -> bool =>
+	return (value = vec.x) || (value = vec.y);
 
-@overload("as") fn (self : Vec2) -> null!str => return ok("Vec2 : x = " & self.x & ", y = " & self.y);
+@overload("as") fn (self : Vec2) -> null!str =>
+	return ok("Vec2 : x = " & self.x & ", y = " & self.y);
 
 const main := fn => {
 	let mut v := Vec2 { x : 1, y : 2 };

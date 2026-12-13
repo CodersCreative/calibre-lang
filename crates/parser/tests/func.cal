@@ -1,3 +1,1 @@
-fn (yayy : int) -> int => {
-    return yayy;
-};
+fn (yayy : int) -> int => return yayy;

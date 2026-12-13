@@ -82,46 +82,27 @@ impl AstFormatting for AstStruct {
                 let entries = map
                     .iter()
                     .map(|(key, value)| {
-                        if let AstNodeType::Identifier(x) = &value.node_type
+                        let leading = formatter.get_potential_comment(&value.span);
+                        let trailing = formatter.get_trailing_comment(&value.span);
+
+                        let base = if let AstNodeType::Identifier(x) = &value.node_type
                             && x.value.get_ident().text() == key
                         {
-                            (
-                                *key,
-                                None,
-                                formatter.get_potential_comment(&value.span),
-                                formatter.get_trailing_comment(&value.span),
-                            )
+                            key.to_string()
                         } else {
-                            (
-                                *key,
-                                Some(value.format(formatter)),
-                                formatter.get_potential_comment(&value.span),
-                                formatter.get_trailing_comment(&value.span),
-                            )
+                            format!("{} : {}", key, value.format(formatter))
+                        };
+
+                        let mut entry = handle_comment!(leading, base);
+                        if let Some(trailing) = trailing {
+                            entry.push(' ');
+                            entry.push_str(&trailing);
                         }
+                        entry
                     })
                     .collect::<Vec<_>>();
 
-                let txt = entries
-                    .iter()
-                    .map(|(key, value, leading, trailing)| {
-                        let base = if let Some(value) = value {
-                            format!("{} : {}", key, value)
-                        } else {
-                            key.to_string()
-                        };
-
-                        let mut temp = handle_comment!(leading, base);
-
-                        if let Some(trailing) = trailing {
-                            temp.push(' ');
-                            temp.push_str(trailing);
-                        }
-
-                        formatter.fmt_txt_with_tab(&format!("{},\n", temp,), 1, false)
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let txt = formatter.fmt_txt_with_tab(&entries.join(",\n"), 1, true);
 
                 Some(format!(
                     "{}{{\n{}\n}}",
@@ -132,27 +113,31 @@ impl AstFormatting for AstStruct {
                     txt
                 ))
             }
-            ObjectType::Tuple(lst) => Some(format!(
-                "{}(\n{}\n)",
-                match &self.identifier {
-                    Some(x) => format!("{x} "),
-                    _ => String::from("."),
-                },
-                lst.iter()
+            ObjectType::Tuple(lst) => {
+                let entries = lst
+                    .iter()
                     .map(|value| {
                         let leading = formatter.get_potential_comment(&value.span);
                         let trailing = formatter.get_trailing_comment(&value.span);
 
-                        let mut temp = handle_comment!(leading, value.format(formatter));
+                        let mut entry = handle_comment!(leading, value.format(formatter));
                         if let Some(trailing) = trailing {
-                            temp.push(' ');
-                            temp.push_str(&trailing);
+                            entry.push(' ');
+                            entry.push_str(&trailing);
                         }
-                        formatter.fmt_txt_with_tab(&format!("{},\n", temp,), 1, false)
+                        entry
                     })
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )),
+                    .collect::<Vec<_>>();
+
+                Some(format!(
+                    "{}(\n{}\n)",
+                    match &self.identifier {
+                        Some(x) => format!("{x} "),
+                        _ => String::from("."),
+                    },
+                    formatter.fmt_txt_with_tab(&entries.join(",\n"), 1, true)
+                ))
+            }
         }
     }
 }
@@ -161,28 +146,14 @@ impl AstFormatting for AstEnum {
     type PreFormat = ();
 
     fn narrow_format(&self, _formatter: &mut Formatter) -> String {
+        let prefix = match &self.identifier {
+            Some(identifier) => format!("{}.", identifier),
+            None => String::from("."),
+        };
+
         match &self.data {
-            Some(data) => {
-                format!(
-                    "{}.{} : {}",
-                    self.identifier
-                        .as_ref()
-                        .map(|x| x.to_string())
-                        .unwrap_or(String::from(".")),
-                    self.value,
-                    data
-                )
-            }
-            _ => {
-                format!(
-                    "{}.{}",
-                    self.identifier
-                        .as_ref()
-                        .map(|x| x.to_string())
-                        .unwrap_or(String::from(".")),
-                    self.value
-                )
-            }
+            Some(data) => format!("{}{} : {}", prefix, self.value, data),
+            None => format!("{}{}", prefix, self.value),
         }
     }
 

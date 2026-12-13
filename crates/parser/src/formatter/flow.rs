@@ -184,9 +184,9 @@ impl AstFormatting for AstPipe {
             .join("\n");
 
         Some(if tail.is_empty() {
-            format!("({})", head)
+            head
         } else {
-            format!("({}\n{})", head, tail)
+            format!("{}\n{}", head, tail)
         })
     }
 }

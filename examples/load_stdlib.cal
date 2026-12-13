@@ -21,4 +21,4 @@ import * from std::time;
 import * from std::traits;
 
 const main := fn =>
-    print("If you're seeing this, the stdlib passed precompilation successfully")
+	print("If you're seeing this, the stdlib passed precompilation successfully");

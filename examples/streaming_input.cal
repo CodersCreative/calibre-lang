@@ -1,14 +1,14 @@
 import (stream_stdin, stdout) from std::console;
 
 const main := fn => {
-    print("Hello! This is just a basic program that echos your input");
-    print("Have fun!!!");
-    print();
-
-    let mut stream : gen:<str> = stream_stdin();
-    stdout(">>> ");
-    for let .Some : let v <- stream.next() => {
-        print(v);
-        stdout(">>> ");
-    }
-}
+	print("Hello! This is just a basic program that echos your input");
+	print("Have fun!!!");
+	print();
+	
+	let mut stream : gen:<str> = stream_stdin();
+	stdout(">>> ");
+	for let .Some : let v <- stream.next() => {
+		print(v);
+		stdout(">>> ");
+	};
+};

@@ -1,7 +1,12 @@
 import (Channel, Mutex, WaitGroup) from std::async;
 import Duration from std::time;
 
-const worker := fn (id : int, jobs : Channel:<int>, results : Channel:<int>.mut, total : Mutex:<int>) => {
+const worker := fn(
+	id : int,
+	jobs : Channel:<int>,
+	results : Channel:<int>.mut,
+	total : Mutex:<int>
+) => {
 	print("worker " & id & " start");
 	let mut handled := 0;
 	
@@ -11,8 +16,7 @@ const worker := fn (id : int, jobs : Channel:<int>, results : Channel:<int>.mut,
 			let score := job * (id + 1);
 			print("worker " & id & " got " & job & " => " & score);
 			emit results <- score;
-			// TODO Fix
-			// total.with(fn (x : int) -> int => return x + score);
+			
 			handled += 1;
 		};
 	};
@@ -48,41 +52,32 @@ const main := fn => {
 	
 	let mut received := 0;
 	
-	for  => {
-		select {
-			value <- results => {
-				received += 1;
-				print("received " & received & " => " & value);
-			},
-			_ => {
-				if results.closed() && received >= total_jobs => break;
-			}
-		};
+	for => {
+		select {value <- results => {
+			received += 1;
+			print("received " & received & " => " & value);
+		}, _ => {
+			if results.closed() && received >= total_jobs => break;
+		}};
 		
-		if received >= total_jobs => {
-			break;
-		};
+		if received >= total_jobs => break;
 	};
 	
 	results.close();
 	print("all done, total=" & total.get());
 	
 	spawn@ for i in 0..100 => {
-		if (i % 2) = 0 => {
+		if (i % 2) = 0 =>
 			Duration.from_ms((101 - i) as! uint).sleep();
-		};
 		
 		print("num => " & i);
 	};
 	
-	spawn@ {
-		=> {
-			Duration.from_ms(100).sleep();
-			print("spawn block => A");
-		},
-		=> {
-			Duration.from_ms(5).sleep();
-			print("spawn block => B");
-		}
-	};
+	spawn@ {=> {
+		Duration.from_ms(100).sleep();
+		print("spawn block => A");
+	}, => {
+		Duration.from_ms(5).sleep();
+		print("spawn block => B");
+	}};
 };

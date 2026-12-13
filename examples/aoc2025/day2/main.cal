@@ -1,24 +1,27 @@
 import (File, Path) from std::fs;
 import Channel from std::async;
 
-@current_context const main := fn => {
-	let file : File = try File.open_read(Path.new(current_context.path.replace("main.cal", "input.txt"))) : e => {
-		try File.open_read(Path.new(current_context.path.replace("main.cal", "custom_input.txt"))) => {
-			print(e);
-			return;
-		};
+@current_context
+const main :=
+	fn => {
+		let file : File =
+			try File.open_read(Path.new(current_context.path.replace("main.cal", "input.txt"))) : e => try File.open_read(
+				Path.new(current_context.path.replace("main.cal", "custom_input.txt"))
+			) => {
+				print(e);
+				return;
+			};
+		
+		let text := try file.read_all() => panic("Failed to read file.");
+		let ranges : list:<str> = text.split(",");
+		let worker_count := 4;
+		
+		let part1 := solve_part1(ranges, worker_count);
+		let part2 := solve_part2(ranges, worker_count);
+		
+		print("Part 1: " & part1);
+		print("Part 2: " & part2);
 	};
-	
-	let text := try file.read_all() => panic("Failed to read file.");
-	let ranges : list:<str> = text.split(",");
-	let worker_count := 4;
-	
-	let part1 := solve_part1(ranges, worker_count);
-	let part2 := solve_part2(ranges, worker_count);
-	
-	print("Part 1: " & part1);
-	print("Part 2: " & part2);
-};
 
 const solve_part1 := fn (ranges : list:<str>, worker_count : int) -> int => {
 	let mut out : Channel:<int> = Channel:<int>.new();
@@ -36,6 +39,7 @@ const solve_part1 := fn (ranges : list:<str>, worker_count : int) -> int => {
 			.Some : let v => emit v,
 			.None => emit 0
 		};
+		
 		sum += part;
 	};
 	
@@ -58,35 +62,38 @@ const solve_part2 := fn (ranges : list:<str>, worker_count : int) -> int => {
 			.Some : let v => emit v,
 			.None => emit 0
 		};
+		
 		sum += part;
 	};
 	
 	return sum;
 };
 
-const worker_sum_part1 := fn (ranges : list:<str>, start_idx step : int, mut out : Channel:<int>) => {
-	let mut idx := start_idx;
-	let mut local := 0;
-	
-	for idx < len(ranges) => {
-		local += handle_range_part1(try ranges[idx] => emit "");
-		idx += step;
+const worker_sum_part1 :=
+	fn (ranges : list:<str>, start_idx step : int, mut out : Channel:<int>) => {
+		let mut idx := start_idx;
+		let mut local := 0;
+		
+		for idx < len(ranges) => {
+			local += handle_range_part1(try ranges[idx] => emit "");
+			idx += step;
+		};
+		
+		emit out <- local;
 	};
-	
-	emit out <- local;
-};
 
-const worker_sum_part2 := fn (ranges : list:<str>, start_idx step : int, mut out : Channel:<int>) => {
-	let mut idx := start_idx;
-	let mut local := 0;
-	
-	for idx < len(ranges) => {
-		local += handle_range_part2(try ranges[idx] => emit "");
-		idx += step;
+const worker_sum_part2 :=
+	fn (ranges : list:<str>, start_idx step : int, mut out : Channel:<int>) => {
+		let mut idx := start_idx;
+		let mut local := 0;
+		
+		for idx < len(ranges) => {
+			local += handle_range_part2(try ranges[idx] => emit "");
+			idx += step;
+		};
+		
+		emit out <- local;
 	};
-	
-	emit out <- local;
-};
 
 const parse_range := fn (cur : str) -> <int, int> => {
 	let cur : list:<str> = cur.split("-");
@@ -116,7 +123,9 @@ const handle_range_part1 := fn (cur : str) -> int => {
 		let x_low : int = if low < min_x => emit min_x else => emit low;
 		let x_high := if high > max_x => emit max_x else => emit high;
 		
-		if x_low <= x_high => sum += mul * sum_interval(x_low, x_high);
+		if x_low <= x_high =>
+			sum += mul * sum_interval(x_low, x_high);
+		
 		k += 1;
 	};
 	
@@ -138,7 +147,9 @@ const repeat_multiplier := fn (block_len times : int) -> int => {
 
 const primitive_pattern_sum := fn (block_len low high : int) -> int => {
 	if high < low => return 0;
-	let min_value : int = if block_len = 1 => emit 1 else => emit 10 ** (block_len - 1);
+	let min_value : int =
+		if block_len = 1 => emit 1 else => emit 10 ** (block_len - 1);
+	
 	let max_value := 10 ** block_len - 1;
 	let left := low.max(min_value);
 	let right := high.min(max_value);
@@ -152,7 +163,8 @@ const primitive_pattern_sum := fn (block_len low high : int) -> int => {
 			let factor := repeat_multiplier(d, block_len / d);
 			let sub_low := left.ceil_div(factor);
 			let sub_high := right.floor_div(factor);
-			if sub_low <= sub_high => total -= factor * primitive_pattern_sum(d, sub_low, sub_high);
+			if sub_low <= sub_high =>
+				total -= factor * primitive_pattern_sum(d, sub_low, sub_high);
 		};
 		
 		d += 1;
@@ -193,7 +205,9 @@ const handle_range_part2 := fn (cur : str) -> int => {
 			let low := min_pattern.max(start.ceil_div(unit));
 			let high := max_pattern.min(end.floor_div(unit));
 			
-			if low <= high => sum += unit * primitive_pattern_sum(block, low, high);
+			if low <= high =>
+				sum += unit * primitive_pattern_sum(block, low, high);
+			
 			block += 1;
 		};
 		

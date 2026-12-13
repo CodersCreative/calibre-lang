@@ -25,15 +25,8 @@ impl AstFormatting for AstMatch {
         format!("match {}{}", value, self.body.narrow_format(formatter))
     }
 
-    fn wide_format(&self, formatter: &mut Formatter) -> Option<String> {
-        let preformat = self.preformat(formatter)?;
-
-        let value = preformat.value_str.as_deref().unwrap_or("");
-        Some(format!(
-            "match {}{}",
-            value,
-            self.body.wide_format(formatter).unwrap_or_default()
-        ))
+    fn wide_format(&self, _formatter: &mut Formatter) -> Option<String> {
+        None
     }
 }
 
@@ -58,16 +51,8 @@ impl AstFormatting for AstFnMatch {
         )
     }
 
-    fn wide_format(&self, formatter: &mut Formatter) -> Option<String> {
-        let preformat = self.preformat(formatter)?;
-
-        Some(format!(
-            "fn match{}{}{} {}",
-            preformat.generics_str,
-            preformat.param_str,
-            preformat.return_type_str,
-            self.body.wide_format(formatter).unwrap_or_default()
-        ))
+    fn wide_format(&self, _formatter: &mut Formatter) -> Option<String> {
+        None
     }
 }
 
@@ -100,7 +85,7 @@ impl AstFormatting for MatchBody {
                 let conditionals_str = if arm.conditionals.is_empty() {
                     String::new()
                 } else {
-                    format!(" {}", arm.conditionals.join(" "))
+                    format!(" {}", arm.conditionals.trim_end())
                 };
                 format!("{}{} {}", pattern_str, conditionals_str, arm.body_str)
             })
@@ -127,7 +112,7 @@ pub struct MatchBodyPreFormat {
 
 struct MatchArmPreFormat {
     patterns: Vec<MatchArmType>,
-    conditionals: Vec<String>,
+    conditionals: String,
     body_str: String,
 }
 
@@ -150,7 +135,7 @@ impl MatchBodyPreFormat {
         formatter: &mut Formatter,
     ) -> MatchArmPreFormat {
         let patterns = vec![arm_type.clone()];
-        let conditionals_str = conditionals.iter().map(|c| c.format(formatter)).collect();
+        let conditionals_str = formatter.fmt_conditionals(conditionals);
         let body_str = body_node.format(formatter);
         MatchArmPreFormat {
             patterns,

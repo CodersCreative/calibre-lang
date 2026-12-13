@@ -7,7 +7,12 @@ type ExecContext := struct {
 	span : range
 };
 
-type gen:<T> := struct { data : fn (dyn.mut) -> T?, state : dyn, index : int, done : bool };
+type gen:<T> := struct {
+	data : fn(dyn.mut) -> T?,
+	state : dyn,
+	index : int,
+	done : bool
+};
 
 const print := fn (msg : list:<str>) => {
 	let mut txt := "";
@@ -23,8 +28,9 @@ const panic := fn (msg : list:<str>) => {
 	console_panic(txt & "\n");
 };
 
-@pure
-const range := fn (mut start mut end : int, step : int = 1, inclusive : bool = false) -> gen:<int> => {
+@pure const range := fn(
+	mut start mut end : int, step : int  = 1, inclusive : bool  = false
+) -> gen:<int> => {
 	if (start != INT_MIN) && (end = INT_MIN) => {
 		end := start;
 		start := 0;
@@ -38,11 +44,9 @@ const range := fn (mut start mut end : int, step : int = 1, inclusive : bool = f
 		return index;
 		index += step;
 	};
-	
 };
 
-@pure
-const fmt := fn (splits : list:<str>, inputs : list:<str>) -> str => {
+@pure const fmt := fn (splits inputs : list:<str>) -> str => {
 	let mut txt : str = "";
 	
 	for i in len(splits) => {

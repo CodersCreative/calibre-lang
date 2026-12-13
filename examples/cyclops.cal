@@ -32,8 +32,7 @@ const print_vector := fn (v : list:<int>, nc : int) => {
 	print(txt);
 };
 
-@pure(memo)
-const is_cyclops_number := fn (mut num : int) -> bool => {
+@pure(memo) const is_cyclops_number := fn (mut num : int) -> bool => {
 	if num = 0 => return true;
 	
 	let mut m := num % 10;
@@ -74,9 +73,7 @@ const first_cyclops := fn (n : int) -> list:<int> => {
 };
 
 // Im wrapping the default is_prime function with memoization
-@pure(memo)
-const is_prime := fn (n : int) -> bool =>
-	return n.is_prime();
+@pure(memo) const is_prime := fn (n : int) -> bool => return n.is_prime();
 
 const first_cyclops_primes := fn (n : int) -> list:<int> => {
 	let mut result := list:<int>[];
@@ -131,8 +128,7 @@ const first_blind_cyclops_primes := fn (n : int) -> list:<int> => {
 	return result;
 };
 
-@pure(memo)
-const is_palindrome := fn (n : int) -> bool => {
+@pure(memo) const is_palindrome := fn (n : int) -> bool => {
 	let mut k := 0;
 	let mut l := n;
 	

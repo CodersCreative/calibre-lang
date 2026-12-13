@@ -5,107 +5,98 @@ import Args from std::env;
 type BrainFuck := struct { pointer : uint, memory : list:<byte>, capacity : uint };
 
 impl BrainFuck {
-	const new := fn -> BrainFuck => return BrainFuck { pointer : 0u, memory : list:<byte>[], capacity : 65535u };
+	const new := fn -> BrainFuck =>
+		return BrainFuck { pointer : 0u, memory : list:<byte>[], capacity : 65535u };
 
 	const ensure_cell := fn (self : Self.mut) => {
 		for self.pointer >= len(self.memory) => self.memory <<= 0b;
 	};
 
-	const interpret := fn (self : Self.mut, s : str) => {
-		let mut c := 0;
-		let mut i := 0;
-		
-		for let .Some : let ch <- s[i] => {
-			match ch {
-				'>' => {
-					if self.pointer >= (self.capacity - 1) => {
-						self.pointer := 0;
-					} else => {
-						self.pointer += 1;
-					};
-				},
-				'<' => {
-					if self.pointer = 0 => {
-						self.pointer := self.capacity - 1;
-					} else => {
-						self.pointer -= 1;
-					};
-				},
-				'+' => {
-					self.ensure_cell();
-					self.memory[self.pointer]! += 1;
-				},
-				'-' => {
-					self.ensure_cell();
-					self.memory[self.pointer]! -= 1;
-				},
-				'.' => {
-					self.ensure_cell();
-					stdout(self.memory[self.pointer]! as! char);
-				},
-				',' => {
-					self.ensure_cell();
-					let inp : str = stdin();
-					let inp : char = inp[0]!;
-					self.memory[self.pointer] := inp as! byte;
-				},
-				'[' => {
-					self.ensure_cell();
-					if self.memory[self.pointer]! = 0 => {
-						c := 0;
-						i += 1;
-
-						for c > 0 || s[i]! != ']' => {
-							if s[i]! = '[' => {
-								c += 1;
-							} else if s[i]! = ']' => {
-								c -= 1;
-							};
-							
+	const interpret :=
+		fn(
+			self : Self.mut,
+			s : str
+		) => {
+			let mut c := 0;
+			let mut i := 0;
+			
+			for let .Some : let ch <- s[i] => {
+				match ch {
+					'>' => {
+						if self.pointer >= (self.capacity - 1) => self.pointer := 0 else => self.pointer += 1;
+					},
+					'<' => {
+						if self.pointer = 0 => self.pointer := self.capacity - 1 else => self.pointer -= 1;
+					},
+					'+' => {
+						self.ensure_cell();
+						self.memory[self.pointer]! += 1;
+					},
+					'-' => {
+						self.ensure_cell();
+						self.memory[self.pointer]! -= 1;
+					},
+					'.' => {
+						self.ensure_cell();
+						stdout(self.memory[self.pointer]! as! char);
+					},
+					',' => {
+						self.ensure_cell();
+						let inp : str = stdin();
+						let inp : char = inp[0]!;
+						self.memory[self.pointer] := inp as! byte;
+					},
+					'[' => {
+						self.ensure_cell();
+						if self.memory[self.pointer]! = 0 => {
+							c := 0;
 							i += 1;
+							
+							for c > 0 || s[i]! != ']' => {
+								if s[i]! = '[' => c += 1 else if s[i]! = ']' => c -= 1;
+								
+								i += 1;
+							};
 						};
-					};
-				},
-				']' => {
-					self.ensure_cell();
-					if self.memory[self.pointer]! != 0 => {
-						c := 0;
-						i -= 1;
-						
-						for c > 0 || s[i]! != '[' => {
-							if s[i]! = ']' => {
-								c += 1;
-							} else if s[i]! = '[' => {
-								c -= 1;
+					},
+					']' => {
+						self.ensure_cell();
+						if self.memory[self.pointer]! != 0 => {
+							c := 0;
+							i -= 1;
+							
+							for c > 0 || s[i]! != '[' => {
+								if s[i]! = ']' => c += 1 else if s[i]! = '[' => c -= 1;
+								
+								i -= 1;
 							};
 							
 							i -= 1;
 						};
-						
-						i -= 1;
-					};
-				},
-				_ => {}
+					},
+					_ => {}
+				};
+				
+				i += 1;
 			};
-			
-			i += 1;
 		};
-	};
 };
 
 @current_context const main := fn => {
 	let input_path := Path.new(match Args.first() {
 		.Some : let p => emit p,
-		.None => emit current_context.path.replace("interpreter.cal", "helloworld.bf")
+		.None =>
+			emit current_context.path.replace("interpreter.cal", "helloworld.bf")
 	});
-
+	
 	let mut file := try File.open_read(input_path) : e => {
 		print("Path " & input_path & " : " & e);
 		return;
 	};
 	
 	let text : str = try file.read_all() => panic("Failed to read file.");
-	let text : str = text.replace("\n", "").replace("\r", "").replace(" ", "").replace("\t", "");
+	let text : str =
+		text.replace("\n", "").replace("\r", "").replace(" ", "").replace("\t", "");
 	
 	let mut interpreter := BrainFuck.new();
 	interpreter.interpret(text);

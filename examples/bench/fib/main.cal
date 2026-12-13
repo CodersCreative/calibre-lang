@@ -1,6 +1,6 @@
 #!/usr/bin/env -S calibre run
-
-const fib := fn (n : int) -> int => return n if n < 2 else (fib(n - 1) + fib(n - 2));
+const fib := fn (n : int) -> int =>
+	return n if n < 2 else (fib(n - 1) + fib(n - 2));
 
 const main := fn => {
 	let n := 28;
@@ -10,4 +10,5 @@ const main := fn => {
 
 @bench test "fib" => main();
 
-test "fib_10" => assert(fib(10) = 55, "Fib 10 did not equal 55 as expected");
+test "fib_10" =>
+	assert(fib(10) = 55, "Fib 10 did not equal 55 as expected");

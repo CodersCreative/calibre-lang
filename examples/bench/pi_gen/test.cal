@@ -16,15 +16,13 @@ const calculate_pi_gen := fn (n_terms : int) -> float => {
 	let mut pi := 0f;
 	let mut it := pi_terms_gen(n_terms);
 	
-	for let .Some : let term <- it.next() => {
-		pi += term;
-	};
+	for let .Some : let term <- it.next() => pi += term;
 	
 	return pi;
 };
 
 const main := fn => {
-	let n := 100_000;
+	let n := 100000;
 	let result := calculate_pi_gen(n);
 	print(result);
 };

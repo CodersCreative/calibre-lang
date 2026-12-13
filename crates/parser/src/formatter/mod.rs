@@ -146,10 +146,12 @@ impl AstFormatting for DestructurePattern {
                     }
 
                     txt.push_str(field);
-                    txt.push_str(": ");
+                    txt.push_str(" : ");
 
-                    if *var_type == VarType::Mutable {
-                        txt.push_str("mut ");
+                    match var_type {
+                        VarType::Mutable => txt.push_str("mut "),
+                        VarType::Constant => txt.push_str("const "),
+                        VarType::Immutable => {}
                     }
 
                     txt.push_str(&name.to_string());
@@ -222,7 +224,7 @@ impl Default for Formatter {
         Self {
             comments: Vec::new(),
             range_to_line: FxHashMap::default(),
-            max_width: 100,
+            max_width: 80,
             max_values: 3,
             tab: Tab::default(),
         }
@@ -651,11 +653,22 @@ impl Formatter {
         }
     }
 
+    fn line_for_offset(&self, offset: usize) -> Option<usize> {
+        self.range_to_line
+            .iter()
+            .filter(|(start, _)| *start <= &offset)
+            .max_by_key(|(start, _)| *start)
+            .map(|(_, line)| *line)
+    }
+
     pub fn get_trailing_comment(&mut self, span: &Span) -> Option<String> {
         if let Some(first) = self.comments.first() {
-            // TODO Get if new line
+            let same_line = self.line_for_offset(span.to) == self.line_for_offset(first.span.from);
+            
+            let is_close = first.span.from >= span.to
+                && first.span.from.saturating_sub(span.to) <= 50
+                && same_line;
 
-            let is_close = first.span.from.saturating_sub(span.to) <= 50;
             if is_close {
                 let comment = self.comments.remove(0);
                 return Some(Formatter::fmt_comments(vec![comment]));
@@ -730,7 +743,9 @@ impl Formatter {
                 pattern: Some(pattern),
                 ..
             } => format!(".{} : {}", value, self.fmt_match_arm(pattern)),
-            MatchArmType::Let { var_type, name } => format!("{} {}", var_type, name),
+            MatchArmType::Let { var_type, name } => {
+                format!("{} {}", var_type.print_only_ends(), name)
+            }
             MatchArmType::Enum { value, .. } => format!(".{}", value),
             MatchArmType::TuplePattern(items) => format!(
                 "({})",
@@ -773,8 +788,6 @@ impl Formatter {
                         } => {
                             if field == &name.to_string() && *var_type == VarType::Immutable {
                                 field.to_string()
-                            } else if *var_type == VarType::Immutable {
-                                format!("{} : {}", field, name)
                             } else {
                                 format!("{} : {} {}", field, var_type.print_only_ends(), name)
                             }

@@ -1,2 +1,2 @@
-spawn => {}
+spawn => {};
 spawn 100;

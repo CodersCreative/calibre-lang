@@ -8,60 +8,59 @@ import * from status;
 import * from mime;
 import HttpMethod from method;
 
-@builder
-type HttpResponse := struct {
+@builder type HttpResponse := struct {
 	status : HttpStatus,
 	headers : Header,
 	body : str,
 	body_bytes : list:<byte>?
 };
 
-const chunk_body := fn (body : str) -> str =>
-	return format_digits(len(body), 16u, HEX_DIGITS) & "\r\n" & body & "\r\n0\r\n\r\n";
+const chunk_body :=
+	fn(
+		body : str
+	) -> str =>
+		return format_digits(len(body), 16u, HEX_DIGITS) & "\r\n" & body & "\r\n0\r\n\r\n";
 
 impl TcpStream {
-	const read_framed_bytes := fn (self : TcpStream, headers : Header) -> str!list:<byte> => {
-		if headers.is_chunked() =>
-			return self.read_chunked_bytes();
+	const read_framed_bytes :=
+		fn (self : TcpStream, headers : Header) -> str!list:<byte> => {
+			if headers.is_chunked() => return self.read_chunked_bytes();
+			
+			let n := try headers.body_length();
+			
+			if let .Some : let size <- n => return self.read_exact_bytes(size);
+			
+			return self.read_close_delimited_bytes();
+		};
+};
 
-		let n := try headers.body_length();
-
-		if let .Some : let size <- n =>
-			return self.read_exact_bytes(size);
-
-		return self.read_close_delimited_bytes();
-	};
-}
-
-const is_supported_encoding := fn (encoding : str) -> bool =>
-	return encoding = "gzip" || encoding = "x-gzip"
-		|| encoding = "deflate" || encoding = "x-deflate"
-		|| encoding = "zlib";
+const is_supported_encoding :=
+	fn(
+		encoding : str
+	) -> bool =>
+		return encoding = "gzip" || encoding = "x-gzip" || encoding = "deflate" || encoding = "x-deflate" || encoding = "zlib";
 
 impl HttpResponse {
-	const from_parts := fn(parts : <uint, list:<str>, str>) -> Self => 
-		return Self {
+	const from_parts :=
+		fn (parts : <uint, list:<str>, str>) -> Self => return Self {
 			status : parts.0 as! HttpStatus,
 			headers : Header { data : parts.1 },
 			body : parts.2,
-			body_bytes : none,
-		};
-
-	const new := fn (status : HttpStatus, body : str = "") -> Self => 
-		return Self {
-			status,
-			headers : Header { data : list:<str>[] },
-			body,
 			body_bytes : none
 		};
 
-	const with_header := fn (self : Self, name : str, value : str) -> Self => {
-		let mut headers := Header {
-			data : list:<str>[h for h in self.headers.data]
-		};
+	const new := fn (status : HttpStatus, body : str  = "") -> Self => return Self {
+		status,
+		headers : Header { data : list:<str>[] },
+		body,
+		body_bytes : none
+	};
+
+	const with_header := fn (self : Self, name value : str) -> Self => {
+		let mut headers := Header { data : list:<str>[h for h in self.headers.data] };
 		
 		headers.push(name, value);
-
+		
 		return Self {
 			status : self.status,
 			headers,
@@ -76,8 +75,8 @@ impl HttpResponse {
 	const with_content_encoding := fn (self : Self, encoding : str) -> Self =>
 		return self.with_header("Content-Encoding", encoding);
 
-	const with_body_bytes := fn (self : Self, bytes : list:<byte>) -> Self =>
-		return Self {
+	const with_body_bytes :=
+		fn (self : Self, bytes : list:<byte>) -> Self => return Self {
 			status : self.status,
 			headers : self.headers,
 			body : "",
@@ -87,226 +86,224 @@ impl HttpResponse {
 	const with_chunked := fn (self : Self) -> Self =>
 		return self.with_header("Transfer-Encoding", "chunked");
 
-	const with_connection := fn (self : Self, value : str) -> Self =>
-		return Self {
-			status : self.status,
-			headers : self.headers.set("Connection", value),
-			body : self.body,
-			body_bytes : self.body_bytes
-		};
+	const with_connection := fn (self : Self, value : str) -> Self => return Self {
+		status : self.status,
+		headers : self.headers.set("Connection", value),
+		body : self.body,
+		body_bytes : self.body_bytes
+	};
 
-	const redirect := fn (status : HttpStatus, url : str) -> Self =>
-		return Self { status : status, headers : Header.default(), body : "", body_bytes : none }.with_header("Location", url);
+	const redirect :=
+		fn(
+			status : HttpStatus,
+			url : str
+		) -> Self => return Self { status, headers : Header.default(), body : "", body_bytes : none }.with_header(
+			"Location",
+			url
+		);
 
-	const read := fn (stream : TcpStream, method : HttpMethod = HttpMethod.Get) -> str!HttpResponse => {
-		let status_line := try stream.read_line() =>
-			return err("failed to read status line");
-
-		let tokens := non_empty_tokens(status_line.trim());
-
-		if len(tokens) < 2u =>
-			return err("invalid status line: " & status_line.trim());
-
-		if !starts_with(tokens[0]!, "HTTP/") =>
-			return err("invalid status line: " & status_line.trim());
-
-		let code : str!uint = tokens[1]! as uint;
-
-		let code : uint = try code =>
-			return err("invalid status code: " & tokens[1]!)
-
-		let status : HttpStatus = code as! HttpStatus;
-
-		if code >= 100u && code < 200u && code != 101u =>
-			return HttpResponse.read(stream, method);
-
-		let mut headers := list:<str>[];
-
-		for => {
-			let line := try stream.read_line() =>
-				return err("failed to read header");
-
-			let line := line.trim();
-
-			if len(line) = 0u => break;
-
-			let parts := line.split(":");
-
-			if len(parts) < 2u || len(parts[0]!.trim()) = 0u =>
-				return err("malformed header line: " & line);
-
-			headers <<= parts[0]!.trim() & ": " & header_value(line);
-		};
-
-		let headers := Header { data : headers };
-
-		let mut body := "";
-
-		if !status.has_no_body(method) => {
-			let encoding := headers.content_encoding();
-
-			if is_supported_encoding(encoding) => {
-				let bytes := try stream.read_framed_bytes(headers) =>
-					return err("failed to read body");
-
-				let decoded := try Compression.decompress_any(bytes);
+	const read :=
+		fn(
+			stream : TcpStream,
+			method : HttpMethod = HttpMethod.Get
+		) -> str!HttpResponse => {
+			let status_line := try stream.read_line() =>
+				return err("failed to read status line");
+			
+			let tokens := non_empty_tokens(status_line.trim());
+			
+			if len(tokens) < 2u =>
+				return err("invalid status line: " & status_line.trim());
+			
+			if !starts_with(tokens[0]!, "HTTP/") =>
+				return err("invalid status line: " & status_line.trim());
+			
+			let code : str!uint = tokens[1]! as uint;
+			
+			let code : uint = try code =>
+				return err("invalid status code: " & tokens[1]!);
+			
+			let status : HttpStatus = code as! HttpStatus;
+			
+			if code >= 100u && code < 200u && code != 101u =>
+				return HttpResponse.read(stream, method);
+			
+			let mut headers := list:<str>[];
+			
+			for => {
+				let line := try stream.read_line() => return err("failed to read header");
 				
-				body := try decoded as str =>
-					return err("decompressed body is not valid utf-8");
-			} else if headers.is_chunked() => {
-				body := try stream.read_chunked() =>
-					return err("failed to read chunked body");
-			} else => {
-				let n := try headers.body_length();
-
-				if let .Some : let size <- n =>
-					body := try stream.read_exact(size) =>
-						return err("failed to read body");
-				else =>
-					body := try stream.read_close_delimited() =>
-						return err("failed to read body");
+				let line := line.trim();
+				
+				if len(line) = 0u => break;
+				
+				let parts := line.split(":");
+				
+				if len(parts) < 2u || len(parts[0]!.trim()) = 0u =>
+					return err("malformed header line: " & line);
+				
+				headers <<= parts[0]!.trim() & ": " & header_value(line);
 			};
+			
+			let headers := Header { data : headers };
+			
+			let mut body := "";
+			
+			if !status.has_no_body(method) => {
+				let encoding := headers.content_encoding();
+				
+				if is_supported_encoding(encoding) => {
+					let bytes :=
+						try stream.read_framed_bytes(headers) => return err("failed to read body");
+					
+					let decoded := try Compression.decompress_any(bytes);
+					
+					body := try decoded as str =>
+						return err("decompressed body is not valid utf-8");
+				} else if headers.is_chunked() => body := try stream.read_chunked() =>
+					return err("failed to read chunked body") else => {
+					let n := try headers.body_length();
+					
+					if let .Some : let size <- n =>
+						body := try stream.read_exact(size) => return err("failed to read body") else =>
+						body := try stream.read_close_delimited() => return err("failed to read body");
+				};
+			};
+			
+			return ok(HttpResponse { status, headers, body, body_bytes : none });
 		};
 
-		return ok(HttpResponse {
-			status,
-			headers,
-			body,
-			body_bytes : none
-		});
-	};
-
-	const head_for := fn (self : Self, body_length : uint) -> str => {
-		let code := self.status as! uint;
-		let reason := self.status as! str;
-
-		let mut out := "HTTP/1.1 " & code;
-
-		if len(reason) > 0u =>
-			out &= " " & reason;
-		
-		out &= "\r\n";
-
-		if !self.headers.has("date") =>
-			out &= "Date: " & DateTime.now().format(HTTP_DATE_FORMAT) & "\r\n";
-
-		for h in self.headers.data =>
-			out &= h & "\r\n";
-
-		let chunked := self.headers.is_chunked();
-
-		if !chunked && !self.headers.has("content-length") && !self.status.has_no_content_length() =>
-			out &= "Content-Length: " & body_length & "\r\n";
-
-		out &= "\r\n";
-
-		return out;
-	};
+	const head_for :=
+		fn(
+			self : Self,
+			body_length : uint
+		) -> str => {
+			let code := self.status as! uint;
+			let reason := self.status as! str;
+			
+			let mut out := "HTTP/1.1 " & code;
+			
+			if len(reason) > 0u => out &= " " & reason;
+			
+			out &= "\r\n";
+			
+			if !self.headers.has("date") =>
+				out &= "Date: " & DateTime.now().format(HTTP_DATE_FORMAT) & "\r\n";
+			
+			for h in self.headers.data => out &= h & "\r\n";
+			
+			let chunked := self.headers.is_chunked();
+			
+			if !chunked && !self.headers.has("content-length") && !self.status.has_no_content_length() =>
+				out &= "Content-Length: " & body_length & "\r\n";
+			
+			out &= "\r\n";
+			
+			return out;
+		};
 
 	const body_length := fn (self : Self) -> uint => {
-		if let .Some : let bytes <- self.body_bytes =>
-			return len(bytes);
-
+		if let .Some : let bytes <- self.body_bytes => return len(bytes);
+		
 		return len(self.body);
 	};
 
 	const build_for := fn (self : Self, method : HttpMethod) -> str => {
 		let head := self.head_for(self.body_length());
-
-		if self.status.has_no_body(method) =>
-			return head;
-
-		if self.headers.is_chunked() =>
-			return head & chunk_body(self.body);
-
-		if let .Some : let _bytes <- self.body_bytes =>
-			return head;
-
+		
+		if self.status.has_no_body(method) => return head;
+		
+		if self.headers.is_chunked() => return head & chunk_body(self.body);
+		
+		if let .Some : let _bytes <- self.body_bytes => return head;
+		
 		return head & self.body;
 	};
 
-	const build := fn (self : Self) -> str =>
-		return self.build_for(HttpMethod.Get);
+	const build := fn (self : Self) -> str => return self.build_for(HttpMethod.Get);
 
-	const write := fn (self : Self, stream : TcpStream, method : HttpMethod = HttpMethod.Get) -> str!uint => {
-		if let .Some : let bytes <- self.body_bytes => {
-			let head := self.head_for(len(bytes));
-
-			if self.status.has_no_body(method) => {
-				let n : uint = try tcp_write(stream.inner, head);
-				return ok(n);
-			};
-
-			let mut n : uint = try tcp_write(stream.inner, head);
-
-			if self.headers.is_chunked() => {
-				let h : uint = try tcp_write(stream.inner, format_digits(len(bytes), 16u, HEX_DIGITS) & "\r\n");
-				n += h;
-
+	const write :=
+		fn(
+			self : Self,
+			stream : TcpStream,
+			method : HttpMethod = HttpMethod.Get
+		) -> str!uint => {
+			if let .Some : let bytes <- self.body_bytes => {
+				let head := self.head_for(len(bytes));
+				
+				if self.status.has_no_body(method) => {
+					let n : uint = try tcp_write(stream.inner, head);
+					return ok(n);
+				};
+				
+				let mut n : uint = try tcp_write(stream.inner, head);
+				
+				if self.headers.is_chunked() => {
+					let h : uint =
+						try tcp_write(stream.inner, format_digits(len(bytes), 16u, HEX_DIGITS) & "\r\n");
+					
+					n += h;
+					
+					let b : uint = try tcp_write_bytes(stream.inner, bytes);
+					n += b;
+					
+					let t : uint = try tcp_write(stream.inner, "\r\n0\r\n\r\n");
+					n += t;
+					
+					return ok(n);
+				};
+				
 				let b : uint = try tcp_write_bytes(stream.inner, bytes);
-				n += b;
-
-				let t : uint = try tcp_write(stream.inner, "\r\n0\r\n\r\n");
-				n += t;
-
-				return ok(n);
+				return ok(n + b);
 			};
-
-			let b : uint = try tcp_write_bytes(stream.inner, bytes);
-			return ok(n + b);
+			
+			let n : uint = try tcp_write(stream.inner, self.build_for(method));
+			return ok(n);
 		};
 
-		let n : uint = try tcp_write(stream.inner, self.build_for(method));
-		return ok(n);
-	};
-
-	@pure
-	const is_informational := fn (self : Self) -> bool => {
+	@pure const is_informational := fn (self : Self) -> bool => {
 		let code := self.status as! uint;
 		return code >= 100u && code < 200u;
 	};
 
-	@pure
-	const is_success := fn (self : Self) -> bool => {
+	@pure const is_success := fn (self : Self) -> bool => {
 		let code := self.status as! uint;
 		return code >= 200u && code < 300u;
 	};
 
-	@pure
-	const is_redirect := fn (self : Self) -> bool => {
+	@pure const is_redirect := fn (self : Self) -> bool => {
 		let code := self.status as! uint;
 		return code = 301u || code = 302u || code = 303u || code = 307u || code = 308u;
 	};
 
-	@pure
-	const is_client_error := fn (self : Self) -> bool => {
+	@pure const is_client_error := fn (self : Self) -> bool => {
 		let code := self.status as! uint;
 		return code >= 400u && code < 500u;
 	};
 
-	@pure
-	const is_server_error := fn (self : Self) -> bool => {
+	@pure const is_server_error := fn (self : Self) -> bool => {
 		let code := self.status as! uint;
 		return code >= 500u && code < 600u;
 	};
 
-	@pure
-	const content_length := fn (self : Self) -> uint? => match self.headers["content-length"] {
-		.Some : let x => return x as? uint,
-		_ => return none;
-	};
+	@pure const content_length :=
+		fn (self : Self) -> uint? => match self.headers["content-length"] {
+			.Some : let x => return x as? uint,
+			_ => return none
+		};
 
 	@pure
-	const reusable := fn (self : HttpResponse, method : HttpMethod) -> bool => {
-		if (self.status as! uint) = 101u =>
-			return false;
-
-		if self.headers.has_connection("close") =>
-			return false;
-
-		if self.headers.is_chunked() || self.headers.has("content-length") =>
-			return true;
-
-		return self.status.has_no_body(method);
-	};
-}
+	const reusable :=
+		fn(
+			self : HttpResponse,
+			method : HttpMethod
+		) -> bool => {
+			if (self.status as! uint) = 101u => return false;
+			
+			if self.headers.has_connection("close") => return false;
+			
+			if self.headers.is_chunked() || self.headers.has("content-length") => return true;
+			
+			return self.status.has_no_body(method);
+		};
+};

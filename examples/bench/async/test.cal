@@ -1,6 +1,11 @@
 import (Channel, Mutex, WaitGroup) from std::async;
 
-const worker := fn (id : int, jobs : Channel:<int>, results : Channel:<int>.mut, total : Mutex:<int>) => {
+const worker := fn(
+	id : int,
+	jobs : Channel:<int>,
+	results : Channel:<int>.mut,
+	total : Mutex:<int>
+) => {
 	print("worker " & id & " start\n");
 	let mut handled := 0;
 	

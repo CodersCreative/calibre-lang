@@ -1,6 +1,6 @@
 use crate::{
     ast::nodes::{
-        DestructurePattern, VarType,
+        AstNodeType, DestructurePattern, VarType,
         functions::{AstCall, AstCurry, AstExtern, AstFunction, CallArg, FunctionParam},
     },
     formatter::{AstFormatting, Formatter},
@@ -311,11 +311,20 @@ impl AstFormatting for AstExtern {
     }
 }
 
+impl AstCall {
+    fn format_caller(&self, formatter: &mut Formatter) -> String {
+        match &self.caller.node_type {
+            AstNodeType::DataType(data_type) => data_type.data_type.to_string(),
+            _ => self.caller.format(formatter),
+        }
+    }
+}
+
 impl AstFormatting for AstCall {
     type PreFormat = ();
 
     fn narrow_format(&self, formatter: &mut Formatter) -> String {
-        let mut txt = self.caller.format(formatter);
+        let mut txt = self.format_caller(formatter);
 
         if !self.generic_types.is_empty() {
             txt.push_str(&format!(
@@ -365,7 +374,7 @@ impl AstFormatting for AstCall {
     }
 
     fn wide_format(&self, formatter: &mut Formatter) -> Option<String> {
-        let mut txt = self.caller.format(formatter);
+        let mut txt = self.format_caller(formatter);
 
         if !self.generic_types.is_empty() {
             txt.push_str(&format!(

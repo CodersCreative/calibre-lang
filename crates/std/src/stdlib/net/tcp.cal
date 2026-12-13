@@ -1,5 +1,5 @@
 import * from std::math;
-import (Duration) from std::time;
+import Duration from std::time;
 
 type TcpStream := struct { inner : host };
 type TcpListener := struct { inner : host };
@@ -8,42 +8,53 @@ type Tcp := struct;
 type Tls := struct;
 
 impl Tcp {
-	const connect := fn (host : str, port : int = 80) -> str!TcpStream => {
+	const connect := fn (host : str, port : int  = 80) -> str!TcpStream => {
 		let inner : host = try tcp_connect(host, port);
 		return ok(TcpStream { inner });
 	};
 
-	const connect_timeout := fn (host : str, port : int, timeout : Duration) -> str!TcpStream => {
-		let inner : host = try tcp_connect_timeout(host, port, timeout.as_ms() as! int);
-		return ok(TcpStream { inner });
-	};
+	const connect_timeout :=
+		fn(
+			host : str,
+			port : int,
+			timeout : Duration
+		) -> str!TcpStream => {
+			let inner : host = try tcp_connect_timeout(host, port, timeout.as_ms() as! int);
+			return ok(TcpStream { inner });
+		};
 
-	const listen := fn (host : str, port : int = 8080) -> str!TcpListener => {
+	const listen := fn (host : str, port : int  = 8080) -> str!TcpListener => {
 		let inner : host = try tcp_listen(host, port);
 		return ok(TcpListener { inner });
 	};
 };
 
 impl Tls {
-	const connect := fn (host : str, port : int = 443) -> str!TcpStream => {
+	const connect := fn (host : str, port : int  = 443) -> str!TcpStream => {
 		let inner : host = try tls_connect(host, port);
 		return ok(TcpStream { inner });
 	};
 
-	const connect_timeout := fn (host : str, port : int, timeout : Duration) -> str!TcpStream => {
-		let inner : host = try tls_connect_timeout(host, port, timeout.as_ms() as! int);
-		return ok(TcpStream { inner });
-	};
+	const connect_timeout :=
+		fn(
+			host : str,
+			port : int,
+			timeout : Duration
+		) -> str!TcpStream => {
+			let inner : host = try tls_connect_timeout(host, port, timeout.as_ms() as! int);
+			return ok(TcpStream { inner });
+		};
 
-	const accept := fn (stream : TcpStream, cert : str, key : str) -> str!null =>
+	const accept := fn (stream : TcpStream, cert key : str) -> str!null =>
 		return tls_accept(stream.inner, cert, key);
 };
 
 impl TcpStream {
-	const connect := fn (host : str, port : int = 80) -> str!TcpStream =>
-		return Tcp.connect(host, port);
+	const connect := fn(
+		host : str, port : int  = 80
+	) -> str!TcpStream => return Tcp.connect(host, port);
 
-	const read := fn (self : TcpStream, size : int = 4096) -> str!str => {
+	const read := fn (self : TcpStream, size : int  = 4096) -> str!str => {
 		let data : str = try tcp_read(self.inner, size);
 		return ok(data);
 	};
@@ -71,188 +82,189 @@ impl TcpStream {
 	const set_timeout := fn (self : TcpStream, timeout : Duration?) -> str!null => {
 		let ms : int = match timeout {
 			.Some : let d => d.as_ms() as! int,
-			_ => -1,
+			_ => -1
 		};
-
+		
 		try tcp_set_timeout(self.inner, ms);
 		return ok(null);
 	};
 
-	const connect_timeout := fn (host : str, port : int, timeout : Duration) -> str!TcpStream =>
-		return Tcp.connect_timeout(host, port, timeout);
+	const connect_timeout :=
+		fn (host : str, port : int, timeout : Duration) -> str!TcpStream =>
+			return Tcp.connect_timeout(host, port, timeout);
 
-	const read_bytes := fn (self : TcpStream, size : int = 4096) -> str!list:<byte> => {
-		let data : list:<byte> = try tcp_read_bytes(self.inner, size);
-		return ok(data);
-	};
+	const read_bytes :=
+		fn (self : TcpStream, size : int  = 4096) -> str!list:<byte> => {
+			let data : list:<byte> = try tcp_read_bytes(self.inner, size);
+			return ok(data);
+		};
 
 	const write_bytes := fn (self : TcpStream, data : list:<byte>) -> str!uint => {
 		let n : uint = try tcp_write_bytes(self.inner, data);
 		return ok(n);
 	};
 
-	const read_chunked := fn (self : TcpStream, max_bytes : int = 0) -> str!str => {
-		let mut body := "";
-
-		for => {
-			let size_line := try self.read_line() =>
-				return err("failed to read chunk size");
-
-			let trimmed := size_line.trim();
-			let parts := trimmed.split(";");
-
-			let size := try uint.from_hex(parts[0]!.trim()) =>
-				return err("invalid chunk size: " & trimmed);
-
-			if size = 0u => {
-				for => {
-					let trailer := try self.read_line() =>
-						return err("failed to read chunk trailer");
-
-					if len(trailer.trim()) = 0u => break;
+	const read_chunked :=
+		fn (self : TcpStream, max_bytes : int  = 0) -> str!str => {
+			let mut body := "";
+			
+			for => {
+				let size_line := try self.read_line() =>
+					return err("failed to read chunk size");
+				
+				let trimmed := size_line.trim();
+				let parts := trimmed.split(";");
+				
+				let size := try uint.from_hex(parts[0]!.trim()) =>
+					return err("invalid chunk size: " & trimmed);
+				
+				if size = 0u => {
+					for => {
+						let trailer := try self.read_line() =>
+							return err("failed to read chunk trailer");
+						
+						if len(trailer.trim()) = 0u => break;
+					};
+					
+					break;
 				};
-
-				break;
+				
+				let chunk := try self.read_exact(size) =>
+					return err("failed to read chunk data");
+				
+				body &= chunk;
+				
+				if max_bytes > 0 => {
+					let cap := max_bytes as! uint;
+					if len(body) > cap => return err("chunked body too large");
+				};
+				
+				let terminator := try self.read_exact(2u) =>
+					return err("failed to read chunk terminator");
+				
+				if terminator != "\r\n" =>
+					return err("invalid chunk terminator");
 			};
-
-			let chunk := try self.read_exact(size) =>
-				return err("failed to read chunk data");
-
-			body &= chunk;
-
-			if max_bytes > 0 => {
-				let cap := max_bytes as! uint;
-				if len(body) > cap =>
-					return err("chunked body too large");
-			};
-
-			let terminator := try self.read_exact(2u) =>
-				return err("failed to read chunk terminator");
-
-			if terminator != "\r\n" =>
-				return err("invalid chunk terminator");
+			
+			return ok(body);
 		};
-
-		return ok(body);
-	};
 
 	const read_close_delimited := fn (self : TcpStream) -> str!str => {
 		let mut body := "";
-
+		
 		for => {
-			let chunk := try self.read(65536) =>
-				return err("failed to read body");
-
+			let chunk := try self.read(65536) => return err("failed to read body");
+			
 			if len(chunk) = 0u => break;
 			body &= chunk;
 		};
-
+		
 		return ok(body);
 	};
 
-	const read_exact_bytes := fn (self : TcpStream, size : uint) -> str!list:<byte> => {
-		let mut out := list:<byte>[];
-		let mut remaining := size;
-
-		for => {
-			if remaining = 0u => break;
-
-			let chunk := try self.read_bytes(remaining as! int) =>
-				return err("failed to read exact bytes");
-
-			if len(chunk) = 0u =>
-				return err("unexpected end of stream");
-
-			for b in chunk =>
-				out <<= b;
-
-			remaining -= len(chunk) as! uint;
+	const read_exact_bytes :=
+		fn (self : TcpStream, size : uint) -> str!list:<byte> => {
+			let mut out := list:<byte>[];
+			let mut remaining := size;
+			
+			for => {
+				if remaining = 0u => break;
+				
+				let chunk := try self.read_bytes(remaining as! int) =>
+					return err("failed to read exact bytes");
+				
+				if len(chunk) = 0u =>
+					return err("unexpected end of stream");
+				
+				for b in chunk => out <<= b;
+				
+				remaining -= len(chunk) as! uint;
+			};
+			
+			return ok(out);
 		};
 
-		return ok(out);
-	};
-
-	const read_chunked_bytes := fn (self : TcpStream, max_bytes : int = 0) -> str!list:<byte> => {
-		let mut body := list:<byte>[];
-		let mut total : uint = 0u;
-
-		for => {
-			let size_line := try self.read_line() =>
-				return err("failed to read chunk size");
-
-			let trimmed := size_line.trim();
-			let parts := trimmed.split(";");
-
-			let size := try uint.from_hex(parts[0]!.trim()) =>
-				return err("invalid chunk size: " & trimmed);
-
-			if size = 0u => {
-				for => {
-					let trailer := try self.read_line() =>
-						return err("failed to read chunk trailer");
-
-					if len(trailer.trim()) = 0u => break;
+	const read_chunked_bytes :=
+		fn (self : TcpStream, max_bytes : int  = 0) -> str!list:<byte> => {
+			let mut body := list:<byte>[];
+			let mut total : uint = 0u;
+			
+			for => {
+				let size_line := try self.read_line() =>
+					return err("failed to read chunk size");
+				
+				let trimmed := size_line.trim();
+				let parts := trimmed.split(";");
+				
+				let size := try uint.from_hex(parts[0]!.trim()) =>
+					return err("invalid chunk size: " & trimmed);
+				
+				if size = 0u => {
+					for => {
+						let trailer := try self.read_line() =>
+							return err("failed to read chunk trailer");
+						
+						if len(trailer.trim()) = 0u => break;
+					};
+					
+					break;
 				};
-
-				break;
+				
+				let chunk := try self.read_exact_bytes(size) =>
+					return err("failed to read chunk data");
+				
+				for b in chunk => body <<= b;
+				
+				total += size;
+				
+				if max_bytes > 0 => {
+					let cap := max_bytes as! uint;
+					
+					if total > cap => return err("chunked body too large");
+				};
+				
+				let terminator := try self.read_exact(2u) =>
+					return err("failed to read chunk terminator");
+				
+				if terminator != "\r\n" =>
+					return err("invalid chunk terminator");
 			};
-
-			let chunk := try self.read_exact_bytes(size) =>
-				return err("failed to read chunk data");
-
-			for b in chunk =>
-				body <<= b;
-
-			total += size;
-
-			if max_bytes > 0 => {
-				let cap := max_bytes as! uint;
-
-				if total > cap =>
-					return err("chunked body too large");
-			};
-
-			let terminator := try self.read_exact(2u) =>
-				return err("failed to read chunk terminator");
-
-			if terminator != "\r\n" =>
-				return err("invalid chunk terminator");
+			
+			return ok(body);
 		};
 
-		return ok(body);
-	};
-
-	const read_close_delimited_bytes := fn (self : TcpStream) -> str!list:<byte> => {
-		let mut body := list:<byte>[];
-
-		for => {
-			let chunk := try self.read_bytes(65536) =>
-				return err("failed to read body");
-
-			if len(chunk) = 0u => break;
-
-			for b in chunk =>
-				body <<= b;
+	const read_close_delimited_bytes :=
+		fn (self : TcpStream) -> str!list:<byte> => {
+			let mut body := list:<byte>[];
+			
+			for => {
+				let chunk := try self.read_bytes(65536) => return err("failed to read body");
+				
+				if len(chunk) = 0u => break;
+				
+				for b in chunk => body <<= b;
+			};
+			
+			return ok(body);
 		};
-
-		return ok(body);
-	};
 };
 
 impl TcpListener {
-	const listen := fn (host : str, port : int = 8080) -> str!TcpListener =>
-		return Tcp.listen(host, port);
+	const listen := fn(
+		host : str, port : int  = 8080
+	) -> str!TcpListener => return Tcp.listen(host, port);
 
 	const accept := fn (self : TcpListener) -> str!TcpStream => {
 		let inner : host = try tcp_accept(self.inner);
 		return ok(TcpStream { inner });
 	};
 
-	const accept_tls := fn (self : TcpListener, cert : str, key : str) -> str!TcpStream => {
-		let stream := try self.accept();
-		try Tls.accept(stream, cert, key);
-		return ok(stream);
-	};
+	const accept_tls :=
+		fn (self : TcpListener, cert key : str) -> str!TcpStream => {
+			let stream := try self.accept();
+			try Tls.accept(stream, cert, key);
+			return ok(stream);
+		};
 
 	const close := fn (self : TcpListener) -> str!null => {
 		try tcp_close(self.inner);

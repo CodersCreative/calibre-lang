@@ -1,11 +1,18 @@
 const SURNAME := "Doe";
 
 type ZimbabweanCities := enum {
-	@default
-	Harare, Bulawayo, Gweru, Masvingo, Mutare, Kadoma
+	@default Harare,
+	Bulawayo,
+	Gweru,
+	Masvingo,
+	Mutare,
+	Kadoma
 };
 
-type Country := enum { England : str, @default Zimbabwe : ZimbabweanCities = ZimbabweanCities.Bulawayo };
+type Country := enum {
+	England : str,
+	@default Zimbabwe : ZimbabweanCities = ZimbabweanCities.Bulawayo
+};
 
 @default type Person := struct {
 	name : str = "John",

@@ -10,7 +10,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
 };
-use tracing::{debug, instrument};
+use tracing::{debug, instrument, warn};
 
 #[cfg(any(feature = "wasm", target_arch = "wasm32"))]
 pub mod wasm;
@@ -149,7 +149,6 @@ pub fn format_file(
     };
 
     if ast != ast2 {
-        println!("{:?}\n\n{:?}\n", ast, ast2);
         return Err(Box::new(FormatError::FormatterProducedDifferentAst {
             path: path.to_path_buf(),
             contents,
@@ -222,7 +221,16 @@ pub fn format_recursive(
             }
             if path.extension().and_then(|x| x.to_str()) == Some("cal") {
                 debug!(file = ?path, "formatting file");
-                format_file(formatter, &path, &path)?;
+                if let Err(err) = format_file(formatter, &path, &path) {
+                    if matches!(
+                        err.downcast_ref::<FormatError>(),
+                        Some(FormatError::SourceParseFailed { .. })
+                    ) {
+                        warn!(file = ?path, "skipping file with parse errors");
+                        continue;
+                    }
+                    return Err(err);
+                }
             }
         }
         Ok(())

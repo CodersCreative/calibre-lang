@@ -7,205 +7,207 @@ import * from status;
 import * from mime;
 import HttpMethod from method;
 
-@default
-type StaticOptions := struct {
+@default type StaticOptions := struct {
 	index : str = "index.html",
 	listing : bool = false,
 	gzip : bool = true
 };
 
-type StaticFiles := struct {
-	prefix : str,
-	dir : str,
-	options : StaticOptions
-};
+type StaticFiles := struct { prefix dir : str, options : StaticOptions };
 
-const path_matches_prefix := fn (path : str, prefix : str) -> bool =>
+const path_matches_prefix := fn (path prefix : str) -> bool =>
 	return path = prefix || prefix = "/" || path.starts_with(prefix & "/");
 
-const html_escape := fn (text : str) -> str => {
-	let mut out := "";
-
-	for i in len(text) => {
-		let c := text[i]!;
-
-		if c = '&' => out &= "&amp;";
-		else if c = '<' => out &= "&lt;";
-		else if c = '>' => out &= "&gt;";
-		else if c = '"' => out &= "&quot;";
-		else if c as! uint = 39u => out &= "&#39;";
-		else => out &= c;
-	};
-
-	return out;
-};
-
-const url_encode := fn (text : str) -> str => {
-	const HEX := "0123456789ABCDEF";
-	let bytes := text as! list:<byte>;
-	let mut out := "";
-
-	for b in bytes => {
-		let v := b as! uint;
-		let safe := (v >= 48u && v <= 57u)
-			|| (v >= 65u && v <= 90u)
-			|| (v >= 97u && v <= 122u)
-			|| b = 45 || b = 46 || b = 95 || b = 126;
-
-		if safe =>
-			out &= v as! char;
-		else => {
-			out &= "%";
-			out &= HEX[(v / 16u) as! int]!;
-			out &= HEX[(v % 16u) as! int]!;
+const html_escape :=
+	fn(
+		text : str
+	) -> str => {
+		let mut out := "";
+		
+		for i in len(text) => {
+			let c := text[i]!;
+			
+			if c = '&' => out &= "&amp;" else if c = '<' => out &= "&lt;" else if c = '>' => out &= "&gt;" else if c = '"' => out &= "&quot;" else if c as! uint = 39u => out &= "&#39;" else => out &= c;
 		};
+		
+		return out;
 	};
 
-	return out;
-};
+const url_encode :=
+	fn(
+		text : str
+	) -> str => {
+		const HEX := "0123456789ABCDEF";
+		let bytes := text as! list:<byte>;
+		let mut out := "";
+		
+		for b in bytes => {
+			let v := b as! uint;
+			let safe :=
+				(v >= 48u && v <= 57u) || (v >= 65u && v <= 90u) || (v >= 97u && v <= 122u) || b = 45 || b = 46 || b = 95 || b = 126;
+			
+			if safe => out &= v as! char else => {
+				out &= "%";
+				out &= HEX[(v / 16u) as! int]!;
+				out &= HEX[(v % 16u) as! int]!;
+			};
+		};
+		
+		return out;
+	};
 
 const read_file_bytes := fn (path : Path) -> str!list:<byte> => {
 	let file : File = try File.open_read(path);
-
+	
 	let bytes := try file.read_bytes() : e => {
 		let _ := file.close();
 		return err(e);
 	};
-
+	
 	let _ := file.close();
 	return ok(bytes);
 };
 
-const serve_file := fn (path : Path, req : HttpRequest, options : StaticOptions) -> str!HttpResponse => {
+const serve_file := fn(
+	path : Path, req : HttpRequest, options : StaticOptions
+) -> str!HttpResponse => {
 	let mime := path.mime();
-
-	let mut resp := HttpResponse.new(HttpStatus.OK, "")
-		.with_content_type(mime);
-
+	
+	let mut resp := HttpResponse.new(HttpStatus.OK, "").with_content_type(mime);
+	
 	if options.gzip => {
 		resp := resp.with_header("Vary", "Accept-Encoding");
-
+		
 		if req.accepts_gzip() => {
 			let gz := Path.new((path as! str) & ".gz");
-
+			
 			if gz.file_type().is_file => {
 				let bytes := try read_file_bytes(gz);
 				return ok(resp.with_content_encoding("gzip").with_body_bytes(bytes));
 			};
-
+			
 			if mime.is_compressible() => {
 				let bytes := try read_file_bytes(path);
 				let compressed := Compression.compress(CompressionFormat.Gzip, bytes);
-
+				
 				match compressed {
-					.Ok : let c => return ok(resp.with_content_encoding("gzip").with_body_bytes(c)),
-					.Err : _ => {},
+					.Ok : let c =>
+						return ok(resp.with_content_encoding("gzip").with_body_bytes(c)),
+					.Err : _ => {}
 				};
 			};
 		};
 	};
-
+	
 	let bytes := try read_file_bytes(path);
 	return ok(resp.with_body_bytes(bytes));
 };
 
-const dir_listing_response := fn (dir : Path, url_path : str, show_parent : bool) -> str!HttpResponse => {
-	let names := try Dir.new_path(dir).scan_names();
-	let sorted := names.sort();
-	let dir_str : str = dir as! str;
-
-	let mut out := "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Index of "
-		& html_escape(url_path) & "</title>\n</head>\n<body>\n";
-
-	out &= "<h1>Index of " & html_escape(url_path) & "</h1>\n<ul>\n";
-
-	if show_parent =>
-		out &= "<li><a href=\"../\">../</a></li>\n";
-
-	for name in sorted => {
-		let mut p := Path.new(dir_str);
-		p.join(name);
-
-		let ft := p.file_type();
-		let suffix : str = "/" if ft.is_dir else "";
-
-		out &= "<li><a href=\"" & url_encode(name) & suffix & "\">"
-			& html_escape(name) & suffix & "</a></li>\n";
+const dir_listing_response :=
+	fn(
+		dir : Path,
+		url_path : str,
+		show_parent : bool
+	) -> str!HttpResponse => {
+		let names := try Dir.new_path(dir).scan_names();
+		let sorted := names.sort();
+		let dir_str : str = dir as! str;
+		
+		let mut out :=
+			"<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Index of " & html_escape(url_path) & "</title>\n</head>\n<body>\n";
+		
+		out &= "<h1>Index of " & html_escape(url_path) & "</h1>\n<ul>\n";
+		
+		if show_parent =>
+			out &= "<li><a href=\"../\">../</a></li>\n";
+		
+		for name in sorted => {
+			let mut p := Path.new(dir_str);
+			p.join(name);
+			
+			let ft := p.file_type();
+			let suffix : str = "/" if ft.is_dir else "";
+			
+			out &= "<li><a href=\"" & url_encode(name) & suffix & "\">" & html_escape(name) & suffix & "</a></li>\n";
+		};
+		
+		out &= "</ul>\n</body>\n</html>\n";
+		
+		return ok(HttpResponse.new(HttpStatus.OK, out).with_content_type(MimeType.Html));
 	};
-
-	out &= "</ul>\n</body>\n</html>\n";
-
-	return ok(HttpResponse.new(HttpStatus.OK, out)
-		.with_content_type(MimeType.Html));
-};
 
 impl StaticFiles {
-	const serve := fn (self : Self, req : HttpRequest) -> str!HttpResponse => {
-		if req.method != HttpMethod.Get && req.method != HttpMethod.Head =>
-			return ok(HttpResponse.new(HttpStatus.MethodNotAllowed, "method not allowed")
-				.with_header("Allow", "GET, HEAD"));
-
-		let relative := req.path.strip_prefix(self.prefix).strip_prefix("/");
-
-		for x in relative.split("/") =>
-			if x = ".." =>
-				return ok(HttpResponse.new(HttpStatus.Forbidden, "forbidden"));
-
-		let relative := relative.strip_suffix("/");
-		let mut file_path := Path.new(self.dir);
-
-		if len(relative) > 0u =>
-			file_path.join(relative);
-
-		if !file_path.exists() =>
-			return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
-
-		let root := Path.new(self.dir);
-		
-		let root := try root.canonicalize() : e =>
-			return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
-		
-		let root : str = root as! str;
-
-		let file := try file_path.canonicalize() : e =>
-			return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
-		
-		let file : str = file as! str;
-
-		if !(file = root || file.starts_with(root & "/")) =>
-			return ok(HttpResponse.new(HttpStatus.Forbidden, "forbidden"));
-
-		let ft := file_path.file_type();
-
-		if ft.is_dir => {
-			if !req.path.ends_with("/") => {
-				let mut loc := req.path & "/";
-
-				if len(req.query) > 0u =>
-					loc &= "?" & req.query;
-
-				return ok(HttpResponse.redirect(HttpStatus.MovedPermanently, loc));
+	const serve :=
+		fn(
+			self : Self,
+			req : HttpRequest
+		) -> str!HttpResponse => {
+			if req.method != HttpMethod.Get && req.method != HttpMethod.Head => return ok(
+				HttpResponse.new(HttpStatus.MethodNotAllowed, "method not allowed").with_header(
+					"Allow",
+					"GET, HEAD"
+				)
+			);
+			
+			let relative := req.path.strip_prefix(self.prefix).strip_prefix("/");
+			
+			for x in relative.split("/") => {
+				if x = ".." =>
+					return ok(HttpResponse.new(HttpStatus.Forbidden, "forbidden"));
 			};
-
-			let mut index := Path.new(self.dir);
-
-			if len(relative) > 0u =>
-				index.join(relative);
-
-			index.join(self.options.index);
-
-			if index.file_type().is_file =>
-				return serve_file(index, req, self.options);
-
-			if self.options.listing =>
-				return dir_listing_response(file_path, req.path, len(relative) > 0u);
-
-			return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
+			
+			let relative := relative.strip_suffix("/");
+			let mut file_path := Path.new(self.dir);
+			
+			if len(relative) > 0u => file_path.join(relative);
+			
+			if !file_path.exists() =>
+				return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
+			
+			let root := Path.new(self.dir);
+			
+			let root := try root.canonicalize() : e =>
+				return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
+			
+			let root : str = root as! str;
+			
+			let file := try file_path.canonicalize() : e =>
+				return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
+			
+			let file : str = file as! str;
+			
+			if !(file = root || file.starts_with(root & "/")) =>
+				return ok(HttpResponse.new(HttpStatus.Forbidden, "forbidden"));
+			
+			let ft := file_path.file_type();
+			
+			if ft.is_dir => {
+				if !req.path.ends_with("/") => {
+					let mut loc := req.path & "/";
+					
+					if len(req.query) > 0u => loc &= "?" & req.query;
+					
+					return ok(HttpResponse.redirect(HttpStatus.MovedPermanently, loc));
+				};
+				
+				let mut index := Path.new(self.dir);
+				
+				if len(relative) > 0u => index.join(relative);
+				
+				index.join(self.options.index);
+				
+				if index.file_type().is_file =>
+					return serve_file(index, req, self.options);
+				
+				if self.options.listing =>
+					return dir_listing_response(file_path, req.path, len(relative) > 0u);
+				
+				return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
+			};
+			
+			if !ft.is_file =>
+				return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
+			
+			return serve_file(file_path, req, self.options);
 		};
-
-		if !ft.is_file =>
-			return ok(HttpResponse.new(HttpStatus.NotFound, "not found"));
-
-		return serve_file(file_path, req, self.options);
-	};
 };

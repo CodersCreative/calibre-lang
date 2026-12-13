@@ -25,7 +25,7 @@ impl AstFormatting for AstGenerator {
         txt.push(')');
 
         if let Some(data_type) = &self.data_type {
-            txt.push_str(&format!(" -> gen:<{}>", data_type));
+            txt.push_str(&format!(" -> {}", data_type));
         }
 
         txt

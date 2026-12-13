@@ -1,34 +1,33 @@
-@pure
-@overload("as") fn<T>(self : list:<T>) -> gen:<T> =>
-	for i in len(self) => 
-		return self[i]!;
+@pure @overload("as") fn <T> (self : list:<T>) -> gen:<T> => {
+	for i in len(self) => return self[i]!;
+};
 
-@pure
-@overload("as") fn<T>(self : list:<T>.mut) -> gen:<T.mut> =>
-	for i in len(self) =>
-		return self[i]!;
+@pure @overload("as") fn <T> (self : list:<T>.mut) -> gen:<T.mut> => {
+	for i in len(self) => return self[i]!;
+};
 
 impl<T> list:<T> {
-	@pure
-	const len := fn (self : list:<T>) -> uint => return len(self);
+	@pure const len := fn (self : list:<T>) -> uint => return len(self);
 
-	@pure
-	const is_empty := fn (self : list:<T>) -> bool => return len(self) = 0u;
+	@pure const is_empty := fn (self : list:<T>) -> bool => return len(self) = 0u;
 
-	@pure
-	const contains := fn (self : list:<T>, needle : T) -> bool => {
-		for i in len(self) => if self[i]! = needle => return true;
+	@pure const contains := fn (self : list:<T>, needle : T) -> bool => {
+		for i in len(self) => {
+			if self[i]! = needle => return true;
+		};
+		
 		return false;
 	};
 
-	@pure
-	const index_of := fn (self : list:<T>, needle : T) -> uint? => {
-		for i in len(self) => if self[i]! = needle => return some(i as! uint);
+	@pure const index_of := fn (self : list:<T>, needle : T) -> uint? => {
+		for i in len(self) => {
+			if self[i]! = needle => return some(i as! uint);
+		};
+		
 		return none;
 	};
 
-	@pure
-	const last_index_of := fn (self : list:<T>, needle : T) -> uint? => {
+	@pure const last_index_of := fn (self : list:<T>, needle : T) -> uint? => {
 		let mut i := len(self) - 1;
 		
 		for i >= 0 => {
@@ -41,35 +40,37 @@ impl<T> list:<T> {
 		return none;
 	};
 
-	@pure
-	const count := fn (self : list:<T>, needle : T) -> uint => {
+	@pure const count := fn (self : list:<T>, needle : T) -> uint => {
 		let mut n := 0u;
-		for i in len(self) => if self[i]! = needle => n += 1u;
+		for i in len(self) => {
+			if self[i]! = needle => n += 1u;
+		};
+		
 		return n;
 	};
 
 	@pure
 	const split_at := fn (self : list:<T>, idx : int) -> <list:<T>, list:<T>> => {
-		let cut := if idx < 0 => emit 0 else => emit if idx > len(self) => emit len(self) else => emit idx;
-		return tuple(try self[0..cut] => emit list:<T>[], try self[cut..len(self)] => emit list:<T>[]);
+		let cut := if idx < 0 => emit 0 else =>
+			emit if idx > len(self) => emit len(self) else => emit idx;
+		
+		return tuple(
+			try self[0..cut] => emit list:<T>[],
+			try self[cut..len(self)] => emit list:<T>[]
+		);
 	};
 
-	@pure
-	const reverse := fn (self : list:<T>) -> list:<T> => {
+	@pure const reverse := fn (self : list:<T>) -> list:<T> => {
 		let mut out := list:<T>[];
 		
 		let mut i := len(self) as! int - 1;
 		
-		for i >= 0 => {
-			out <<= self[i -= 1]!;
-		};
+		for i >= 0 => out <<= self[i -= 1]!;
 		
 		return out;
 	};
 
-	const pop_front := fn (self : list:<T>.mut) -> T? => {
-		return raw_pop_front(self);
-	};
+	const pop_front := fn (self : list:<T>.mut) -> T? => return raw_pop_front(self);
 
 	const pop_back := fn (self : list:<T>.mut) -> T? => {
 		let l := len(self);
@@ -77,13 +78,10 @@ impl<T> list:<T> {
 		return raw_remove(self, l - 1);
 	};
 
-	const clear := fn (self : list:<T>.mut) => {
-		self := move list:<T>[];
-	};
+	const clear := fn (self : list:<T>.mut) => self := move list:<T>[];
 
-	const remove := fn (self : list:<T>.mut, idx : uint) -> T? => {
-		return raw_remove(self, idx);
-	};
+	const remove :=
+		fn (self : list:<T>.mut, idx : uint) -> T? => return raw_remove(self, idx);
 
 	const remove_value := fn (self : list:<T>.mut, needle : T) -> bool => {
 		let idx := try self.index_of(needle) => return false;
@@ -91,65 +89,60 @@ impl<T> list:<T> {
 		return true;
 	};
 
-	const insert := fn (self : list:<T>.mut, idx : int, value : T) -> bool => {
-		return raw_insert(self, idx, value);
-	};
+	const insert := fn(
+		self : list:<T>.mut, idx : int, value : T
+	) -> bool => return raw_insert(self, idx, value);
 
-	const push_front := fn (self : list:<T>.mut, value : T) => {
-		raw_push_front(self, value);
-	};
+	const push_front :=
+		fn (self : list:<T>.mut, value : T) => raw_push_front(self, value);
 
-	const push_back := fn (self : list:<T>.mut, value : T) => {
-		raw_push(self, value);
-	};
+	const push_back := fn (self : list:<T>.mut, value : T) => raw_push(self, value);
 
 	const extend := fn (self : list:<T>.mut, other : list:<T>) => {
 		for i in len(other) => self <<= other[i]!;
 	};
 
-	@pure
-	const concat := fn (mut self other : list:<T>) -> list:<T> => {
+	@pure const concat := fn (mut self other : list:<T>) -> list:<T> => {
 		for i in len(other) => self <<= other[i]!;
 		return self;
 	};
 
-	@pure
-	const sort_by := fn (self : list:<T>, compare : fn (T, T) -> int) -> list:<T> => {
-		let mut out : list:<T> = self;
-
-		for i in 1..len(self) => {
-			let v := self[i]!;
-			let mut j := i;
-
-			for => {
-				if j = 0 => break;
-				if compare(out[j - 1]!, v) <= 0 => break;
-				out[j] := out[j - 1]!;
-				j -= 1;
+	@pure const sort_by :=
+		fn (self : list:<T>, compare : fn(T, T) -> int) -> list:<T> => {
+			let mut out : list:<T> = self;
+			
+			for i in 1..len(self) => {
+				let v := self[i]!;
+				let mut j := i;
+				
+				for => {
+					if j = 0 => break;
+					if compare(out[j - 1]!, v) <= 0 => break;
+					out[j] := out[j - 1]!;
+					j -= 1;
+				};
+				
+				out[j] := v;
 			};
-
-			out[j] := v;
+			
+			return out;
 		};
 
-		return out;
-	};
+	@pure const sort := fn(
+		self : list:<T>, ascending : bool  = true
+	) -> list:<T> => return self.sort_by(fn (a b : T) -> int => {
+		let mut c := 0;
+		if a < b => c := -1;
+		if a > b => c := 1;
+		if ascending => return c;
+		return -c;
+	});
 
-	@pure
-	const sort := fn (self : list:<T>, ascending : bool = true) -> list:<T> => {
-		return self.sort_by(fn (a : T, b : T) -> int => {
-			let mut c := 0;
-			if a < b => c := -1;
-			if a > b => c := 1;
-			if ascending => return c;
-			return -c;
-		});
-	};
+	@pure const binary_search :=
+		fn (self : list:<T>, needle : T, compare : fn(T, T) -> int) -> int? =>
+			return binary_search_by(self, needle, compare);
 
-	@pure
-	const binary_search := fn (self : list:<T>, needle : T, compare : fn (T, T) -> int) -> int? => return binary_search_by(self, needle, compare);
-
-	@pure
-	const join := fn (self : list:<T>, sep : str = "") -> str => {
+	@pure const join := fn (self : list:<T>, sep : str  = "") -> str => {
 		let mut out := "";
 		
 		for i in len(self) => {
@@ -161,8 +154,7 @@ impl<T> list:<T> {
 	};
 };
 
-@pure
-impl list:<int> {
+@pure impl list:<int> {
 	const sum := fn (self : list:<int>) -> int => {
 		let mut acc := 0;
 		for i in len(self) => acc += self[i]!;
@@ -172,20 +164,25 @@ impl list:<int> {
 	const min := fn (self : list:<int>) -> int? => {
 		if len(self) = 0 => return none;
 		let mut m := self[0]!;
-		for i in 1..len(self) => if (self[i]!) < m => m := self[i]!;
+		for i in 1..len(self) => {
+			if (self[i]!) < m => m := self[i]!;
+		};
+		
 		return some(m);
 	};
 
 	const max := fn (self : list:<int>) -> int? => {
 		if len(self) = 0 => return none;
 		let mut m := self[0]!;
-		for i in 1..len(self) => if (self[i]!) > m => m := self[i]!;
+		for i in 1..len(self) => {
+			if (self[i]!) > m => m := self[i]!;
+		};
+		
 		return some(m);
 	};
 };
 
-@pure
-impl list:<uint> {
+@pure impl list:<uint> {
 	const sum := fn (self : list:<uint>) -> uint => {
 		let mut acc := 0u;
 		for i in len(self) => acc += self[i]!;
@@ -195,20 +192,25 @@ impl list:<uint> {
 	const min := fn (self : list:<uint>) -> uint? => {
 		if len(self) = 0 => return none;
 		let mut m := self[0]!;
-		for i in 1..len(self) => if (self[i]!) < m => m := self[i]!;
+		for i in 1..len(self) => {
+			if (self[i]!) < m => m := self[i]!;
+		};
+		
 		return some(m);
 	};
 
 	const max := fn (self : list:<uint>) -> uint? => {
 		if len(self) = 0 => return none;
 		let mut m := self[0]!;
-		for i in 1..len(self) => if (self[i]!) > m => m := self[i]!;
+		for i in 1..len(self) => {
+			if (self[i]!) > m => m := self[i]!;
+		};
+		
 		return some(m);
 	};
 };
 
-@pure
-impl list:<float> {
+@pure impl list:<float> {
 	const sum := fn (self : list:<float>) -> float => {
 		let mut acc := 0f;
 		for i in len(self) => acc += self[i]!;
@@ -218,14 +220,20 @@ impl list:<float> {
 	const min := fn (self : list:<float>) -> float? => {
 		if len(self) = 0u => return none;
 		let mut m := self[0]!;
-		for i in 1..len(self) => if (self[i]!) < m => m := self[i]!;
+		for i in 1..len(self) => {
+			if (self[i]!) < m => m := self[i]!;
+		};
+		
 		return some(m);
 	};
 
 	const max := fn (self : list:<float>) -> float? => {
 		if len(self) = 0u => return none;
 		let mut m := self[0]!;
-		for i in 1..len(self) => if (self[i]!) > m => m := self[i]!;
+		for i in 1..len(self) => {
+			if (self[i]!) > m => m := self[i]!;
+		};
+		
 		return some(m);
 	};
 
@@ -250,7 +258,8 @@ impl list:<float> {
 		return acc / (try n as float => emit 1f);
 	};
 
-	const std_dev := fn (values : list:<float>) -> float => return values.variance() ** 0.5;
+	const std_dev :=
+		fn (values : list:<float>) -> float => return values.variance() ** 0.5;
 
 	const median := fn (values : list:<float>) -> float => {
 		let n := len(values);
@@ -276,6 +285,7 @@ impl list:<float> {
 			i += 1;
 		};
 		
-		if (n % 2) = 1 => return tmp[n / 2]! else => return tmp[(n / 2) - 1]! + tmp[n / 2]! / 2f;
+		if (n % 2) = 1 => return tmp[n / 2]! else =>
+			return tmp[(n / 2) - 1]! + tmp[n / 2]! / 2f;
 	};
 };

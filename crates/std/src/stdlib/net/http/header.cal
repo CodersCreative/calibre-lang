@@ -2,59 +2,59 @@ import * from std::str;
 import * from std::list;
 import * from std::option;
 
-@default
-type Header := struct {
-	data : list:<str>
-}
+@default type Header := struct { data : list:<str> };
 
-@overload("[]") fn(self : Header, name : str) -> str? => {
+@overload("[]") fn (self : Header, name : str) -> str? => {
 	let prefix := name.trim().lowercase() & ":";
 	
 	for h in self.data => {
 		let lower := h.lowercase();
-
+		
 		if starts_with(lower, prefix) =>
 			return some(h.split_at(len(prefix) as! int).1.trim());
 	};
-
+	
 	return none;
 };
 
 const header_name := fn (line : str) -> str => {
 	let parts := line.split(":");
 	
-	if len(parts) = 0u =>
-		return "";
-
+	if len(parts) = 0u => return "";
+	
 	return parts[0]!.trim().lowercase();
 };
 
 const header_value := fn (line : str) -> str => {
 	let parts := line.split(":");
 	if len(parts) <= 1u => return "";
-
+	
 	let mut out := "";
-
+	
 	for i in 1..len(parts) => {
 		if i > 1 => out &= ":";
 		out &= parts[i]!;
 	};
-
+	
 	return out.trim();
 };
 
 impl Header {
-	const new := fn () -> Self =>
-		return Self { data : list:<str>[] };
+	const new := fn -> Self => return Self { data : list:<str>[] };
 
-	const push := fn (self : Self.mut, name : str, value : str) => {
-		let mut data := list:<str>[h for h in self.data];
-		data <<= name.trim().replace("\r", "").replace("\n", "")
-			& ": " & value.trim().replace("\r", "").replace("\n", "");
-		self.data := data;
-	};
+	const push :=
+		fn(
+			self : Self.mut,
+			name : str,
+			value : str
+		) => {
+			let mut data := list:<str>[h for h in self.data];
+			data <<= name.trim().replace("\r", "").replace("\n", "") & ": " & value.trim().replace("\r", "").replace("\n", "");
+			
+			self.data := data;
+		};
 
-	const with := fn (mut self : Self, name : str, value : str) -> Self => {
+	const with := fn (mut self : Self, name value : str) -> Self => {
 		self.push(name, value);
 		return self;
 	};
@@ -62,112 +62,108 @@ impl Header {
 	const remove := fn (self : Self, name : str) -> Self => {
 		let mut data := list:<str>[];
 		let target := name.trim().lowercase();
-
-		for h in self.data =>
+		
+		for h in self.data => {
 			if header_name(h) != target => data <<= h;
-
+		};
+		
 		return Self { data };
 	};
 
-	const set := fn (self : Self, name : str, value : str) -> Self => {
-		let self = self.remove(name);
+	const set := fn (self : Self, name value : str) -> Self => {
+		let self := self.remove(name);
 		return self.with(name, value);
 	};
 
 	const get_all := fn (self : Self, name : str) -> list:<str> => {
 		let target := name.trim().lowercase();
 		let mut out := list:<str>[];
-
-		for h in self.data =>
+		
+		for h in self.data => {
 			if header_name(h) = target => out <<= header_value(h);
-
+		};
+		
 		return out;
 	};
 
-	const merge := fn (self other : Header) -> Header => {
-		return Header {
-			data : self.data.concat(other.data)
-		};
-	};
+	const merge := fn (self other : Header) -> Header =>
+		return Header { data : self.data.concat(other.data) };
 
 	const transfer_encodings := fn (self : Self) -> list:<str> => {
 		let mut out := list:<str>[];
-
+		
 		for raw in self.get_all("transfer-encoding") => {
 			for coding in raw.split(",") => {
 				let trimmed := coding.trim().lowercase();
 				if len(trimmed) > 0u => out <<= trimmed;
 			};
 		};
-
+		
 		return out;
 	};
 
 	const body_length := fn (self : Header) -> str!uint? => {
 		let values := self.get_all("content-length");
-
-		if len(values) = 0u =>
-			return ok(none);
-
+		
+		if len(values) = 0u => return ok(none);
+		
 		let mut expected : uint? = none;
-
+		
 		for raw in values => {
 			let text := raw.trim();
-
+			
 			let value := try text as uint =>
-				return err("invalid content-length: " & text)
-
+				return err("invalid content-length: " & text);
+			
 			if let .Some : let e <- expected => {
 				if e != value =>
 					return err("conflicting content-length headers");
-			} else => {
-				expected := some(value);
-			};
+			} else => expected := some(value);
 		};
-
+		
 		return ok(expected);
 	};
 
-	const content_encoding := fn (self : Header) -> str =>
-		match self["content-encoding"] {
-			.Some : let x => return x.split(",")[0]!.trim().lowercase(),
-			_ => return "",
+	const content_encoding :=
+		fn (self : Header) -> str => match self["content-encoding"] {
+			.Some : let x =>
+				return x.split(",")[0]!.trim().lowercase(),
+			_ => return ""
 		};
 
 	const is_chunked := fn (self : Self) -> bool => {
-		for raw in self.get_all("transfer-encoding") =>
-			for coding in raw.split(",") =>
+		for raw in self.get_all("transfer-encoding") => {
+			for coding in raw.split(",") => {
 				if coding.trim().lowercase() = "chunked" => return true;
-
+			};
+		};
+		
 		return false;
 	};
 
 	const has_connection := fn (self : Self, token : str) -> bool => {
 		let target := token.trim().lowercase();
-
-		for raw in self.get_all("connection") =>
-			for t in raw.split(",") =>
+		
+		for raw in self.get_all("connection") => {
+			for t in raw.split(",") => {
 				if t.trim().lowercase() = target => return true;
-
+			};
+		};
+		
 		return false;
 	};
 
-	const has := fn (self : Self, name : str) -> bool =>
-		return self[name].is_some();
+	const has := fn (self : Self, name : str) -> bool => return self[name].is_some();
 
-	const is_empty := fn (self : Self) -> bool =>
-		return len(self.data) = 0u;
+	const is_empty := fn (self : Self) -> bool => return len(self.data) = 0u;
 
-	const len := fn (self : Self) -> uint =>
-		return len(self.data);
+	const len := fn (self : Self) -> uint => return len(self.data);
 
 	const build := fn (self : Self) -> str => {
 		let mut out := "";
 		
-		for h in self.data => {
-			out &= h & "\r\n";
-		};
-
+		for h in self.data => out &= h & "\r\n";
+		
 		return out;
 	};
-}
+};

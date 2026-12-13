@@ -12,9 +12,8 @@ const stderr := fn (msg : list:<str>) => {
 	console_output(2, txt);
 };
 
-const clear := fn => {
-	console_output(1, "\x1b[2J\x1b[1;1H");
-};
+const clear := fn =>
+	console_output(1, "\u{1b}[2J\u{1b}[1;1H");
 
 const stdin := fn (prompt : str) -> str => {
 	stdout(prompt);
@@ -22,6 +21,4 @@ const stdin := fn (prompt : str) -> str => {
 };
 
 @ignore_invalid_return
-@returns_gen
-const stream_stdin := fn() -> gen:<str> =>
-	return input_stream();
+@returns_gen const stream_stdin := fn -> gen:<str> => return input_stream();

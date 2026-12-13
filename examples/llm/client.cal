@@ -10,7 +10,7 @@ const push_message := fn (history : JsonValue.mut, role content : str) => {
 	let mut msg := JsonValue.object();
 	msg["role"] := role as! JsonValue;
 	msg["content"] := content as! JsonValue;
-
+	
 	history.push(msg);
 };
 
@@ -22,41 +22,39 @@ const reply_content := fn (reply : JsonValue) -> str? => {
 const main := fn => {
 	let mut client := HttpClient.new(HOST, PORT);
 	client.header("Content-Type", "application/json");
-
+	
 	print("connected to " & HOST & ":" & PORT);
 	print("type a message, use '/reset' to clear history");
-
+	
 	let mut history := JsonValue.array();
-
+	
 	for => {
 		let line := stdin(">>> ");
 		if len(line) = 0u => break;
-
+		
 		if line = "/reset" => {
 			history := JsonValue.array();
 			print("history cleared");
 		} else => {
 			push_message(history.mut, "user", line);
-
+			
 			let mut req := JsonValue.object();
 			req["messages"] := history;
-
+			
 			let request : str = try req.stringify() => line;
-
+			
 			let resp : HttpResponse = try client.post("/", request) : e => {
 				print("request failed: " & e);
 				continue;
 			};
-
+			
 			match JsonValue.parse(resp.body.trim()) {
-				.Ok : let r => {
-					match reply_content(r) {
-						.Some : let content => {
-							push_message(history.mut, "assistant", content);
-							print(content);
-						},
-						.None => print(resp.body.trim())
-					};
+				.Ok : let r => match reply_content(r) {
+					.Some : let content => {
+						push_message(history.mut, "assistant", content);
+						print(content);
+					},
+					.None => print(resp.body.trim())
 				},
 				_ => print("Error : " & resp.body.trim())
 			};
