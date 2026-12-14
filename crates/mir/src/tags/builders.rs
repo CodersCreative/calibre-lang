@@ -78,23 +78,16 @@ impl MiddleEnvironment {
 
         for (field, (ty, _)) in fields.iter() {
             let value_id = AstNode::identifier(span, "value");
-            let setter_fields = fields
-                .iter()
-                .map(|(other, _)| {
-                    (
-                        *other,
-                        if other == field {
-                            AstNode::call(
-                                span,
-                                AstNode::identifier(span, "some"),
-                                vec![CallArg::Value(value_id.clone())],
-                            )
-                        } else {
-                            AstNode::member(span, self_id.clone(), other)
-                        },
-                    )
-                })
-                .collect();
+            let setter_fields = [(
+                *field,
+                AstNode::call(
+                    span,
+                    AstNode::identifier(span, "some"),
+                    vec![CallArg::Value(value_id.clone())],
+                ),
+            )]
+            .into_iter()
+            .collect();
 
             let setter = AstNode::new(
                 span,
@@ -128,6 +121,7 @@ impl MiddleEnvironment {
                                 AstNode::new(
                                     span,
                                     AstNodeType::StructLiteral(AstStruct {
+                                        update: Some(Box::new(self_id.clone())),
                                         identifier: Some(PotentialGenericTypeIdentifier::new(
                                             span,
                                             &builder_name,
@@ -245,6 +239,7 @@ impl MiddleEnvironment {
                                 vec![CallArg::Value(AstNode::new(
                                     span,
                                     AstNodeType::StructLiteral(AstStruct {
+                                        update: None,
                                         identifier: Some(PotentialGenericTypeIdentifier::new(
                                             span,
                                             &identifier.text,

@@ -919,12 +919,15 @@ impl Substitutable for AstNodeType {
                 items: items.into_iter().map(|x| x.substitute(subst)).collect(),
                 auto_wait,
             }),
-            Self::StructLiteral(AstStruct { identifier, value }) => {
-                Self::StructLiteral(AstStruct {
-                    identifier: identifier.map(|x| x.substitute(subst)),
-                    value: value.substitute(subst),
-                })
-            }
+            Self::StructLiteral(AstStruct {
+                identifier,
+                value,
+                update,
+            }) => Self::StructLiteral(AstStruct {
+                identifier: identifier.map(|x| x.substitute(subst)),
+                value: value.substitute(subst),
+                update: update.map(|x| Box::new(x.substitute(subst))),
+            }),
             Self::Tag(AstTag {
                 node,
                 tag,

@@ -479,48 +479,22 @@ impl HttpClient {
 	const new :=
 		fn(host : str, port : int  = 0) -> HttpClient => return Http.client(host, port);
 
-	const with_header :=
-		fn(self : HttpClient, name value : str) -> HttpClient => return HttpClient {
-			uri : self.uri,
-			headers : self.headers.with(name, value),
-			connect_timeout : self.connect_timeout,
-			io_timeout : self.io_timeout,
-			max_redirects : self.max_redirects,
-			conn : self.conn
-		};
+	const with_header := fn(self : HttpClient, name value : str) -> HttpClient =>
+		return HttpClient { headers : self.headers.with(name, value), ..self };
 
 	const header :=
 		fn(self : HttpClient.mut, name value : str) => self.headers.push(name, value);
 
-	const with_timeout :=
-		fn(self : HttpClient, timeout : Duration) -> HttpClient => return HttpClient {
-			uri : self.uri,
-			headers : self.headers,
-			connect_timeout : self.connect_timeout,
-			io_timeout : timeout,
-			max_redirects : self.max_redirects,
-			conn : self.conn
-		};
+	const with_timeout := fn(self : HttpClient, timeout : Duration) -> HttpClient =>
+		return HttpClient { io_timeout : timeout, ..self };
 
 	const with_connect_timeout :=
-		fn(self : HttpClient, timeout : Duration) -> HttpClient => return HttpClient {
-			uri : self.uri,
-			headers : self.headers,
-			connect_timeout : timeout,
-			io_timeout : self.io_timeout,
-			max_redirects : self.max_redirects,
-			conn : self.conn
-		};
+		fn(self : HttpClient, timeout : Duration) -> HttpClient =>
+			return HttpClient { connect_timeout : timeout, ..self };
 
 	const with_redirects :=
-		fn(self : HttpClient, max_redirects : int) -> HttpClient => return HttpClient {
-			uri : self.uri,
-			headers : self.headers,
-			connect_timeout : self.connect_timeout,
-			io_timeout : self.io_timeout,
-			max_redirects,
-			conn : self.conn
-		};
+		fn(self : HttpClient, max_redirects : int) -> HttpClient =>
+			return HttpClient { max_redirects, ..self };
 
 	const close := fn(self : HttpClient) => {
 		let mut taken : TcpStream? = none;

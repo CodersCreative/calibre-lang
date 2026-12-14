@@ -131,29 +131,66 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                 .map(|fields| AstStruct {
                     identifier: None,
                     value: ObjectType::Tuple(fields),
+                    update: None,
                 }),
             choice((
                 data.generic_ident.clone().map(Some),
                 just(Token::Dot).to(None),
             ))
             .then(
-                select! { Token::Identifier(x) => x }
-                    .then(just(Token::Colon).ignore_then(data.node.clone()).or_not())
-                    .map_with_span(|(field, value), span| {
-                        (
-                            Ustr::from(field),
-                            value.unwrap_or_else(|| AstNode::identifier(span, field)),
-                        )
-                    })
-                    .separated_by(just(Token::Comma).padded_by(potential_new_line()))
-                    .allow_trailing()
-                    .collect::<Vec<_>>()
-                    .padded_by(potential_new_line())
-                    .delimited_by(just(Token::LeftBracket), just(Token::RightBracket)),
+                choice((
+                    just(Token::Range)
+                        .ignore_then(data.node.clone())
+                        .map(|node| Err(Box::new(node))),
+                    select! { Token::Identifier(x) => x }
+                        .then(just(Token::Colon).ignore_then(data.node.clone()).or_not())
+                        .map_with_span(|(field, value), span| {
+                            Ok((
+                                Ustr::from(field),
+                                value.unwrap_or_else(|| AstNode::identifier(span, field)),
+                            ))
+                        }),
+                ))
+                .separated_by(just(Token::Comma).padded_by(potential_new_line()))
+                .allow_trailing()
+                .collect::<Vec<_>>()
+                .padded_by(potential_new_line())
+                .delimited_by(just(Token::LeftBracket), just(Token::RightBracket)),
             )
-            .map(|(identifier, fields)| AstStruct {
-                identifier,
-                value: ObjectType::Map(fields),
+            .try_map(|(identifier, items), span| {
+                let mut fields = Vec::new();
+                let mut update = None;
+
+                for item in items {
+                    match item {
+                        Ok(field) => {
+                            if update.is_some() {
+                                return Err(chumsky::error::Rich::custom(
+                                    span,
+                                    "struct update base `..` must be the last field",
+                                ));
+                            }
+
+                            fields.push(field);
+                        }
+                        Err(node) => {
+                            if update.is_some() {
+                                return Err(chumsky::error::Rich::custom(
+                                    span,
+                                    "multiple struct update bases",
+                                ));
+                            }
+
+                            update = Some(node);
+                        }
+                    }
+                }
+
+                Ok(AstStruct {
+                    identifier,
+                    value: ObjectType::Map(fields),
+                    update,
+                })
             }),
         ))
     }

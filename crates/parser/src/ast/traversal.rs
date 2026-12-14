@@ -153,22 +153,25 @@ pub trait NodeVisitor {
             AstNodeType::TupleLiteral(AstTuple { values }) => AstNodeType::TupleLiteral(AstTuple {
                 values: values.into_iter().map(|n| self.visit(n)).collect(),
             }),
-            AstNodeType::StructLiteral(AstStruct { identifier, value }) => {
-                AstNodeType::StructLiteral(AstStruct {
-                    identifier,
-                    value: match value {
-                        ObjectType::Map(fields) => ObjectType::Map(
-                            fields
-                                .into_iter()
-                                .map(|(k, v)| (k, self.visit(v)))
-                                .collect(),
-                        ),
-                        ObjectType::Tuple(values) => {
-                            ObjectType::Tuple(values.into_iter().map(|n| self.visit(n)).collect())
-                        }
-                    },
-                })
-            }
+            AstNodeType::StructLiteral(AstStruct {
+                identifier,
+                value,
+                update,
+            }) => AstNodeType::StructLiteral(AstStruct {
+                identifier,
+                update: update.map(|n| Box::new(self.visit(*n))),
+                value: match value {
+                    ObjectType::Map(fields) => ObjectType::Map(
+                        fields
+                            .into_iter()
+                            .map(|(k, v)| (k, self.visit(v)))
+                            .collect(),
+                    ),
+                    ObjectType::Tuple(values) => {
+                        ObjectType::Tuple(values.into_iter().map(|n| self.visit(n)).collect())
+                    }
+                },
+            }),
             AstNodeType::ListLiteral(AstList { data_type, values }) => {
                 AstNodeType::ListLiteral(AstList {
                     data_type,

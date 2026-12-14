@@ -1,7 +1,7 @@
 use crate::{
     ast::{
-        MiddleNode, MiddleNodeType, MirAggregate, MirBig, MirChar, MirEnum, MirFloat, MirInt,
-        MirList, MirRange, MirString, types::MirDataType, typing::MirTypable,
+        MiddleNode, MiddleNodeType, MirAggregate, MirBig, MirChar, MirEnum, MirField, MirFloat,
+        MirInt, MirList, MirRange, MirString, types::MirDataType, typing::MirTypable,
     },
     environment::MiddleEnvironment,
     errors::MiddleErr,
@@ -94,6 +94,18 @@ impl MirLowering for AstStruct {
         span: Span,
         data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
+        let update = self.update;
+
+        // TODO Add support to named tuple structs
+        if update.is_some() && matches!(self.value, ObjectType::Tuple(_)) {
+            return Err(MiddleErr::At(
+                span,
+                Box::new(MiddleErr::CannotInferFromExpression(
+                    "struct update syntax on tuple literal".to_string(),
+                )),
+            ));
+        }
+
         if self.identifier.is_none()
             && let Some(MirDataType::Array {
                 element,
@@ -182,12 +194,13 @@ impl MirLowering for AstStruct {
         let obj = env.typing.objects.get(&identifier).cloned();
         let mut field_types: Vec<(Ustr, MirDataType)> = Vec::new();
 
-        let value = match self.value {
+        let mut value = match self.value {
             ObjectType::Map(x) => {
                 let mut map = Vec::new();
 
                 if let Some(obj) = &obj
                     && let MiddleTypeDefType::Struct(fields) = &obj.object_type
+                    && update.is_none()
                     && let Some(x) = fields
                         .iter()
                         .find(|field| !x.iter().any(|x| x.0 == field.0))
@@ -351,6 +364,66 @@ impl MirLowering for AstStruct {
                     ));
                 }
             };
+        }
+
+        if let Some(base) = update {
+            let expected = MirDataType::Struct {
+                identifier: identifier.clone(),
+                generic_types: Vec::new(),
+            };
+
+            let field_names: Option<Vec<Ustr>> = match &obj {
+                Some(obj) => match &obj.object_type {
+                    MiddleTypeDefType::Struct(fields) => {
+                        Some(fields.0.iter().map(|(name, _)| *name).collect())
+                    }
+                    _ => None,
+                },
+                None => None,
+            };
+
+            let Some(field_names) = field_names else {
+                return Err(env.context.err_at_span(
+                    span,
+                    MiddleErr::CannotInferFromExpression("struct update base fields".to_string()),
+                ));
+            };
+
+            let base_span = base.span;
+            let base_node = base.lower_or_empty(env, scope, base_span, Some(expected.clone()));
+
+            if env.context.type_check {
+                let base_ty = base_node.mir_type_of(env, scope, base_span);
+
+                env.compare_types(
+                    Some(expected),
+                    base_ty,
+                    Some(&TagInfo::IgnoreInvalidTypeCheck),
+                    base_span,
+                )?;
+            }
+
+            let mut explicit: FxHashMap<Ustr, MiddleNode> = value.into_iter().collect();
+            let mut merged = Vec::with_capacity(field_names.len());
+
+            for name in field_names {
+                match explicit.remove(&name) {
+                    Some(node) => merged.push((name, node)),
+                    None => merged.push((
+                        name,
+                        MiddleNode {
+                            node_type: MiddleNodeType::FieldAccess(MirField {
+                                base: Box::new(base_node.clone()),
+                                field: name,
+                            }),
+                            span: base_span,
+                        },
+                    )),
+                };
+            }
+
+            merged.extend(explicit);
+            value = merged;
         }
 
         Ok(MiddleNode {

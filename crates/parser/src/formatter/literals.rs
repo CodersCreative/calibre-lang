@@ -29,6 +29,13 @@ impl AstFormatting for AstStruct {
                         has_comments = true;
                     }
                 }
+
+                if let Some(update) = &self.update
+                    && (formatter.get_potential_comment(&update.span).is_some()
+                        || formatter.get_trailing_comment(&update.span).is_some())
+                {
+                    has_comments = true;
+                }
             }
             ObjectType::Tuple(lst) => {
                 for value in lst {
@@ -50,7 +57,24 @@ impl AstFormatting for AstStruct {
 
         match &self.value {
             ObjectType::Map(map) => {
-                if map.is_empty() {
+                let mut entries: Vec<String> = map
+                    .iter()
+                    .map(|(key, value)| {
+                        if let AstNodeType::Identifier(x) = &value.node_type
+                            && x.value.get_ident().text() == key
+                        {
+                            key.to_string()
+                        } else {
+                            format!("{} : {}", key, value.format(formatter))
+                        }
+                    })
+                    .collect();
+
+                if let Some(update) = &self.update {
+                    entries.push(format!("..{}", update.format(formatter)));
+                }
+
+                if entries.is_empty() {
                     return format!(
                         "{}{{}}",
                         match &self.identifier {
@@ -66,18 +90,7 @@ impl AstFormatting for AstStruct {
                         Some(x) => format!("{x} "),
                         _ => String::from("."),
                     },
-                    map.iter()
-                        .map(|(key, value)| {
-                            if let AstNodeType::Identifier(x) = &value.node_type
-                                && x.value.get_ident().text() == key
-                            {
-                                key.to_string()
-                            } else {
-                                format!("{} : {}", key, value.format(formatter))
-                            }
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ")
+                    entries.join(", ")
                 )
             }
             ObjectType::Tuple(lst) => {
@@ -99,8 +112,10 @@ impl AstFormatting for AstStruct {
     fn wide_format(&self, formatter: &mut Formatter) -> Option<String> {
         match &self.value {
             ObjectType::Map(map) => {
+                let has_update = self.update.is_some();
                 let last = map.len().saturating_sub(1);
-                let entries = map
+
+                let mut entries: Vec<String> = map
                     .iter()
                     .enumerate()
                     .map(|(i, (key, value))| {
@@ -117,7 +132,7 @@ impl AstFormatting for AstStruct {
 
                         let mut entry = handle_comment!(leading, base);
 
-                        if i != last {
+                        if i != last || has_update {
                             entry.push(',');
                         }
 
@@ -128,7 +143,22 @@ impl AstFormatting for AstStruct {
 
                         entry
                     })
-                    .collect::<Vec<_>>();
+                    .collect();
+
+                if let Some(update) = &self.update {
+                    let leading = formatter.get_potential_comment(&update.span);
+                    let trailing = formatter.get_trailing_comment(&update.span);
+
+                    let mut entry =
+                        handle_comment!(leading, format!("..{}", update.format(formatter)));
+
+                    if let Some(trailing) = trailing {
+                        entry.push(' ');
+                        entry.push_str(&trailing);
+                    }
+
+                    entries.push(entry);
+                }
 
                 let txt = formatter.fmt_txt_with_tab(&entries.join("\n"), 1, true);
 

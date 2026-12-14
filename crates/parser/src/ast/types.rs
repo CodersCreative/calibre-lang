@@ -471,6 +471,7 @@ impl ParserDataType {
                                 AstNodeType::StructLiteral(AstStruct {
                                     identifier: None,
                                     value: ObjectType::Tuple(values),
+                                    update: None,
                                 }),
                             ))
                         }

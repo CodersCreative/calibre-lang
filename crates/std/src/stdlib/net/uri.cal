@@ -386,74 +386,29 @@ impl Uri {
 			joined &= parts[i]!;
 		};
 
-		return Self {
-			scheme : self.scheme,
-			has_authority : self.has_authority,
-			userinfo : self.userinfo,
-			host : self.host,
-			port : self.port,
-			path : self.path,
-			query : some(joined),
-			fragment : self.fragment
-		};
+		return Self { query : some(joined), ..self };
 	};
 
-	const with_scheme := fn(self : Self, scheme : str) -> Self => return Self {
-		scheme : scheme.lowercase(),
-		has_authority : self.has_authority,
-		userinfo : self.userinfo,
-		host : self.host,
-		port : self.port,
-		path : self.path,
-		query : self.query,
-		fragment : self.fragment
-	};
+	const with_scheme := fn(self : Self, scheme : str) -> Self =>
+		return Self { scheme : scheme.lowercase(), ..self };
 
-	const with_authority := fn(
-		self : Self, host : str, port : int?  = none, userinfo : str  = ""
-	) -> Self => return Self {
-		scheme : self.scheme,
-		has_authority : true,
-		userinfo,
-		host : host.lowercase(),
-		port,
-		path : self.path,
-		query : self.query,
-		fragment : self.fragment
-	};
+	const with_authority :=
+		fn(
+			self : Self,
+			host : str,
+			port : int? = none,
+			userinfo : str = ""
+		) -> Self =>
+			return Self { has_authority : true, userinfo, host : host.lowercase(), port, ..self };
 
-	const with_path := fn(self : Self, path : str) -> Self => return Self {
-		scheme : self.scheme,
-		has_authority : self.has_authority,
-		userinfo : self.userinfo,
-		host : self.host,
-		port : self.port,
-		path,
-		query : self.query,
-		fragment : self.fragment
-	};
+	const with_path :=
+		fn(self : Self, path : str) -> Self => return Self { path, ..self };
 
-	const with_query := fn(self : Self, query : str?) -> Self => return Self {
-		scheme : self.scheme,
-		has_authority : self.has_authority,
-		userinfo : self.userinfo,
-		host : self.host,
-		port : self.port,
-		path : self.path,
-		query,
-		fragment : self.fragment
-	};
+	const with_query :=
+		fn(self : Self, query : str?) -> Self => return Self { query, ..self };
 
-	const with_fragment := fn(self : Self, fragment : str?) -> Self => return Self {
-		scheme : self.scheme,
-		has_authority : self.has_authority,
-		userinfo : self.userinfo,
-		host : self.host,
-		port : self.port,
-		path : self.path,
-		query : self.query,
-		fragment
-	};
+	const with_fragment :=
+		fn(self : Self, fragment : str?) -> Self => return Self { fragment, ..self };
 
 	const resolve :=
 		fn(
@@ -464,16 +419,7 @@ impl Uri {
 
 			if len(rel.scheme) > 0u => return ok(rel);
 
-			let mut out := Self {
-				scheme : base.scheme,
-				has_authority : base.has_authority,
-				userinfo : base.userinfo,
-				host : base.host,
-				port : base.port,
-				path : "",
-				query : none,
-				fragment : rel.fragment
-			};
+			let mut out := Self { path : "", query : none, fragment : rel.fragment, ..base };
 
 			if rel.has_authority => {
 				out.has_authority := true;

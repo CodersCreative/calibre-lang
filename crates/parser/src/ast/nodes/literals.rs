@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 pub struct AstStruct {
     pub identifier: Option<PotentialGenericTypeIdentifier>,
     pub value: ObjectType<AstNode>,
+    pub update: Option<Box<AstNode>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

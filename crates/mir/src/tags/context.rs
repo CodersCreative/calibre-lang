@@ -107,6 +107,7 @@ impl MiddleEnvironment {
                 value: Box::new(AstNode::new(
                     span,
                     AstNodeType::StructLiteral(AstStruct {
+                        update: None,
                         identifier: Some(PotentialGenericTypeIdentifier::new(span, "Package")),
                         value: ObjectType::Map(vec![
                             (Ustr::from("name"), value(meta.name)),
@@ -191,6 +192,7 @@ impl MiddleEnvironment {
                 value: Box::new(AstNode::new(
                     span,
                     AstNodeType::StructLiteral(AstStruct {
+                        update: None,
                         identifier: Some(PotentialGenericTypeIdentifier::new(span, "ExecContext")),
                         value: ObjectType::Map(vec![
                             (Ustr::from("function_name"), value(function_name)),

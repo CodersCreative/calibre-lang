@@ -24,7 +24,7 @@ const main := fn => {
 	print(value);
 
 	let bytes := Bytes { first : 255, second : 512, third : 1024 };
-	let bytes2 := Bytes { first : 255, second : 512, third : 1024 };
+	let bytes2 := Bytes { ..bytes };
 	print(bytes.first);
 	print(bytes.second);
 

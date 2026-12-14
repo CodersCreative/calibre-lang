@@ -933,6 +933,7 @@ impl From<MiddleNodeType> for AstNodeType {
                 } else {
                     // TODO Fix invalid conversion of FQP Ident to str
                     AstNodeType::StructLiteral(AstStruct {
+                        update: None,
                         identifier: Some(PotentialGenericTypeIdentifier::new(
                             Span::default(),
                             value

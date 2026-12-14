@@ -135,6 +135,7 @@ impl MiddleEnvironment {
                                     AstNode::new(
                                         span,
                                         AstNodeType::StructLiteral(AstStruct {
+                                            update: None,
                                             identifier: Some(PotentialGenericTypeIdentifier::new(
                                                 span,
                                                 &identifier.text,

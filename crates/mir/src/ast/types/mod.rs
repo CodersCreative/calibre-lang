@@ -1060,6 +1060,7 @@ impl MirDataType {
                 Some(AstNode::new(
                     span,
                     AstNodeType::StructLiteral(AstStruct {
+                        update: None,
                         identifier: None,
                         value: ObjectType::Tuple((0..len).map(|_| value.clone()).collect()),
                     }),

@@ -89,7 +89,7 @@ impl Grid {
 				next_generation <<= row_data;
 			};
 
-			return Self { rows : self.rows, cols : self.cols, grid : next_generation };
+			return Self { grid : next_generation, ..self };
 		};
 };
 

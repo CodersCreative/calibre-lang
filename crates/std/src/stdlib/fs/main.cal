@@ -176,7 +176,7 @@ impl Metadata {
 	@pure
 	const is_readonly := fn(self : Metadata) -> bool =>
 		return metadata_is_readonly(self.inner);
-}; // TODO Make a DateTime struct
+};
 
 impl Dir {
 	@pure

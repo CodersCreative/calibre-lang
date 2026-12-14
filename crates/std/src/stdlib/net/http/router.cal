@@ -103,12 +103,7 @@ impl Router {
 			Route { method : methods, segments : path_segments(path), handler }
 		);
 
-		return Self {
-			routes,
-			mounts : self.mounts,
-			middlewares : self.middlewares,
-			statics : self.statics
-		};
+		return Self { routes, ..self };
 	};
 
 	const get := fn(self : Self, path : str, handler : Handler) -> Self =>
@@ -141,12 +136,7 @@ impl Router {
 		let mut middlewares := self.middlewares;
 		middlewares.push_back(middleware);
 
-		return Self {
-			routes : self.routes,
-			mounts : self.mounts,
-			middlewares,
-			statics : self.statics
-		};
+		return Self { middlewares, ..self };
 	};
 
 	const static_files := fn(
@@ -158,12 +148,7 @@ impl Router {
 		let mut statics := self.statics;
 		statics.push_back(StaticFiles { prefix, dir, options });
 
-		return Self {
-			routes : self.routes,
-			mounts : self.mounts,
-			middlewares : self.middlewares,
-			statics
-		};
+		return Self { statics, ..self };
 	};
 
 	const mount := fn(self : Self, prefix : str, router : Router) -> Self => {
@@ -175,12 +160,7 @@ impl Router {
 		let mut mounts := self.mounts;
 		mounts.push_back(Mount { prefix : normalized, segments, router });
 
-		return Self {
-			routes : self.routes,
-			mounts,
-			middlewares : self.middlewares,
-			statics : self.statics
-		};
+		return Self { mounts, ..self };
 	};
 
 	const dispatch :=

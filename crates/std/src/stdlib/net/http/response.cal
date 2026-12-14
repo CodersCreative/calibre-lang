@@ -59,12 +59,7 @@ impl HttpResponse {
 
 		headers.push(name, value);
 
-		return Self {
-			status : self.status,
-			headers,
-			body : self.body,
-			body_bytes : self.body_bytes
-		};
+		return Self { headers, ..self };
 	};
 
 	const with_content_type := fn(self : Self, mime : MimeType) -> Self =>
@@ -73,23 +68,14 @@ impl HttpResponse {
 	const with_content_encoding := fn(self : Self, encoding : str) -> Self =>
 		return self.with_header("Content-Encoding", encoding);
 
-	const with_body_bytes :=
-		fn(self : Self, bytes : list:<byte>) -> Self => return Self {
-			status : self.status,
-			headers : self.headers,
-			body : "",
-			body_bytes : some(bytes)
-		};
+	const with_body_bytes := fn(self : Self, bytes : list:<byte>) -> Self =>
+		return Self { body : "", body_bytes : some(bytes), ..self };
 
 	const with_chunked := fn(self : Self) -> Self =>
 		return self.with_header("Transfer-Encoding", "chunked");
 
-	const with_connection := fn(self : Self, value : str) -> Self => return Self {
-		status : self.status,
-		headers : self.headers.set("Connection", value),
-		body : self.body,
-		body_bytes : self.body_bytes
-	};
+	const with_connection := fn(self : Self, value : str) -> Self =>
+		return Self { headers : self.headers.set("Connection", value), ..self };
 
 	const redirect :=
 		fn(

@@ -130,18 +130,8 @@ impl MiddleEnvironment {
                         methods.push(method);
                     }
                     "with" => {
-                        let fields = fields
-                            .iter()
-                            .map(|(other, _, _)| {
-                                (
-                                    *other,
-                                    if other == field {
-                                        AstNode::identifier(span, "value")
-                                    } else {
-                                        self_member(span, *other)
-                                    },
-                                )
-                            })
+                        let fields = [(*field, AstNode::identifier(span, "value"))]
+                            .into_iter()
                             .collect();
 
                         let method = method(
@@ -152,6 +142,7 @@ impl MiddleEnvironment {
                             AstNode::ret(AstNode::new(
                                 span,
                                 AstNodeType::StructLiteral(AstStruct {
+                                    update: Some(Box::new(AstNode::self_identifier(span))),
                                     identifier: Some(PotentialGenericTypeIdentifier::new(
                                         span, &name,
                                     )),

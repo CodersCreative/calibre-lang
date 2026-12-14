@@ -114,6 +114,7 @@ impl MiddleEnvironment {
         let gen_value = AstNode::new(
             span,
             AstNodeType::StructLiteral(AstStruct {
+                update: None,
                 identifier: Some(PotentialGenericTypeIdentifier::Generic {
                     identifier: PotentialDollarIdentifier::Identifier(ParserText::new(
                         span,
@@ -163,6 +164,7 @@ impl MiddleEnvironment {
         Some(AstNode::new(
             span,
             AstNodeType::StructLiteral(AstStruct {
+                update: None,
                 identifier: Some(PotentialGenericTypeIdentifier::new(span, "ExecContext")),
                 value: ObjectType::Map(vec![
                     (Ustr::from("function_name"), value(current_function_name)),

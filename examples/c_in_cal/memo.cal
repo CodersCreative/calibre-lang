@@ -8,8 +8,8 @@ extern "c" const c_abs := fn(@int) -> @int from "libc" as "abs";
 
 const main := fn => {
 	let x := Bytes { first : 1, second : 2, third : 4 };
-	let y := Bytes { first : 1, second : 2, third : 4 };
-	let z := Bytes { first : 9, second : 2, third : 4 };
+	let y := Bytes { ..x };
+	let z := Bytes { first : 9, ..x };
 
 	print(bytes_sum(x));
 	print(bytes_sum(y));
