@@ -567,7 +567,7 @@ pub extern "C" fn calibre_fs_metadata_modified(meta: *mut GcHost) -> *mut GcAggr
                 .duration_since(std::time::SystemTime::UNIX_EPOCH)
                 .unwrap_or_default();
 
-            Value::UInt(duration.as_secs()).ok()
+            Value::UInt(duration.as_millis() as u64).ok()
         }
         Err(e) => Value::String(
             GcString {
@@ -606,7 +606,7 @@ pub extern "C" fn calibre_fs_metadata_created(meta: *mut GcHost) -> *mut GcAggre
                 .duration_since(std::time::SystemTime::UNIX_EPOCH)
                 .unwrap_or_default();
 
-            Value::UInt(duration.as_secs()).ok()
+            Value::UInt(duration.as_millis() as u64).ok()
         }
         Err(e) => Value::String(
             GcString {
@@ -645,7 +645,7 @@ pub extern "C" fn calibre_fs_metadata_accessed(meta: *mut GcHost) -> *mut GcAggr
                 .duration_since(std::time::SystemTime::UNIX_EPOCH)
                 .unwrap_or_default();
 
-            Value::UInt(duration.as_secs()).ok()
+            Value::UInt(duration.as_millis() as u64).ok()
         }
         Err(e) => Value::String(
             GcString {

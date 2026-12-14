@@ -1,3 +1,5 @@
+import DateTime from std::time;
+
 type Path := struct { inner : host };
 
 @pure
@@ -154,22 +156,22 @@ impl Metadata {
 
 	@pure
 	const modified :=
-		fn(self : Metadata) -> str!uint => match metadata_modified(self.inner) {
-			.Ok : let time => return ok(time),
+		fn(self : Metadata) -> str!DateTime => match metadata_modified(self.inner) {
+			.Ok : let time => return ok(DateTime { ms : time }),
 			.Err : let e => return err(e)
 		};
 
 	@pure
 	const created :=
-		fn(self : Metadata) -> str!uint => match metadata_created(self.inner) {
-			.Ok : let time => return ok(time),
+		fn(self : Metadata) -> str!DateTime => match metadata_created(self.inner) {
+			.Ok : let time => return ok(DateTime { ms : time }),
 			.Err : let e => return err(e)
 		};
 
 	@pure
 	const accessed :=
-		fn(self : Metadata) -> str!uint => match metadata_accessed(self.inner) {
-			.Ok : let time => return ok(time),
+		fn(self : Metadata) -> str!DateTime => match metadata_accessed(self.inner) {
+			.Ok : let time => return ok(DateTime { ms : time }),
 			.Err : let e => return err(e)
 		};
 
