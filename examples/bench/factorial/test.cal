@@ -1,4 +1,4 @@
-const factorial := fn (x : int) -> int =>
+const factorial := fn(x : int) -> int =>
 	return 1 if x < 2 else x * factorial(x - 1);
 
 const main := fn => {
@@ -11,7 +11,8 @@ const main := fn => {
 	print(result);
 };
 
-@bench test "factorial" => main();
+@bench
+test "factorial" => main();
 
 test "factorial_10" =>
 	assert(factorial(10) = 3628800, "10! did not equal 3628800 as expected");

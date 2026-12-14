@@ -1,12 +1,12 @@
-const id := fn <T> (x : T) -> T => return x;
+const id := fn<T>(x : T) -> T => return x;
 
-const div := fn <T> (a b : T) -> T => return a / b;
+const div := fn<T>(a b : T) -> T => return a / b;
 
-const add_all := fn (lst : list:<int>) -> int => {
+const add_all := fn(lst : list:<int>) -> int => {
 	let mut total := 0;
-	
+
 	for val in lst => total += val;
-	
+
 	return total;
 };
 
@@ -26,7 +26,7 @@ const main := fn => {
 		8,
 		9
 	]) as! str]);
-	
+
 	print(div(b : 10, a : 100));
 	print(add_all(
 		10,

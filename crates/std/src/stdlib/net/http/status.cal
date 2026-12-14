@@ -6,7 +6,8 @@ type HttpStatus := enum {
 	Custom : uint
 };
 
-@overload("as") fn (self : HttpStatus) -> null!uint => match self {
+@overload("as")
+fn(self : HttpStatus) -> null!uint => match self {
 	.Continue => return ok(100u),
 	.SwitchingProtocols => return ok(101u),
 	.Processing => return ok(102u),
@@ -72,7 +73,8 @@ type HttpStatus := enum {
 	.Custom : let x => return ok(x)
 };
 
-@overload("as") fn (self : HttpStatus) -> null!str => match self {
+@overload("as")
+fn(self : HttpStatus) -> null!str => match self {
 	.Continue => return ok("Continue"),
 	.SwitchingProtocols => return ok("Switching Protocols"),
 	.Processing => return ok("Processing"),
@@ -145,13 +147,15 @@ type HttpStatus := enum {
 	.Custom : _ => return ok("")
 };
 
-@overload("as") fn (self : int) -> null!HttpStatus =>
+@overload("as")
+fn(self : int) -> null!HttpStatus =>
 	return (try self as uint => return err(null)) as HttpStatus;
 
 @overload("as")
-fn (self : byte) -> null!HttpStatus => return self as! uint as HttpStatus;
+fn(self : byte) -> null!HttpStatus => return self as! uint as HttpStatus;
 
-@overload("as") fn (self : uint) -> null!HttpStatus => match self {
+@overload("as")
+fn(self : uint) -> null!HttpStatus => match self {
 	100u => return ok(HttpStatus.Continue),
 	101u =>
 		return ok(HttpStatus.SwitchingProtocols),
@@ -169,8 +173,7 @@ fn (self : byte) -> null!HttpStatus => return self as! uint as HttpStatus;
 	208u => return ok(HttpStatus.AlreadyReported),
 	226u => return ok(HttpStatus.IMUsed),
 	300u => return ok(HttpStatus.MultipleChoices),
-	301u =>
-		return ok(HttpStatus.MovedPermanently),
+	301u => return ok(HttpStatus.MovedPermanently),
 	302u => return ok(HttpStatus.Found),
 	303u => return ok(HttpStatus.SeeOther),
 	304u => return ok(HttpStatus.NotModified),
@@ -184,8 +187,7 @@ fn (self : byte) -> null!HttpStatus => return self as! uint as HttpStatus;
 	402u => return ok(HttpStatus.PaymentRequired),
 	403u => return ok(HttpStatus.Forbidden),
 	404u => return ok(HttpStatus.NotFound),
-	405u =>
-		return ok(HttpStatus.MethodNotAllowed),
+	405u => return ok(HttpStatus.MethodNotAllowed),
 	406u => return ok(HttpStatus.NotAcceptable),
 	407u =>
 		return ok(HttpStatus.ProxyAuthRequired),
@@ -211,8 +213,7 @@ fn (self : byte) -> null!HttpStatus => return self as! uint as HttpStatus;
 	422u =>
 		return ok(HttpStatus.UnprocessableEntity),
 	423u => return ok(HttpStatus.Locked),
-	424u =>
-		return ok(HttpStatus.FailedDependency),
+	424u => return ok(HttpStatus.FailedDependency),
 	425u => return ok(HttpStatus.TooEarly),
 	426u => return ok(HttpStatus.UpgradeRequired),
 	428u =>
@@ -245,19 +246,18 @@ fn (self : byte) -> null!HttpStatus => return self as! uint as HttpStatus;
 impl HttpStatus {
 	@pure
 	const has_no_content_length :=
-		fn(
-			self : HttpStatus
-		) -> bool => {
+		fn(self : HttpStatus) -> bool => {
 			let code := self as! uint;
-			
+
 			return code = 204u || code = 205u || code = 304u || (code >= 100u && code < 200u);
 		};
 
 	@pure
-	const has_no_body := fn (self : HttpStatus, method : HttpMethod) -> bool =>
+	const has_no_body := fn(self : HttpStatus, method : HttpMethod) -> bool =>
 		return method = HttpMethod.Head || self.has_no_content_length();
 
-	@pure const is_redirect := fn (self : HttpStatus) -> bool => {
+	@pure
+	const is_redirect := fn(self : HttpStatus) -> bool => {
 		let code := self as! uint;
 		return code = 301u || code = 302u || code = 303u || code = 307u || code = 308u;
 	};

@@ -3,62 +3,62 @@ import (Channel, WaitGroup) from std::async;
 const main := fn => {
 	let name := "Ty";
 	let age := "10";
-	
-	let txt : str = fn (splits inputs : list:<str>) -> str => {
+
+	let txt : str = fn(splits inputs : list:<str>) -> str => {
 		let mut txt : str = "";
-		
+
 		for i in len(splits) => {
 			txt &= splits[i]!;
 			if i < len(inputs) => txt &= try inputs[i] => emit "";
 		};
-		
+
 		return txt;
 	}"Hello, my name is {name} and I'm {age} years old!";
-	
+
 	print(txt);
-	
+
 	match age {
 		"10" => print("match with value : 10"),
 		"Hi" => print("Hi")
 	};
-	
+
 	match {
 		age := "10" => print("match w/o value : " & age),
 		name := "Hi" => print("Hi")
 	};
-	
+
 	=> {
 		defer print("end of scope");
-		
+
 		defer return print("end of func");
 	};
-	
+
 	let mut bmi_ch := Channel:<float>.new();
 	let mut fac_ch := Channel:<int>.new();
 	let mut lock_ch := Channel:<bool>.new();
-	
+
 	let wg := spawn {
 		=> emit bmi_ch <- bmi(52.5, 1.65),
 		=> emit fac_ch <- factorial(5),
 		=> emit lock_ch <- lock(3, 4, 6)
 	};
-	
+
 	wg.wait();
 	let bmi_val : float = match bmi_ch.get() {
 		.Some : let v => v,
 		.None => 0f
 	};
-	
+
 	let fac_val : int = match fac_ch.get() {
 		.Some : let v => v,
 		.None => 0
 	};
-	
+
 	let lock_val : bool = match lock_ch.get() {
 		.Some : let v => v,
 		.None => false
 	};
-	
+
 	print(bmi_val);
 	print("fac -> " & fac_val);
 	print(lock_val);
@@ -69,10 +69,10 @@ const main := fn => {
 		10,
 		0
 	][-1]);
-	
+
 	a_fn();
 	a_two_fn();
-	
+
 	null;
 };
 
@@ -86,33 +86,33 @@ const a_fn := fn => {
 
 const a_two_fn := fn => {
 	let mut a := 1;
-	
+
 	let f := fn -> int => {
 		a += 1;
 		return a;
 	};
-	
+
 	print(a + f());
 };
 
-const bmi := fn (mass height : float) -> float => mass / (height ** 2);
+const bmi := fn(mass height : float) -> float => mass / (height ** 2);
 
-const is_a_triangle := fn (a b c : float) -> bool =>
+const is_a_triangle := fn(a b c : float) -> bool =>
 	((a + b) > c) && ((b + c) > a) && ((c + a) > b);
 
-const heron := fn (a b c : float) -> float => {
+const heron := fn(a b c : float) -> float => {
 	let p := (a + b + c) / 2;
 	(p * (p - a) * (p - b) * (p - c)) ** 0.5;
 };
 
-const area_of_triangle := fn (a b c : float) -> float? => {
+const area_of_triangle := fn(a b c : float) -> float? => {
 	if is_a_triangle(a, b, c) => some(heron(a, b, c)) else => none;
 };
 
-const factorial := fn (x : int) -> int => {
+const factorial := fn(x : int) -> int => {
 	if x <= 1 => 1 else => x * factorial(x - 1);
 };
 
-const lock := fn (c d e : int) -> bool => {
+const lock := fn(c d e : int) -> bool => {
 	if (c * d) > e => true else => false;
 };

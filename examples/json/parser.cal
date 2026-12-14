@@ -4,11 +4,12 @@ import Args from std::env;
 
 type Prompt := struct { id command : str, public : bool };
 
-@overload("as") fn (self : JsonValue) -> str!Prompt => {
+@overload("as")
+fn(self : JsonValue) -> str!Prompt => {
 	let mut id := "";
 	let mut command := "";
 	let mut public := false;
-	
+
 	match self["id"] {
 		.Some : let v => match v as? str {
 			.Some : let s => id := s,
@@ -16,7 +17,7 @@ type Prompt := struct { id command : str, public : bool };
 		},
 		.None => return err("missing id")
 	};
-	
+
 	match self["command"] {
 		.Some : let v => match v as? str {
 			.Some : let s => command := s,
@@ -24,7 +25,7 @@ type Prompt := struct { id command : str, public : bool };
 		},
 		.None => return err("missing command")
 	};
-	
+
 	match self["public"] {
 		.Some : let v => match v as? bool {
 			.Some : let b => public := b,
@@ -32,25 +33,26 @@ type Prompt := struct { id command : str, public : bool };
 		},
 		.None => return err("missing public")
 	};
-	
+
 	return ok(Prompt { id, command, public });
 };
 
-@current_context const main := fn => {
+@current_context
+const main := fn => {
 	let input_path := Path.new(match Args.first() {
 		.Some : let p => p,
 		.None =>
 			current_context.path.replace("parser.cal", "test.json")
 	});
-	
+
 	let mut file := try File.open_read(input_path) : e => {
 		print(e);
 		return;
 	};
-	
+
 	let text : str = try file.read_all() => panic("Failed to read file.");
 	let value : JsonValue = try JsonValue.parse(text) : e => panic(e);
-	
+
 	if value.is_array() => match value.values() {
 		.Some : let items => {
 			for item in items => {

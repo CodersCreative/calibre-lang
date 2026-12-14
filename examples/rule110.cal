@@ -4,18 +4,18 @@ const steps := 50;
 const main := fn => {
 	const half_width : int = width / 2;
 	let mut cells := list:<int>[1 if x > half_width else 0 for x in 0..=width];
-	
+
 	for step in steps => {
 		let mut line := "";
 		for cell in cells => line &= "█" if cell = 1 else " ";
 		print(line);
 		let mut next_cells := list:<int>[];
-		
+
 		for i in 0..len(cells) => {
 			let left := try cells[i - 1] => emit 0;
 			let center := try cells[i] => emit 0;
 			let right := try cells[i + 1] => emit 0;
-			
+
 			if left = 1 => {
 				if center = 1 => {
 					if right = 1 => next_cells <<= 0 else => next_cells <<= 1;
@@ -30,7 +30,7 @@ const main := fn => {
 				};
 			};
 		};
-		
+
 		cells := move next_cells;
 	};
 };

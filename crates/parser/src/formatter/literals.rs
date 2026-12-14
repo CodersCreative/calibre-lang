@@ -17,10 +17,38 @@ impl AstFormatting for AstStruct {
     type PreFormat = ();
 
     fn narrow_format(&self, formatter: &mut Formatter) -> String {
-        // TODO check if has comments
-        let has_comments = false;
+        let checkpoint = formatter.comments.clone();
+        let mut has_comments = false;
 
-        let txt = match &self.value {
+        match &self.value {
+            ObjectType::Map(map) => {
+                for (_, value) in map {
+                    if formatter.get_potential_comment(&value.span).is_some()
+                        || formatter.get_trailing_comment(&value.span).is_some()
+                    {
+                        has_comments = true;
+                    }
+                }
+            }
+            ObjectType::Tuple(lst) => {
+                for value in lst {
+                    if formatter.get_potential_comment(&value.span).is_some()
+                        || formatter.get_trailing_comment(&value.span).is_some()
+                    {
+                        has_comments = true;
+                    }
+                }
+            }
+        }
+
+        if has_comments {
+            formatter.comments = checkpoint;
+            if let Some(wide) = self.wide_format(formatter) {
+                return wide;
+            }
+        }
+
+        match &self.value {
             ObjectType::Map(map) => {
                 if map.is_empty() {
                     return format!(
@@ -65,23 +93,17 @@ impl AstFormatting for AstStruct {
                         .join(", ")
                 )
             }
-        };
-
-        if let Some(x) = self.wide_format(formatter)
-            && has_comments
-        {
-            x
-        } else {
-            txt
         }
     }
 
     fn wide_format(&self, formatter: &mut Formatter) -> Option<String> {
         match &self.value {
             ObjectType::Map(map) => {
+                let last = map.len().saturating_sub(1);
                 let entries = map
                     .iter()
-                    .map(|(key, value)| {
+                    .enumerate()
+                    .map(|(i, (key, value))| {
                         let leading = formatter.get_potential_comment(&value.span);
                         let trailing = formatter.get_trailing_comment(&value.span);
 
@@ -94,15 +116,21 @@ impl AstFormatting for AstStruct {
                         };
 
                         let mut entry = handle_comment!(leading, base);
+
+                        if i != last {
+                            entry.push(',');
+                        }
+
                         if let Some(trailing) = trailing {
                             entry.push(' ');
                             entry.push_str(&trailing);
                         }
+
                         entry
                     })
                     .collect::<Vec<_>>();
 
-                let txt = formatter.fmt_txt_with_tab(&entries.join(",\n"), 1, true);
+                let txt = formatter.fmt_txt_with_tab(&entries.join("\n"), 1, true);
 
                 Some(format!(
                     "{}{{\n{}\n}}",
@@ -114,17 +142,25 @@ impl AstFormatting for AstStruct {
                 ))
             }
             ObjectType::Tuple(lst) => {
+                let last = lst.len().saturating_sub(1);
                 let entries = lst
                     .iter()
-                    .map(|value| {
+                    .enumerate()
+                    .map(|(i, value)| {
                         let leading = formatter.get_potential_comment(&value.span);
                         let trailing = formatter.get_trailing_comment(&value.span);
 
                         let mut entry = handle_comment!(leading, value.format(formatter));
+
+                        if i != last {
+                            entry.push(',');
+                        }
+
                         if let Some(trailing) = trailing {
                             entry.push(' ');
                             entry.push_str(&trailing);
                         }
+
                         entry
                     })
                     .collect::<Vec<_>>();
@@ -135,7 +171,7 @@ impl AstFormatting for AstStruct {
                         Some(x) => format!("{x} "),
                         _ => String::from("."),
                     },
-                    formatter.fmt_txt_with_tab(&entries.join(",\n"), 1, true)
+                    formatter.fmt_txt_with_tab(&entries.join("\n"), 1, true)
                 ))
             }
         }

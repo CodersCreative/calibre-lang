@@ -10,12 +10,12 @@ extern "zig" const zig_sum_bytes := fn(
 const main := fn => {
 	let value := zig_add(40, 2);
 	print(value);
-	
+
 	let pt := Point { x : 6, y : 7 };
 	print(pt);
 	let dot : int = zig_dot(pt);
 	print(dot);
-	
+
 	let nums := [
 		1,
 		2,
@@ -24,7 +24,7 @@ const main := fn => {
 		5,
 		6
 	];
-	
+
 	let total := zig_sum_bytes(nums as! ptr:<byte>, len(nums));
 	print(total);
 };

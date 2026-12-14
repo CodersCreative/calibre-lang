@@ -1,13 +1,13 @@
 // TODO Fix - FAILING - expected type `uint?` but found `uint`
 const maybe_none := fn -> int? => return none;
-const maybe_config := fn (value : int?) -> int? => value;
+const maybe_config := fn(value : int?) -> int? => value;
 
-const setup := fn (size : int  = 1024, num : int) => {
+const setup := fn(size : int  = 1024, num : int) => {
 	print(size);
 	print(num);
 };
 
-const show_uint := fn (flags : uint?) => print(flags);
+const show_uint := fn(flags : uint?) => print(flags);
 
 const maybe_some := fn -> uint? => return some(5u);
 const s := fn -> uint => return 5u;

@@ -9,386 +9,391 @@ const HEX_DIGITS := "0123456789abcdef";
 const BINARY_DIGITS := "01";
 const OCTAL_DIGITS := "01234567";
 
-@pure const digit_value := fn (c : char, digits : str) -> uint? => {
+@pure
+const digit_value := fn(c : char, digits : str) -> uint? => {
 	for i in len(digits) => {
 		if digits[i]! = c => return some(i as! uint);
 	};
-	
+
 	return none;
 };
 
 @pure
-const parse_digits := fn (text : str, base : uint, digits : str) -> uint? => {
+const parse_digits := fn(text : str, base : uint, digits : str) -> uint? => {
 	if text.is_empty() => return none;
-	
+
 	let mut value := 0u;
-	
+
 	for i in len(text) => {
 		let d := try digit_value((text[i]!).lowercase(), digits) => return none;
-		
+
 		value := value * base + d;
 	};
-	
+
 	return some(value);
 };
 
 @pure
-const format_digits := fn (mut value base : uint, digits : str) -> str => {
+const format_digits := fn(mut value base : uint, digits : str) -> str => {
 	let mut out := "";
-	
+
 	for value > 0u => {
 		out := digits[(value % base) as! int]! & out;
 		value /= base;
 	};
-	
+
 	return if len(out) = 0u => "0" else => out;
 };
 
-@pure impl int {
-	const min := fn (a b : int) -> int => {
+@pure
+impl int {
+	const min := fn(a b : int) -> int => {
 		if a < b => return a else => return b;
 	};
 
-	const max := fn (a b : int) -> int => {
+	const max := fn(a b : int) -> int => {
 		if a > b => return a else => return b;
 	};
 
-	const abs := fn (x : int) -> int => {
+	const abs := fn(x : int) -> int => {
 		if x < 0 => return -x else => return x;
 	};
 
-	const sign := fn (x : int) -> int => {
+	const sign := fn(x : int) -> int => {
 		if x < 0 => return -1 else => {
 			if x > 0 => return 1 else => return 0;
 		};
 	};
 
-	const clamp := fn (x lo hi : int) -> int => {
+	const clamp := fn(x lo hi : int) -> int => {
 		if x < lo => return lo else => {
 			if x > hi => return hi else => return x;
 		};
 	};
 
-	const floor_div := fn (a b : int) -> int => {
+	const floor_div := fn(a b : int) -> int => {
 		if (b = 0) || (a = 0) => return 0;
 		let q := a / b;
 		let r := a % b;
 		if (r != 0) && ((r > 0) != (b > 0)) => return q - 1 else => return q;
 	};
 
-	const ceil_div := fn (a b : int) -> int => {
+	const ceil_div := fn(a b : int) -> int => {
 		if (b = 0) || (a = 0) => return 0;
 		let q := a / b;
 		let r := a % b;
 		if (r != 0) && ((r > 0) = (b > 0)) => return q + 1 else => return q;
 	};
 
-	const gcd := fn (a b : int) -> int => {
+	const gcd := fn(a b : int) -> int => {
 		let mut x := int.abs(a);
 		let mut y := int.abs(b);
-		
+
 		for y != 0 => {
 			let t := x % y;
 			x := y;
 			y := t;
 		};
-		
+
 		return x;
 	};
 
-	const lcm := fn (a b : int) -> int => {
+	const lcm := fn(a b : int) -> int => {
 		if (a = 0) || (b = 0) => return 0 else =>
 			return int.abs((a / int.gcd(a, b)) * b);
 	};
 
-	const factorial := fn (n : int) -> int => {
+	const factorial := fn(n : int) -> int => {
 		if n < 0 => return 0;
 		let mut out := 1;
 		let mut i := 2;
-		
+
 		for i <= n => {
 			out *= i;
 			i += 1;
 		};
-		
+
 		return out;
 	};
 
-	const permutations := fn (n r : int) -> int => {
+	const permutations := fn(n r : int) -> int => {
 		if (n < 0) || (r < 0) || (r > n) => return 0 else =>
 			return int.factorial(n) / int.factorial(n - r);
 	};
 
-	const combinations := fn (n r : int) -> int => {
+	const combinations := fn(n r : int) -> int => {
 		if (n < 0) || (r < 0) || (r > n) => return 0 else =>
 			return int.factorial(n) / (int.factorial(r) * int.factorial(n - r));
 	};
 
-	const is_prime := fn (n : int) -> bool => {
+	const is_prime := fn(n : int) -> bool => {
 		if n < 2 => return false;
 		if n = 2 => return true;
 		if (n % 2) = 0 => return false;
-		
+
 		let mut d := 3;
-		
+
 		for (d * d) <= n => {
 			if (n % d) = 0 => return false;
 			d += 2;
 		};
-		
+
 		return true;
 	};
 
-	const from_hex := fn (text : str) -> int? => {
+	const from_hex := fn(text : str) -> int? => {
 		let mut body := text.trim();
 		let mut negative := false;
-		
+
 		if body.starts_with("-") => {
 			negative := true;
 			body := body[1..len(body)]!;
 		};
-		
+
 		let magnitude :=
 			try parse_digits(body.strip_prefix("0x"), 16u, HEX_DIGITS) => return none;
-		
+
 		let value := magnitude as! int;
 		return some(-value if negative else value);
 	};
 
-	const to_hex := fn (self : int) -> str => {
+	const to_hex := fn(self : int) -> str => {
 		if self < 0 =>
 			return "-" & format_digits((-self) as! uint, 16u, HEX_DIGITS);
-		
+
 		return format_digits(self as! uint, 16u, HEX_DIGITS);
 	};
 
-	const from_binary := fn (text : str) -> int? => {
+	const from_binary := fn(text : str) -> int? => {
 		let mut body := text.trim();
 		let mut negative := false;
-		
+
 		if body.starts_with("-") => {
 			negative := true;
 			body := body[1..len(body)]!;
 		};
-		
+
 		let magnitude :=
 			try parse_digits(body.strip_prefix("0b"), 2u, BINARY_DIGITS) => return none;
-		
+
 		let value := magnitude as! int;
 		return some(-value if negative else value);
 	};
 
-	const to_binary := fn (self : int) -> str => {
+	const to_binary := fn(self : int) -> str => {
 		if self < 0 =>
 			return "-" & format_digits((-self) as! uint, 2u, BINARY_DIGITS);
-		
+
 		return format_digits(self as! uint, 2u, BINARY_DIGITS);
 	};
 
-	const from_octal := fn (text : str) -> int? => {
+	const from_octal := fn(text : str) -> int? => {
 		let mut body := text.trim();
 		let mut negative := false;
-		
+
 		if body.starts_with("-") => {
 			negative := true;
 			body := body[1..len(body)]!;
 		};
-		
+
 		let magnitude :=
 			try parse_digits(body.strip_prefix("0o"), 8u, OCTAL_DIGITS) => return none;
-		
+
 		let value := magnitude as! int;
 		return some(-value if negative else value);
 	};
 
-	const to_octal := fn (self : int) -> str => {
+	const to_octal := fn(self : int) -> str => {
 		if self < 0 =>
 			return "-" & format_digits((-self) as! uint, 8u, OCTAL_DIGITS);
-		
+
 		return format_digits(self as! uint, 8u, OCTAL_DIGITS);
 	};
 };
 
-@pure impl uint {
-	const min := fn (a b : uint) -> uint => {
+@pure
+impl uint {
+	const min := fn(a b : uint) -> uint => {
 		if a < b => return a else => return b;
 	};
 
-	const max := fn (a b : uint) -> uint => {
+	const max := fn(a b : uint) -> uint => {
 		if a > b => return a else => return b;
 	};
 
-	const abs := fn (x : uint) -> uint => return x;
+	const abs := fn(x : uint) -> uint => return x;
 
-	const sign := fn (x : uint) -> int => {
+	const sign := fn(x : uint) -> int => {
 		if x = 0u => return 0 else => return 1;
 	};
 
-	const clamp := fn (x lo hi : uint) -> uint => {
+	const clamp := fn(x lo hi : uint) -> uint => {
 		if x < lo => return lo else => {
 			if x > hi => return hi else => return x;
 		};
 	};
 
-	const floor_div := fn (a b : uint) -> uint => {
+	const floor_div := fn(a b : uint) -> uint => {
 		if b = 0u => return 0u else => return a / b;
 	};
 
-	const ceil_div := fn (a b : uint) -> uint => {
+	const ceil_div := fn(a b : uint) -> uint => {
 		if b = 0u => return 0u;
 		let q := a / b;
 		if (a % b) = 0u => return q else => return q + 1u;
 	};
 
-	const gcd := fn (a b : uint) -> uint => {
+	const gcd := fn(a b : uint) -> uint => {
 		let mut x := a;
 		let mut y := b;
-		
+
 		for y != 0u => {
 			let t := x % y;
 			x := y;
 			y := t;
 		};
-		
+
 		return x;
 	};
 
-	const lcm := fn (a b : uint) -> uint => {
+	const lcm := fn(a b : uint) -> uint => {
 		if (a = 0u) || (b = 0u) => return 0u else => return (a / uint.gcd(a, b)) * b;
 	};
 
-	const factorial := fn (n : uint) -> uint => {
+	const factorial := fn(n : uint) -> uint => {
 		let mut out := 1u;
 		let mut i := 2u;
-		
+
 		for i <= n => {
 			out *= i;
 			i += 1u;
 		};
-		
+
 		return out;
 	};
 
-	const permutations := fn (n r : uint) -> uint => {
+	const permutations := fn(n r : uint) -> uint => {
 		if r > n => return 0u else =>
 			return uint.factorial(n) / uint.factorial(n - r);
 	};
 
-	const combinations := fn (n r : uint) -> uint => {
+	const combinations := fn(n r : uint) -> uint => {
 		if r > n => return 0u else =>
 			return uint.factorial(n) / (uint.factorial(r) * uint.factorial(n - r));
 	};
 
-	const is_prime := fn (n : uint) -> bool => {
+	const is_prime := fn(n : uint) -> bool => {
 		if n < 2u => return false;
 		if n = 2u => return true;
 		if (n % 2u) = 0u => return false;
 		let mut d := 3u;
-		
+
 		for (d * d) <= n => {
 			if (n % d) = 0u => return false;
 			d += 2u;
 		};
-		
+
 		return true;
 	};
 
-	const from_hex := fn (text : str) -> uint? =>
+	const from_hex := fn(text : str) -> uint? =>
 		return parse_digits(text.strip_prefix("0x"), 16u, HEX_DIGITS);
 
-	const to_hex := fn (self : uint) -> str =>
+	const to_hex := fn(self : uint) -> str =>
 		return format_digits(self, 16u, HEX_DIGITS);
 
-	const from_binary := fn (text : str) -> uint? =>
+	const from_binary := fn(text : str) -> uint? =>
 		return parse_digits(text.strip_prefix("0b"), 2u, BINARY_DIGITS);
 
-	const to_binary := fn (self : uint) -> str =>
+	const to_binary := fn(self : uint) -> str =>
 		return format_digits(self, 2u, BINARY_DIGITS);
 
-	const from_octal := fn (text : str) -> uint? =>
+	const from_octal := fn(text : str) -> uint? =>
 		return parse_digits(text.strip_prefix("0o"), 8u, OCTAL_DIGITS);
 
-	const to_octal := fn (self : uint) -> str =>
+	const to_octal := fn(self : uint) -> str =>
 		return format_digits(self, 8u, OCTAL_DIGITS);
 };
 
-@pure impl byte {
-	const from_hex := fn (text : str) -> byte? => {
+@pure
+impl byte {
+	const from_hex := fn(text : str) -> byte? => {
 		let value := try uint.from_hex(text) => return none;
 		if value > 255u => return none;
 		return some(value as! byte);
 	};
 
-	const to_hex := fn (self : byte) -> str =>
+	const to_hex := fn(self : byte) -> str =>
 		return format_digits(self as! uint, 16u, HEX_DIGITS);
 
-	const from_binary := fn (text : str) -> byte? => {
+	const from_binary := fn(text : str) -> byte? => {
 		let value := try uint.from_binary(text) => return none;
 		if value > 255u => return none;
 		return some(value as! byte);
 	};
 
-	const to_binary := fn (self : byte) -> str =>
+	const to_binary := fn(self : byte) -> str =>
 		return format_digits(self as! uint, 2u, BINARY_DIGITS);
 
-	const from_octal := fn (text : str) -> byte? => {
+	const from_octal := fn(text : str) -> byte? => {
 		let value := try uint.from_octal(text);
 		return value as! byte if? value <= 255u;
 	};
 
-	const to_octal := fn (self : byte) -> str =>
+	const to_octal := fn(self : byte) -> str =>
 		return format_digits(self as! uint, 8u, OCTAL_DIGITS);
 };
 
-@pure impl char {
-	const from_hex := fn (text : str) -> char? => {
+@pure
+impl char {
+	const from_hex := fn(text : str) -> char? => {
 		let value := try uint.from_hex(text) => return none;
 		if value > 255u => return none;
 		return some(value as! char);
 	};
 
-	const to_hex := fn (self : char) -> str =>
+	const to_hex := fn(self : char) -> str =>
 		return format_digits(self as! uint, 16u, HEX_DIGITS);
 
-	const from_binary := fn (text : str) -> char? => {
+	const from_binary := fn(text : str) -> char? => {
 		let value := try uint.from_binary(text) => return none;
 		if value > 255u => return none;
 		return some(value as! char);
 	};
 
-	const to_binary := fn (self : char) -> str =>
+	const to_binary := fn(self : char) -> str =>
 		return format_digits(self as! uint, 2u, BINARY_DIGITS);
 
-	const from_octal := fn (text : str) -> char? => {
+	const from_octal := fn(text : str) -> char? => {
 		let value := try uint.from_octal(text);
 		return value as! char if? value <= 255u;
 	};
 
-	const to_octal := fn (self : char) -> str =>
+	const to_octal := fn(self : char) -> str =>
 		return format_digits(self as! uint, 8u, OCTAL_DIGITS);
 };
 
 @pure
 impl float {
-	const min := fn (a b : float) -> float => {
+	const min := fn(a b : float) -> float => {
 		if a < b => return a else => return b;
 	};
 
-	const max := fn (a b : float) -> float => {
+	const max := fn(a b : float) -> float => {
 		if a > b => return a else => return b;
 	};
 
-	const abs := fn (x : float) -> float => {
+	const abs := fn(x : float) -> float => {
 		if x < 0f => return -x else => return x;
 	};
 
-	const sign := fn (x : float) -> int => {
+	const sign := fn(x : float) -> int => {
 		if x < 0f => return -1 else => {
 			if x > 0f => return 1 else => return 0;
 		};
 	};
 
-	const clamp := fn (x lo hi : float) -> float => {
+	const clamp := fn(x lo hi : float) -> float => {
 		if x < lo => return lo else => {
 			if x > hi => return hi else => return x;
 		};
@@ -398,100 +403,96 @@ impl float {
 		a b : float, eps : float  = EPSILON
 	) -> bool => return float.abs(a - b) <= eps;
 
-	const trunc := fn (x : float) -> int => try x as int => return 0;
+	const trunc := fn(x : float) -> int => try x as int => return 0;
 
-	const is_int := fn (x : float) -> bool => return x as! int as! float = x;
+	const is_int := fn(x : float) -> bool => return x as! int as! float = x;
 
 	const floor :=
-		fn(
-			x : float
-		) -> int => {
+		fn(x : float) -> int => {
 			let t := float.trunc(x);
 			if (x < 0f) && ((try t as float => emit 0f) != x) => return t - 1 else => return t;
 		};
 
 	const ceil :=
-		fn(
-			x : float
-		) -> int => {
+		fn(x : float) -> int => {
 			let t := float.trunc(x);
 			if (x > 0f) && ((try t as float => emit 0f) != x) => return t + 1 else => return t;
 		};
 
-	const floor_div := fn (a b : float) -> int => {
+	const floor_div := fn(a b : float) -> int => {
 		if b = 0f => return 0 else => return float.floor(a / b);
 	};
 
-	const ceil_div := fn (a b : float) -> int => {
+	const ceil_div := fn(a b : float) -> int => {
 		if b = 0f => return 0 else => return float.ceil(a / b);
 	};
 
-	const round := fn (x : float) -> int => {
+	const round := fn(x : float) -> int => {
 		if x >= 0f => return float.floor(x + 0.5) else => return float.ceil(x - 0.5);
 	};
 
-	const frac := fn (x : float) -> float =>
+	const frac := fn(x : float) -> float =>
 		return x - (try float.floor(x) as float => emit 0f);
 
-	const cbrt := fn (x : float) -> float => {
+	const cbrt := fn(x : float) -> float => {
 		if x = 0f => return 0f;
 		let mut guess := if float.abs(x) < 1f => emit x else => emit x / 3f;
-		
+
 		let mut i := 0;
-		
+
 		for i < 32 => {
 			let g2 := guess * guess;
 			if g2 = 0f => break;
-			
+
 			guess := (2f * guess + (x / g2)) / 3f;
 			i += 1;
 		};
-		
+
 		return guess;
 	};
 
-	const exp := fn (x : float) -> float => {
+	const exp := fn(x : float) -> float => {
 		let mut sum := 1f;
 		let mut term := 1f;
 		let mut n := 1;
-		
+
 		for n < 32 => {
 			term *= x / (try n as float => emit 1f);
 			sum += term;
 			n += 1;
 		};
-		
+
 		return sum;
 	};
 
-	const ln := fn (x : float) -> float => {
+	const ln := fn(x : float) -> float => {
 		if x <= 0f => return 0f;
 		let mut y := 0f;
 		let mut i := 0;
-		
+
 		for i < 24 => {
 			let ey := float.exp(y);
 			if ey = 0f => break;
-			
+
 			y -= ((ey - x) / ey);
 			i += 1;
 		};
-		
+
 		return y;
 	};
 
-	const log10 := fn (x : float) -> float => return float.ln(x) / float.ln(10f);
+	const log10 := fn(x : float) -> float => return float.ln(x) / float.ln(10f);
 
-	const log2 := fn (x : float) -> float => return float.ln(x) / float.ln(2f);
+	const log2 := fn(x : float) -> float => return float.ln(x) / float.ln(2f);
 
-	const normalize_radians := fn (x : float) -> float => {
+	const normalize_radians := fn(x : float) -> float => {
 		let mut y := x;
 		for y > PI => y -= TAU;
 		for y < -PI => y += TAU;
 		return y;
 	};
 
-	const sin := fn (x : float) -> float => {
+	const sin := fn(x : float) -> float => {
 		let y := float.normalize_radians(x);
 		let y2 := y * y;
 		let y3 := y2 * y;
@@ -500,7 +501,7 @@ impl float {
 		return y - (y3 / 6f) + (y5 / 120f) - (y7 / 5040f);
 	};
 
-	const cos := fn (x : float) -> float => {
+	const cos := fn(x : float) -> float => {
 		let y := float.normalize_radians(x);
 		let y2 := y * y;
 		let y4 := y2 * y2;
@@ -508,21 +509,21 @@ impl float {
 		return 1f - (y2 / 2f) + (y4 / 24f) - (y6 / 720f);
 	};
 
-	const tan := fn (x : float) -> float => {
+	const tan := fn(x : float) -> float => {
 		let c := float.cos(x);
 		if float.abs(c) <= EPSILON => return 0f else => return float.sin(x) / c;
 	};
 
-	const deg_to_rad := fn (deg : float) -> float => return deg * (PI / 180f);
+	const deg_to_rad := fn(deg : float) -> float => return deg * (PI / 180f);
 
-	const rad_to_deg := fn (rad : float) -> float => return rad * (180f / PI);
+	const rad_to_deg := fn(rad : float) -> float => return rad * (180f / PI);
 
-	const lerp := fn (a b t : float) -> float => return a + ((b - a) * t);
+	const lerp := fn(a b t : float) -> float => return a + ((b - a) * t);
 
-	const inv_lerp := fn (a b v : float) -> float => {
+	const inv_lerp := fn(a b v : float) -> float => {
 		if a = b => return 0f else => return (v - a) / (b - a);
 	};
 
-	const remap := fn (in_min in_max out_min out_max value : float) -> float =>
+	const remap := fn(in_min in_max out_min out_max value : float) -> float =>
 		return float.lerp(out_min, out_max, float.inv_lerp(in_min, in_max, value));
 };

@@ -1,18 +1,22 @@
-@init(10) const early_setup := fn -> str!int => {
+@init(10)
+const early_setup := fn -> str!int => {
 	print("early setup ok");
 	return ok(0);
 };
 
-@init(5) const load := fn => print("load");
+@init(5)
+const load := fn => print("load");
 
 const main := fn -> int? => {
 	print("main");
 	return some(0);
 };
 
-@fin(10) const cleanup := fn => print("cleanup");
+@fin(10)
+const cleanup := fn => print("cleanup");
 
-@fin(5) const report := fn -> str!int => {
+@fin(5)
+const report := fn -> str!int => {
 	print("report fin");
 	return err("shutdown reported a problem");
 };

@@ -42,19 +42,34 @@ pub trait AstFormatting {
     }
 
     fn format(&self, formatter: &mut Formatter) -> String {
+        let checkpoint = formatter.comments.clone();
+
         let narrow = self.narrow_format(formatter);
+        let mut chosen = narrow;
+        let mut chosen_comments = formatter.comments.clone();
 
-        let narrow = if let Some(wide) = self.wide_format(formatter) {
-            formatter.wrap_if_wide_or_if(narrow, &wide, self.wide_override(formatter))
-        } else {
-            narrow
-        };
+        formatter.comments = checkpoint.clone();
 
-        if let Some(wide) = self.extra_wide_format(formatter) {
-            formatter.wrap_if_wide_or_if(narrow, &wide, self.extra_wide_override(formatter))
-        } else {
-            narrow
+        if let Some(wide) = self.wide_format(formatter) {
+            let wide_comments = formatter.comments.clone();
+            if formatter.should_wrap_width_only(&chosen) || self.wide_override(formatter) {
+                chosen = wide;
+                chosen_comments = wide_comments;
+            }
         }
+
+        formatter.comments = checkpoint;
+
+        if let Some(extra_wide) = self.extra_wide_format(formatter) {
+            let extra_comments = formatter.comments.clone();
+            if formatter.should_wrap_width_only(&chosen) || self.extra_wide_override(formatter) {
+                chosen = extra_wide;
+                chosen_comments = extra_comments;
+            }
+        }
+
+        formatter.comments = chosen_comments;
+        chosen
     }
 
     fn format_no_formatter(&self) -> String {
@@ -197,6 +212,7 @@ impl Tab {
     }
 }
 
+#[derive(Clone)]
 pub struct Comment {
     pub value: String,
     pub span: Span,
@@ -212,11 +228,14 @@ pub enum CommentKind {
 
 pub struct Formatter {
     pub comments: Vec<Comment>,
-    // Contains the starting range from which a certain line number applies to
     pub range_to_line: FxHashMap<usize, usize>,
     pub max_width: usize,
     pub max_values: usize,
     pub tab: Tab,
+
+    pub scope_span: Option<Span>,
+    pub comment_floor: Option<usize>,
+    pub source: Vec<char>,
 }
 
 impl Default for Formatter {
@@ -227,6 +246,9 @@ impl Default for Formatter {
             max_width: 80,
             max_values: 3,
             tab: Tab::default(),
+            scope_span: None,
+            comment_floor: None,
+            source: Vec::new(),
         }
     }
 }
@@ -322,7 +344,22 @@ impl AstFormatting for AstNode {
             AstNodeType::IterExpression(x) => x.format(formatter),
 
             // Scopes
-            AstNodeType::ScopeDeclaration(x) => x.format(formatter),
+            AstNodeType::ScopeDeclaration(x) => {
+                let span = formatter.scope_span.replace(self.span);
+
+                let floor = if x.is_temp {
+                    formatter.comment_floor.replace(self.span.from)
+                } else {
+                    formatter.comment_floor
+                };
+
+                let out = x.format(formatter);
+
+                formatter.scope_span = span;
+                formatter.comment_floor = floor;
+
+                out
+            }
 
             // Generator
             AstNodeType::InlineGenerator(x) => x.format(formatter),
@@ -343,6 +380,8 @@ impl Formatter {
         range: Option<Span>,
     ) -> Result<String, Box<dyn Error>> {
         (self.comments, self.range_to_line) = Self::extract_comments_and_lines(text);
+
+        self.source = text.chars().collect();
         let mut parser = Parser::default();
         let ast = parser.produce_ast(text);
 
@@ -351,11 +390,29 @@ impl Formatter {
         }
 
         let formatted = ast.format(self);
+        let formatted = Self::strip_blank_line_whitespace(&formatted);
+
         if let Some(range) = range {
             Ok(Self::slice_by_span(&formatted, range))
         } else {
             Ok(formatted)
         }
+    }
+
+    fn strip_blank_line_whitespace(text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+
+        for line in text.split_inclusive('\n') {
+            let body = line.strip_suffix('\n').unwrap_or(line);
+
+            if body.trim().is_empty() {
+                out.push('\n');
+            } else {
+                out.push_str(line);
+            }
+        }
+
+        out
     }
 
     pub fn get_imports(&self, contents: &str) -> Result<Vec<AstNode>, Box<dyn Error>> {
@@ -530,11 +587,21 @@ impl Formatter {
         let mut lines = Vec::new();
 
         for node in nodes {
+            let leading_anchor = {
+                let idx = self.comment_floor_index();
+
+                self.comments
+                    .get(idx)
+                    .filter(|c| c.span.to < node.span.from)
+                    .map(|c| c.span.from)
+            };
+
             let leading = self.get_potential_comment(&node.span);
             let trailing = self.get_trailing_comment(&node.span);
 
             let formatted = handle_comment!(leading, node.format(self));
             let formatted = formatted.trim_end().trim_end_matches(';').to_string();
+
             let formatted = if let Some(trailing) = trailing {
                 format!("{}; {}", formatted, trailing)
             } else {
@@ -544,12 +611,18 @@ impl Formatter {
             let mut line_added = false;
 
             if !self.range_to_line.is_empty() {
-                let current_line = self
-                    .range_to_line
-                    .iter()
-                    .filter(|(offset, _)| *offset <= &node.span.from)
-                    .max_by_key(|(offset, _)| *offset)
-                    .map(|(_, line)| *line);
+                let line_of = |offset: usize| {
+                    self.range_to_line
+                        .iter()
+                        .filter(|(start, _)| *start <= &offset)
+                        .max_by_key(|(start, _)| *start)
+                        .map(|(_, line)| *line)
+                };
+
+                let anchor = leading_anchor.unwrap_or(node.span.from);
+                let current_line = line_of(anchor);
+                let content_end = self.content_end(node.span.to);
+                let end_line = line_of(content_end.saturating_sub(1));
 
                 if let (Some(current), Some(last)) = (current_line, last_line)
                     && current.abs_diff(last) > 1
@@ -558,7 +631,7 @@ impl Formatter {
                     line_added = true;
                 }
 
-                last_line = current_line;
+                last_line = end_line.or(current_line);
             }
 
             if !line_added {
@@ -635,22 +708,31 @@ impl Formatter {
             .join("\n")
     }
 
-    pub fn get_potential_comment(&mut self, span: &Span) -> Option<String> {
-        let mut comments = Vec::new();
-        while let Some(first) = self.comments.first() {
-            let is_before = first.span.to < span.from;
-            if is_before {
-                comments.push(self.comments.remove(0));
-            } else {
-                break;
-            }
+    fn comment_floor_index(&self) -> usize {
+        let floor = self.comment_floor.unwrap_or(0);
+        self.comments.partition_point(|c| c.span.from < floor)
+    }
+
+    fn leading_comment_range(&self, bound_from: usize) -> (usize, usize) {
+        let start = self.comment_floor_index();
+        let mut end = start;
+
+        while end < self.comments.len() && self.comments[end].span.to < bound_from {
+            end += 1;
         }
 
-        if !comments.is_empty() {
-            Some(Formatter::fmt_comments(comments))
-        } else {
-            None
+        (start, end)
+    }
+
+    pub fn get_potential_comment(&mut self, span: &Span) -> Option<String> {
+        let (start, end) = self.leading_comment_range(span.from);
+
+        if start == end {
+            return None;
         }
+
+        let comments: Vec<Comment> = self.comments.drain(start..end).collect();
+        Some(Formatter::fmt_comments(comments))
     }
 
     fn line_for_offset(&self, offset: usize) -> Option<usize> {
@@ -662,37 +744,90 @@ impl Formatter {
     }
 
     pub fn get_trailing_comment(&mut self, span: &Span) -> Option<String> {
-        if let Some(first) = self.comments.first() {
+        let index = self.comments.partition_point(|c| c.span.from < span.to);
+
+        if let Some(first) = self.comments.get(index) {
             let same_line = self.line_for_offset(span.to) == self.line_for_offset(first.span.from);
-            
+
             let is_close = first.span.from >= span.to
                 && first.span.from.saturating_sub(span.to) <= 50
                 && same_line;
 
             if is_close {
-                let comment = self.comments.remove(0);
+                let comment = self.comments.remove(index);
                 return Some(Formatter::fmt_comments(vec![comment]));
             }
         }
+
         None
     }
 
     pub fn take_leading_scope_comments(&mut self, first_body_span: &Span) -> Option<String> {
-        let mut comments = Vec::new();
-        while let Some(first) = self.comments.first() {
-            let before_first = first.span.to < first_body_span.from;
-            if before_first {
-                comments.push(self.comments.remove(0));
-            } else {
-                break;
-            }
+        let (start, end) = self.leading_comment_range(first_body_span.from);
+
+        if start == end {
+            return None;
         }
 
-        if comments.is_empty() {
-            None
-        } else {
-            Some(Self::fmt_comments(comments))
+        let comments: Vec<Comment> = self.comments.drain(start..end).collect();
+        Some(Self::fmt_comments(comments))
+    }
+
+    fn content_end(&self, end: usize) -> usize {
+        let mut pos = end.min(self.source.len());
+        loop {
+            while pos > 0 && self.source[pos - 1].is_whitespace() {
+                pos -= 1;
+            }
+
+            if let Some(comment) = self
+                .comments
+                .iter()
+                .find(|c| pos > c.span.from && pos <= c.span.to)
+            {
+                pos = comment.span.from;
+                continue;
+            }
+
+            break;
         }
+
+        pos
+    }
+
+    fn scope_content_end(&self) -> Option<usize> {
+        let scope = self.scope_span?;
+        Some(self.content_end(scope.to))
+    }
+
+    pub fn drain_scope_trailing_comments(&mut self) -> Option<String> {
+        let end = self.scope_content_end()?;
+        let start = self.comment_floor_index();
+        let mut idx = start;
+        let mut last = start;
+        while idx < self.comments.len() && self.comments[idx].span.from < end {
+            last = idx + 1;
+            idx += 1;
+        }
+        if last == start {
+            return None;
+        }
+
+        let comments: Vec<Comment> = self.comments.drain(start..last).collect();
+        Some(Self::fmt_comments(comments))
+    }
+
+    pub fn has_comments_within_scope(&self) -> bool {
+        let Some(scope) = self.scope_span else {
+            return false;
+        };
+        let Some(end) = self.scope_content_end() else {
+            return false;
+        };
+        let start = self.comment_floor_index();
+        self.comments[start..]
+            .iter()
+            .any(|c| c.span.from >= scope.from && c.span.from < end)
     }
 
     fn fmt_match_string_parts(&self, parts: &[MatchStringPatternPart]) -> String {

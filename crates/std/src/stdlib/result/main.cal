@@ -1,26 +1,31 @@
-@pure @overload("as") fn <E, T> (self : E!T) -> gen:<T> => match self {
+@pure
+@overload("as")
+fn<E, T>(self : E!T) -> gen:<T> => match self {
 	.Ok : let x => return x,
 	_ => return
 };
 
 impl<E, T> T!E {
-	@pure const is_ok := fn (self : E!T) -> bool => match self {
+	@pure
+	const is_ok := fn(self : E!T) -> bool => match self {
 		.Ok : _ => return true,
 		_ => return false
 	};
 
-	@pure const is_err := fn (self : E!T) -> bool => match self {
+	@pure
+	const is_err := fn(self : E!T) -> bool => match self {
 		.Ok : _ => return false,
 		_ => return true
 	};
 
-	@pure const map := fn <U> (self : E!T, op : fn(T) -> U) -> E!U => match self {
+	@pure
+	const map := fn<U>(self : E!T, op : fn(T) -> U) -> E!U => match self {
 		.Ok : let v => return ok(op(v)),
 		.Err : let e => return err(e)
 	};
 
 	@pure
-	const map_err := fn <F> (self : E!T, op : fn(E) -> F) -> F!T => match self {
+	const map_err := fn<F>(self : E!T, op : fn(E) -> F) -> F!T => match self {
 		.Ok : let v => return ok(v),
 		.Err : let e => return err(op(e))
 	};

@@ -8,14 +8,14 @@ const main := fn => {
 		{x, y} =>
 			print("Point at (" & x & ", " & y & ")")
 	};
-	
+
 	print("\nPoint 2");
 	let p2 := Point { x : 100, y : 200 };
 	match p2 {
 		{x, y} if x > 50 && y > 50 => print("Large point"),
 		{x, y} => print("Small point")
 	};
-	
+
 	print("\nPoint 3");
 	for i in 4 => {
 		let p3 := Point { x : i, y : i };
@@ -25,16 +25,14 @@ const main := fn => {
 				print("Other point at (" & x1 & ", " & y1 & ")")
 		};
 	};
-	
+
 	print("\nPoint 4");
 	let p4 := Point { x : 5, y : 5 };
 	match p4 {
-		{x : 0, y : 0} => print("Special point"),
-		{x : 1, y : 1} => print("Special point"),
-		{x : 5, y : 5} => print("Special point"),
+		{x : 0, y : 0} | {x : 1, y : 1} | {x : 5, y : 5} => print("Special point"),
 		_ => print("Other point")
 	};
-	
+
 	print("\nPoint 4");
 	let val := 1;
 	match val {

@@ -19,17 +19,22 @@ impl AstFormatting for AstScopeDef {
 
                 if !named.args.is_empty() {
                     txt.push_str(" [");
+
                     for arg in &named.args {
                         txt.push_str(&format!("${} := {}, ", arg.0, arg.1.format(formatter)));
                     }
+
                     txt = txt.trim_end().trim_end_matches(",").to_string();
                     txt.push(']');
                 }
             }
 
             if !self.body.is_empty() {
+                let has_inner_comments = formatter.has_comments_within_scope();
+
                 if self.create_new_scope {
                     if self.body.len() == 1
+                        && !has_inner_comments
                         && !matches!(
                             self.body[0].node_type,
                             AstNodeType::IfStatement(_)
@@ -55,7 +60,7 @@ impl AstFormatting for AstScopeDef {
                             && let Some(comment) =
                                 formatter.take_leading_scope_comments(&first_stmt.span)
                         {
-                            txt.push_str(&format!("{};\n", comment));
+                            txt.push_str(&format!("{}\n", comment));
                         }
 
                         let lines = formatter.get_scope_lines(&self.body);
@@ -63,10 +68,15 @@ impl AstFormatting for AstScopeDef {
                             txt.push_str(&line);
                         }
 
+                        if let Some(comment) = formatter.drain_scope_trailing_comments() {
+                            txt.push_str(&format!("{}\n", comment));
+                        }
+
                         txt = formatter
                             .fmt_txt_with_tab(&txt, 1, false)
                             .trim_end()
                             .to_string();
+
                         txt.push('\n');
                         txt.push('}');
                     }
@@ -76,12 +86,16 @@ impl AstFormatting for AstScopeDef {
                         && let Some(comment) =
                             formatter.take_leading_scope_comments(&first_stmt.span)
                     {
-                        txt.push_str(&format!("{};\n", comment));
+                        txt.push_str(&format!("{}\n", comment));
                     }
 
                     let lines = formatter.get_scope_lines(&self.body);
                     for line in lines {
                         txt.push_str(&line);
+                    }
+
+                    if let Some(comment) = formatter.drain_scope_trailing_comments() {
+                        txt.push_str(&format!("{}\n", comment));
                     }
 
                     txt = formatter

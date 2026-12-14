@@ -1,4 +1,5 @@
 use crate::{
+    Span,
     ast::{
         ObjectType,
         idents::PotentialDollarIdentifier,
@@ -12,6 +13,51 @@ use crate::{
     formatter::{AstFormatting, Formatter, handle_comment},
 };
 use ustr::Ustr;
+
+fn member_span(
+    tags: &[StandaloneTag],
+    name_span: Option<&Span>,
+    data_type: Option<&ParserDataType>,
+    default: Option<&AstNode>,
+) -> Span {
+    let mut from = name_span.map(|s| s.from).unwrap_or(usize::MAX);
+    let mut to = name_span.map(|s| s.to).unwrap_or(0);
+
+    if let Some(tag) = tags.first() {
+        from = from.min(tag.tag.span.from);
+        to = to.max(tag.tag.span.to);
+    }
+
+    if let Some(dt) = data_type {
+        from = from.min(dt.span.from);
+        to = to.max(dt.span.to);
+    }
+
+    if let Some(default) = default {
+        from = from.min(default.span.from);
+        to = to.max(default.span.to);
+    }
+
+    if from == usize::MAX {
+        Span::default()
+    } else {
+        Span::new(from, to)
+    }
+}
+
+fn fmt_tags(tags: &[StandaloneTag], formatter: &mut Formatter) -> String {
+    if tags.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "{}\n",
+            tags.iter()
+                .map(|x| x.format(formatter))
+                .collect::<Vec<_>>()
+                .join(" ")
+        )
+    }
+}
 
 impl AstFormatting for AstImpl {
     type PreFormat = ();
@@ -83,8 +129,9 @@ impl AstFormatting for TypeDefType {
                 single,
                 multi,
                 has_comments,
+                force_multi,
             } => {
-                if has_comments {
+                if has_comments || force_multi {
                     multi.clone()
                 } else {
                     single.clone()
@@ -128,6 +175,7 @@ enum TypeDefKind {
         single: String,
         multi: String,
         has_comments: bool,
+        force_multi: bool,
     },
     NewType(String),
 }
@@ -152,8 +200,11 @@ impl TypeDefPreFormat {
                 )> = variants
                     .iter()
                     .map(|arm| {
-                        let leading = formatter.get_potential_comment(arm.1.span());
-                        let trailing = formatter.get_trailing_comment(arm.1.span());
+                        let span = member_span(&arm.0, Some(arm.1.span()), arm.2.as_ref(), None);
+
+                        let leading = formatter.get_potential_comment(&span);
+                        let trailing = formatter.get_trailing_comment(&span);
+
                         (
                             arm.0.clone(),
                             arm.1.clone(),
@@ -167,6 +218,7 @@ impl TypeDefPreFormat {
                 let has_comments = entries
                     .iter()
                     .any(|(_, _, _, leading, trailing)| leading.is_some() || trailing.is_some());
+
                 let has_tags = entries.iter().any(|(tags, _, _, _, _)| !tags.is_empty());
 
                 let (single, multi) = if has_comments || has_tags {
@@ -184,18 +236,20 @@ impl TypeDefPreFormat {
                     single,
                     multi,
                     has_comments,
-                    force_multi: variants.len() > formatter.max_values,
+                    force_multi: variants.len() > formatter.max_values || has_tags,
                 }
             }
             TypeDefType::Struct { fields } => {
-                let (single, multi, has_comments) = match fields {
+                let (single, multi, has_comments, force_multi) = match fields {
                     ObjectType::Map(map) => Self::format_struct_map_vec(map, formatter),
                     ObjectType::Tuple(items) => Self::format_struct_tuple_vec(items, formatter),
                 };
+
                 TypeDefKind::Struct {
                     single,
                     multi,
                     has_comments,
+                    force_multi,
                 }
             }
             TypeDefType::NewType(inner) => TypeDefKind::NewType(inner.to_string()),
@@ -220,76 +274,62 @@ impl TypeDefPreFormat {
         let single = entries
             .iter()
             .map(|(tags, name, data, _, _)| {
-                let tags_txt = if tags.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        "{} ",
-                        tags.iter()
-                            .map(|x| x.format(formatter))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    )
-                };
+                let tags_txt = fmt_tags(tags, formatter);
 
                 let mut entry = if let Some(x) = data {
                     format!("{}{} : {}", tags_txt, name, x)
                 } else {
                     format!("{}{}", tags_txt, name)
                 };
-                
+
                 if tags.iter().any(|tag| tag.tag.text == "default")
                     && let Some(default) = default_value
                 {
                     entry.push_str(&format!(" = {}", default.format(formatter)));
                 }
-                
+
                 format!("{}, ", entry)
             })
             .collect::<String>();
         let single = format!("enum {{ {} }}", single.trim().trim_end_matches(','));
 
+        let last = entries.len().saturating_sub(1);
+
         let multi = entries
             .iter()
-            .map(|(tags, name, data, leading, trailing)| {
-                let tags_txt = if tags.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        "{} ",
-                        tags.iter()
-                            .map(|x| x.format(formatter))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    )
-                };
+            .enumerate()
+            .map(|(i, (tags, name, data, leading, trailing))| {
+                let tags_txt = fmt_tags(tags, formatter);
 
                 let mut base = if let Some(x) = data {
                     format!("{}{} : {}", tags_txt, name, x)
                 } else {
                     format!("{}{}", tags_txt, name)
                 };
-                
+
                 if tags.iter().any(|tag| tag.tag.text == "default")
                     && let Some(default) = default_value
                 {
                     base.push_str(&format!(" = {}", default.format(formatter)));
                 }
-                
+
                 let mut line = handle_comment!(leading.clone(), base);
-                
+                if i != last {
+                    line.push(',');
+                }
                 if let Some(trailing) = trailing {
                     line.push(' ');
                     line.push_str(trailing);
                 }
-                
-                format!("{},", line)
+
+                line
             })
             .collect::<Vec<_>>()
             .join("\n");
+
         let multi = format!(
             "enum {{\n{}\n}}",
-            formatter.fmt_txt_with_tab(multi.trim().trim_end_matches(','), 1, true)
+            formatter.fmt_txt_with_tab(multi.trim(), 1, true)
         );
 
         (single, multi)
@@ -312,6 +352,7 @@ impl TypeDefPreFormat {
             Vec::new(),
             |mut groups, (i, (_, name, data, _, _))| {
                 let data_txt: Option<String> = data.as_ref().map(|x| x.to_string());
+
                 let _default_idx = groups
                     .iter()
                     .position(|(_, dt)| dt == &data_txt)
@@ -325,6 +366,7 @@ impl TypeDefPreFormat {
                 } else {
                     groups.push((vec![name.to_string()], data_txt));
                 }
+
                 groups
             },
         );
@@ -350,16 +392,19 @@ impl TypeDefPreFormat {
                 if i == default_idx {
                     txt.push_str("@default ");
                 }
+
                 if let Some(dt) = data_txt {
                     txt.push_str(&format!("{} : {}", names.join(" "), dt));
                 } else {
                     txt.push_str(&names.join(", "));
                 }
+
                 if let Some(x) = default_value
                     && i == default_idx
                 {
                     txt.push_str(&format!(" = {}", x.format(formatter)));
                 }
+
                 txt
             })
             .collect::<Vec<_>>()
@@ -372,19 +417,23 @@ impl TypeDefPreFormat {
             .enumerate()
             .map(|(i, (names, data_txt))| {
                 let mut txt = String::new();
+
                 if i == default_idx {
                     txt.push_str("@default\n");
                 }
+
                 if let Some(dt) = data_txt {
                     txt.push_str(&format!("{} : {}", names.join(" "), dt));
                 } else {
                     txt.push_str(&names.join(", "));
                 }
+
                 if let Some(x) = default_value
                     && i == default_idx
                 {
                     txt.push_str(&format!(" = {}", x.format(formatter)));
                 }
+
                 format!("{},", txt)
             })
             .collect::<Vec<_>>()
@@ -402,9 +451,9 @@ impl TypeDefPreFormat {
     fn format_struct_map_vec(
         map: &[(Ustr, (Vec<StandaloneTag>, ParserDataType, Option<AstNode>))],
         formatter: &mut Formatter,
-    ) -> (String, String, bool) {
+    ) -> (String, String, bool, bool) {
         if map.is_empty() {
-            return ("struct".to_string(), "struct".to_string(), false);
+            return ("struct".to_string(), "struct".to_string(), false, false);
         }
 
         #[allow(clippy::type_complexity)]
@@ -418,31 +467,24 @@ impl TypeDefPreFormat {
         )> = map
             .iter()
             .map(|(key, (tags, value, default_value))| {
-                let leading = formatter.get_potential_comment(&value.span);
-                let trailing = formatter.get_trailing_comment(&value.span);
-                let type_txt = value.to_string();
+                let span = member_span(tags, None, Some(value), default_value.as_ref());
 
-                let field_txt = if tags.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        "{} ",
-                        tags.iter()
-                            .map(|x| x.format(formatter))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    )
-                };
+                let leading = formatter.get_potential_comment(&span);
+                let trailing = formatter.get_trailing_comment(&span);
+
+                let type_txt = value.to_string();
+                let tags_txt = fmt_tags(tags, formatter);
+
                 let field_txt = if let Some(default) = default_value {
                     format!(
                         "{}{} : {} = {}",
-                        field_txt,
+                        tags_txt,
                         key,
                         type_txt,
                         default.format(formatter)
                     )
                 } else {
-                    format!("{}{} : {}", field_txt, key, type_txt)
+                    format!("{}{} : {}", tags_txt, key, type_txt)
                 };
 
                 (
@@ -459,6 +501,8 @@ impl TypeDefPreFormat {
         let has_comments = fields_vec
             .iter()
             .any(|(_, _, _, leading, trailing, _)| leading.is_some() || trailing.is_some());
+
+        let force_multi = fields_vec.iter().any(|(_, _, _, _, _, special)| *special);
 
         let grouped = Self::group_struct_fields(&fields_vec);
 
@@ -480,72 +524,123 @@ impl TypeDefPreFormat {
 
         let single = format!("struct {{ {} }}", single);
 
+        let last_group = grouped.len().saturating_sub(1);
+
         let multi = grouped
             .iter()
-            .map(|group| {
-                if group.len() == 1 {
+            .enumerate()
+            .map(|(i, group)| {
+                let (leading, trailing, body) = if group.len() == 1 {
                     let (_, _, field_txt, leading, trailing) = &group[0];
-                    let mut line = handle_comment!(leading.clone(), field_txt.clone());
-                    if let Some(trailing) = trailing {
-                        line.push(' ');
-                        line.push_str(trailing);
-                    }
-                    line
+                    (leading.clone(), trailing.clone(), field_txt.clone())
                 } else {
                     let names: Vec<&str> = group
                         .iter()
                         .map(|(name, _, _, _, _)| name.as_str())
                         .collect();
-                    format!("{} : {}", names.join(" "), group[0].1)
+                    let leading = group.first().and_then(|f| f.3.clone());
+                    let trailing = group.last().and_then(|f| f.4.clone());
+                    (
+                        leading,
+                        trailing,
+                        format!("{} : {}", names.join(" "), group[0].1),
+                    )
+                };
+
+                let mut line = handle_comment!(leading, body);
+                if i != last_group {
+                    line.push(',');
                 }
+                if let Some(trailing) = trailing {
+                    line.push(' ');
+                    line.push_str(&trailing);
+                }
+                line
             })
             .collect::<Vec<_>>()
-            .join(",\n");
+            .join("\n");
 
         let multi = format!(
             "struct {{\n{}\n}}",
             formatter.fmt_txt_with_tab(multi.trim(), 1, true)
         );
 
-        (single, multi, has_comments)
+        (single, multi, has_comments, force_multi)
     }
 
     fn format_struct_tuple_vec(
         items: &[(Vec<StandaloneTag>, ParserDataType, Option<AstNode>)],
         formatter: &mut Formatter,
-    ) -> (String, String, bool) {
+    ) -> (String, String, bool, bool) {
         if items.is_empty() {
-            return ("struct".to_string(), "struct".to_string(), false);
+            return ("struct".to_string(), "struct".to_string(), false, false);
         }
 
-        let fields_str = items
+        #[allow(clippy::type_complexity)]
+        let fields_vec: Vec<(String, Option<String>, Option<String>, bool)> = items
             .iter()
             .map(|(tags, data_type, default_value)| {
-                let mut txt = if tags.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        "{} ",
-                        tags.iter()
-                            .map(|x| x.format(formatter))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    )
-                };
+                let span = member_span(tags, None, Some(data_type), default_value.as_ref());
+
+                let leading = formatter.get_potential_comment(&span);
+                let trailing = formatter.get_trailing_comment(&span);
+
+                let mut txt = fmt_tags(tags, formatter);
                 txt.push_str(&data_type.to_string());
+
                 if let Some(default) = default_value {
                     txt.push_str(&format!(" = {}", default.format(formatter)));
                 }
-                txt
+
+                (
+                    txt,
+                    leading,
+                    trailing,
+                    !tags.is_empty() || default_value.is_some(),
+                )
+            })
+            .collect();
+
+        let has_comments = fields_vec
+            .iter()
+            .any(|(_, leading, trailing, _)| leading.is_some() || trailing.is_some());
+
+        let force_multi = fields_vec.iter().any(|(_, _, _, special)| *special);
+
+        let single = format!(
+            "struct ({})",
+            fields_vec
+                .iter()
+                .map(|(txt, _, _, _)| txt.replace('\n', " "))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+
+        let last = fields_vec.len().saturating_sub(1);
+
+        let multi = fields_vec
+            .iter()
+            .enumerate()
+            .map(|(i, (txt, leading, trailing, _))| {
+                let mut line = handle_comment!(leading.clone(), txt.clone());
+                if i != last {
+                    line.push(',');
+                }
+                if let Some(trailing) = trailing {
+                    line.push(' ');
+                    line.push_str(trailing);
+                }
+                line
             })
             .collect::<Vec<_>>()
-            .join(", ");
+            .join("\n");
 
-        (
-            format!("struct ({})", fields_str),
-            format!("struct ({})", fields_str),
-            false,
-        )
+        let multi = format!(
+            "struct (\n{}\n)",
+            formatter.fmt_txt_with_tab(multi.trim(), 1, true)
+        );
+
+        (single, multi, has_comments, force_multi)
     }
 
     #[allow(clippy::type_complexity)]
@@ -566,6 +661,7 @@ impl TypeDefPreFormat {
                     leading.clone(),
                     trailing.clone(),
                 )]);
+
                 i += 1;
             } else {
                 let mut group = vec![(
@@ -575,12 +671,14 @@ impl TypeDefPreFormat {
                     leading.clone(),
                     trailing.clone(),
                 )];
+
                 let current_type = type_txt.clone();
                 i += 1;
 
                 while i < fields_vec.len() {
                     let (next_key, next_type, _, next_leading, next_trailing, next_has_default) =
                         &fields_vec[i];
+
                     if next_type == &current_type
                         && !next_has_default
                         && next_leading.is_none()
@@ -593,6 +691,7 @@ impl TypeDefPreFormat {
                             next_leading.clone(),
                             next_trailing.clone(),
                         ));
+
                         i += 1;
                     } else {
                         break;

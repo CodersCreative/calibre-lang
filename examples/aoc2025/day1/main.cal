@@ -1,42 +1,42 @@
 import (Path, File) from std::fs;
 
-const parse_direction := fn (line : str) -> char => return trim(line)[0]!;
+const parse_direction := fn(line : str) -> char => return trim(line)[0]!;
 
-const parse_distance := fn (line : str) -> int => {
+const parse_distance := fn(line : str) -> int => {
 	let chars : str = trim(line);
 	let mut num_text : str = "";
-	
+
 	for i in len(chars) - 1 => num_text &= chars[i + 1]!;
 	return num_text as! int;
 };
 
-const count_zeros_part1 := fn (lines : list:<str>) -> int => {
+const count_zeros_part1 := fn(lines : list:<str>) -> int => {
 	let mut dial := 50;
 	let mut zero_count := 0;
-	
+
 	for i in 0..len(lines) => {
 		let direction := parse_direction(lines[i]!);
 		let distance := parse_distance(lines[i]!);
-		
+
 		dial += -distance if direction = 'L' else distance;
-		
+
 		for dial < 0 => dial += 100;
 		for dial > 99 => dial -= 100;
-		
+
 		if dial = 0 => zero_count += 1;
 	};
-	
+
 	return zero_count;
 };
 
-const count_zeros_part2 := fn (lines : list:<str>) -> int => {
+const count_zeros_part2 := fn(lines : list:<str>) -> int => {
 	let mut dial := 50;
 	let mut zero_count := 0;
-	
+
 	for i in 0..len(lines) => {
 		let direction := parse_direction(lines[i]!);
 		let distance := parse_distance(lines[i]!);
-		
+
 		for _ in 0..distance => {
 			if direction = 'L' => {
 				dial -= 1;
@@ -45,11 +45,11 @@ const count_zeros_part2 := fn (lines : list:<str>) -> int => {
 				dial += 1;
 				if dial > 99 => dial := 0;
 			};
-			
+
 			if dial = 0 => zero_count += 1;
 		};
 	};
-	
+
 	return zero_count;
 };
 
@@ -63,12 +63,12 @@ const main :=
 				print(e);
 				return;
 			};
-		
+
 		let lines := try file.read_lines() => panic("Failed to read file.");
-		
+
 		let part1 := count_zeros_part1(lines);
 		let part2 := count_zeros_part2(lines);
-		
+
 		print("Part 1 - The password is: " & part1);
 		print("Part 2 - The password using 0x434C49434B is: " & part2);
 	};

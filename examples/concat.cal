@@ -7,10 +7,10 @@ const main := fn => {
 	out &= hour;
 	out := out & ":" & min;
 	out &= ":" & sec;
-	
+
 	print(out);
-	
+
 	print(fmt"{hour}:{min}:{sec}");
-	
+
 	print(hour & ":" & min & ":" & sec);
 };

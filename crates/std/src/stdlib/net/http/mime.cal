@@ -7,7 +7,8 @@ type MimeType := enum {
 	Custom : str
 };
 
-@overload("as") fn (self : MimeType) -> null!str => match self {
+@overload("as")
+fn(self : MimeType) -> null!str => match self {
 	.Text => return ok("text/plain"),
 	.Html => return ok("text/html"),
 	.Css => return ok("text/css"),
@@ -31,7 +32,7 @@ type MimeType := enum {
 };
 
 @overload("as")
-fn (self : str) -> str!MimeType => match self.trim().lowercase() {
+fn(self : str) -> str!MimeType => match self.trim().lowercase() {
 	"text/plain" => return ok(MimeType.Text),
 	"text/html" => return ok(MimeType.Html),
 	"text/css" => return ok(MimeType.Css),
@@ -54,26 +55,21 @@ fn (self : str) -> str!MimeType => match self.trim().lowercase() {
 };
 
 impl MimeType {
-	const from_extension := fn (ext : str) -> MimeType => {
+	const from_extension := fn(ext : str) -> MimeType => {
 		let ext := try ext.split(".")[1] => ext;
-		
+
 		match ext.trim() {
-			"html" => return MimeType.Html,
-			"htm" => return MimeType.Html,
+			"html" | "htm" => return MimeType.Html,
 			"css" => return MimeType.Css,
-			"js" => return MimeType.Javascript,
-			"mjs" => return MimeType.Javascript,
-			"json" => return MimeType.Json,
-			"map" => return MimeType.Json,
+			"js" | "mjs" => return MimeType.Javascript,
+			"json" | "map" => return MimeType.Json,
 			"xml" => return MimeType.Xml,
 			"txt" => return MimeType.Text,
-			"md" => return MimeType.Markdown,
-			"markdown" => return MimeType.Markdown,
+			"md" | "markdown" => return MimeType.Markdown,
 			"csv" => return MimeType.Csv,
 			"pdf" => return MimeType.Pdf,
 			"png" => return MimeType.Png,
-			"jpg" => return MimeType.Jpeg,
-			"jpeg" => return MimeType.Jpeg,
+			"jpg" | "jpeg" => return MimeType.Jpeg,
 			"gif" => return MimeType.Gif,
 			"webp" => return MimeType.Webp,
 			"svg" => return MimeType.Svg,
@@ -82,22 +78,18 @@ impl MimeType {
 	};
 
 	const is_compressible :=
-		fn(
-			self : Self
-		) -> bool => {
+		fn(self : Self) -> bool => {
 			let mime := self as! str;
-			
+
 			return mime.starts_with("text/") || mime = "application/json" || mime = "application/javascript" || mime = "application/xml" || mime = "image/svg+xml" || mime.ends_with("+json") || mime.ends_with("+xml");
 		};
 };
 
 impl Path {
 	const mime :=
-		fn(
-			path : Path
-		) -> MimeType => {
+		fn(path : Path) -> MimeType => {
 			if let .Some : let ext <- path.extension() => return MimeType.from_extension(ext);
-			
+
 			return MimeType.OctetStream;
 		};
 };

@@ -21,9 +21,8 @@ type Country := struct (Language);
 // To add static functions to an object (struct or enum) the impl keyword is used.
 impl CountryBase {
 	// Methods in the impl block can also be invoked by Object.function()
-	const get_language := fn (self : CountryBase) -> Language => {
-		self.language;
-	};
+	const get_language := fn(self : CountryBase) -> Language => return self.language;
 };
 
-const main := fn => print("This is just a script to help main.cal and to showcase importing");
+const main := fn =>
+	print("This is just a script to help main.cal and to showcase importing");

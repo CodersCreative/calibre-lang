@@ -6,39 +6,44 @@ type Vars := struct;
 const get_terminal_size := fn -> uint:<2>? => return terminal_size();
 
 impl Args {
-	@pure const nth := fn (idx : uint) -> str? => return get(idx);
+	@pure
+	const nth := fn(idx : uint) -> str? => return get(idx);
 
-	@pure const all := fn -> list:<str> => return get_all();
+	@pure
+	const all := fn -> list:<str> => return get_all();
 
-	@pure const count := fn -> uint => {
+	@pure
+	const count := fn -> uint => {
 		let mut idx := 0u;
-		
+
 		for => match Args.nth(idx) as! str? {
 			.Some : _ => idx += 1u,
 			.None => break
 		};
-		
+
 		return idx;
 	};
 
-	@pure const first := fn -> str? => return get(0u);
+	@pure
+	const first := fn -> str? => return get(0u);
 
-	@pure const is_empty := fn -> bool => return Args.count() = 0u;
+	@pure
+	const is_empty := fn -> bool => return Args.count() = 0u;
 };
 
 impl Vars {
-	const get := fn (name : str) -> str? => return var(name);
+	const get := fn(name : str) -> str? => return var(name);
 
-	const has := fn (name : str) -> bool => match var(name) {
+	const has := fn(name : str) -> bool => match var(name) {
 		.Some : _ => return true,
 		.None => return false
 	};
 
-	const set := fn (name value : str) => set_var(name, value);
+	const set := fn(name value : str) => set_var(name, value);
 
-	const remove := fn (name : str) => remove_var(name);
+	const remove := fn(name : str) => remove_var(name);
 
 	const vars := fn -> list:<<str, str>> => return vars();
 
-	const load_all := fn (path : Path) -> str!uint => return load_all(path.inner);
+	const load_all := fn(path : Path) -> str!uint => return load_all(path.inner);
 };

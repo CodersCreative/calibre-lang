@@ -9,18 +9,18 @@ const worker := fn(
 ) => {
 	print("worker " & id & " start");
 	let mut handled := 0;
-	
+
 	for !jobs.closed() => {
 		let value : int? = jobs.get();
 		if let .Some : let job <- value => {
 			let score := job * (id + 1);
 			print("worker " & id & " got " & job & " => " & score);
 			emit results <- score;
-			
+
 			handled += 1;
 		};
 	};
-	
+
 	print("worker " & id & " done (" & handled & " jobs)");
 };
 
@@ -28,9 +28,9 @@ const main := fn => {
 	let mut jobs : Channel:<int> = Channel:<int>.new();
 	let mut results : Channel:<int> = Channel:<int>.new();
 	let total : Mutex:<int> = Mutex:<int>.new(0);
-	
+
 	print("start");
-	
+
 	let worker_count := 10;
 	let total_jobs := 100;
 	let wg := spawn for i in 0..worker_count => {
@@ -40,18 +40,18 @@ const main := fn => {
 			results.mut,
 			total
 		);
-		
+
 		print("spawned worker " & i);
 	};
-	
+
 	defer wg.wait();
-	
+
 	for i in 1..total_jobs + 1 => emit jobs <- i;
-	
+
 	jobs.close();
-	
+
 	let mut received := 0;
-	
+
 	for => {
 		select {value <- results => {
 			received += 1;
@@ -59,20 +59,20 @@ const main := fn => {
 		}, _ => {
 			if results.closed() && received >= total_jobs => break;
 		}};
-		
+
 		if received >= total_jobs => break;
 	};
-	
+
 	results.close();
 	print("all done, total=" & total.get());
-	
+
 	spawn@ for i in 0..100 => {
 		if (i % 2) = 0 =>
 			Duration.from_ms((101 - i) as! uint).sleep();
-		
+
 		print("num => " & i);
 	};
-	
+
 	spawn@ {=> {
 		Duration.from_ms(100).sleep();
 		print("spawn block => A");

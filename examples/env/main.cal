@@ -15,7 +15,7 @@ const main :=
 			},
 			.Err : let e => panic(e)
 		};
-		
+
 		match Vars.load_all(Path.new(current_context.path.replace("main.cal", "missing.env"))) {
 			.Ok : let n => print(n),
 			.Err : let e => print(e)

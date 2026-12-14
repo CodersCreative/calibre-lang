@@ -3,7 +3,7 @@ use crate::{
         AstNode, VarType,
         matching::{AstFnMatch, AstMatch, MatchArmType, MatchBody},
     },
-    formatter::{AstFormatting, Formatter},
+    formatter::{AstFormatting, Formatter, handle_comment},
 };
 
 impl AstFormatting for AstMatch {
@@ -72,25 +72,33 @@ impl AstFormatting for MatchBody {
             return String::from("{ }");
         }
 
+        let last = preformat.arms.len().saturating_sub(1);
+
         let arms_str = preformat
             .arms
             .iter()
-            .map(|arm| {
-                let pattern_str = arm
-                    .patterns
-                    .iter()
-                    .map(|p| formatter.fmt_match_arm(p))
-                    .collect::<Vec<_>>()
-                    .join(" | ");
+            .enumerate()
+            .map(|(i, arm)| {
                 let conditionals_str = if arm.conditionals.is_empty() {
                     String::new()
                 } else {
                     format!(" {}", arm.conditionals.trim_end())
                 };
-                format!("{}{} {}", pattern_str, conditionals_str, arm.body_str)
+                let mut line = handle_comment!(
+                    arm.leading.clone(),
+                    format!("{}{} {}", arm.pattern_str, conditionals_str, arm.body_str)
+                );
+                if i != last {
+                    line.push(',');
+                }
+                if let Some(trailing) = &arm.trailing {
+                    line.push(' ');
+                    line.push_str(trailing);
+                }
+                line
             })
             .collect::<Vec<_>>()
-            .join(",\n");
+            .join("\n");
 
         format!("{{\n{}\n}}", formatter.fmt_txt_with_tab(&arms_str, 1, true))
     }
@@ -111,36 +119,114 @@ pub struct MatchBodyPreFormat {
 }
 
 struct MatchArmPreFormat {
-    patterns: Vec<MatchArmType>,
+    pattern_str: String,
     conditionals: String,
     body_str: String,
+    leading: Option<String>,
+    trailing: Option<String>,
 }
 
 impl MatchBodyPreFormat {
     fn new(body: &MatchBody, formatter: &mut Formatter) -> Self {
-        let arms = body
-            .values
+        #[allow(clippy::type_complexity)]
+        let mut groups: Vec<Vec<&(MatchArmType, Vec<AstNode>, Box<AstNode>)>> = Vec::new();
+
+        for entry in &body.values {
+            let merge = groups.last().is_some_and(|group| {
+                let (_, first_cond, first_body) = group[0];
+                first_cond == &entry.1 && first_body == &entry.2
+            });
+
+            if merge {
+                groups.last_mut().expect("checked above").push(entry);
+            } else {
+                groups.push(vec![entry]);
+            }
+        }
+
+        let arms = groups
             .iter()
-            .map(|(arm_type, conditionals, body_node)| {
-                Self::format_arm(arm_type, conditionals, body_node, formatter)
-            })
+            .map(|group| Self::format_arm(group, formatter))
             .collect();
         Self { arms }
     }
 
     fn format_arm(
-        arm_type: &MatchArmType,
-        conditionals: &[AstNode],
-        body_node: &AstNode,
+        group: &[&(MatchArmType, Vec<AstNode>, Box<AstNode>)],
         formatter: &mut Formatter,
     ) -> MatchArmPreFormat {
-        let patterns = vec![arm_type.clone()];
+        let (arm_type, conditionals, body_node) = group[0];
+
+        let mut leading_parts = Vec::new();
+        if let Some(comment) = formatter.get_potential_comment(arm_type.span()) {
+            leading_parts.push(comment);
+        }
+
+        let shared_subpattern = if group.len() > 1
+            && group
+                .iter()
+                .all(|(t, _, _)| matches!(t, MatchArmType::Enum { .. }))
+        {
+            let first_pattern = match arm_type {
+                MatchArmType::Enum { pattern, .. } => pattern.as_deref(),
+                _ => None,
+            };
+
+            group
+                .iter()
+                .all(|(t, _, _)| match t {
+                    MatchArmType::Enum { pattern, .. } => pattern.as_deref() == first_pattern,
+                    _ => false,
+                })
+                .then_some(first_pattern)
+                .flatten()
+        } else {
+            None
+        };
+
+        let pattern_str = if group.len() == 1 {
+            formatter.fmt_match_arm(arm_type)
+        } else if let Some(sub) = shared_subpattern {
+            let variants = group
+                .iter()
+                .map(|(t, _, _)| match t {
+                    MatchArmType::Enum { value, .. } => format!(".{}", value),
+                    other => formatter.fmt_match_arm(other),
+                })
+                .collect::<Vec<_>>()
+                .join(" | ");
+            format!("{} : {}", variants, formatter.fmt_match_arm(sub))
+        } else {
+            group
+                .iter()
+                .map(|(t, _, _)| formatter.fmt_match_arm(t))
+                .collect::<Vec<_>>()
+                .join(" | ")
+        };
+
         let conditionals_str = formatter.fmt_conditionals(conditionals);
         let body_str = body_node.format(formatter);
+
+        for (arm_type, _, _) in group.iter().skip(1) {
+            if let Some(comment) = formatter.get_potential_comment(arm_type.span()) {
+                leading_parts.push(comment);
+            }
+        }
+
+        let leading = if leading_parts.is_empty() {
+            None
+        } else {
+            Some(leading_parts.join("\n"))
+        };
+
+        let trailing = formatter.get_trailing_comment(&body_node.span);
+
         MatchArmPreFormat {
-            patterns,
+            pattern_str,
             conditionals: conditionals_str,
             body_str,
+            leading,
+            trailing,
         }
     }
 }

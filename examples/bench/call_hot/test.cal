@@ -1,6 +1,6 @@
-const add1 := fn (x : int) -> int => return x + 1;
+const add1 := fn(x : int) -> int => return x + 1;
 
-const loop_call := fn (n : int) -> int => {
+const loop_call := fn(n : int) -> int => {
 	let mut x : int = 0;
 	for 0..n => x := add1(x);
 	return x;
@@ -11,4 +11,5 @@ const main := fn => {
 	print(loop_call(n));
 };
 
-@bench test "call_hot" => main();
+@bench
+test "call_hot" => main();

@@ -1,19 +1,22 @@
-@default type Stack := struct { values : list:<int> };
+@default
+type Stack := struct { values : list:<int> };
 
 impl Stack {
-	const smth := fn (self : Self) => print(self);
+	const smth := fn(self : Self) => print(self);
 };
 
 type Stack2 := struct (Stack);
 
 type StackList := struct (list:<Stack2>);
 
-@init @fin(100) const main := fn => {
+@init
+@fin(100)
+const main := fn => {
 	print("\nNew");
 	let mut arr := Stack { values : list:<int>[0 for 30] };
-	
+
 	print([list:<int>[1 + i for i in 100 until i > 70] as! str]);
-	
+
 	// arr.smth();
 	arr.values[10] := 100;
 	let mut arr2 := Stack2(move arr);

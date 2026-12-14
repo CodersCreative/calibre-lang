@@ -7,77 +7,74 @@ const THREAD_COUNT := 4;
 
 @default
 type ProcessResult := struct {
-    station : str = "",
-    count : uint = 0u,
-    total : float = 0f,
-    min : float = 0f,
-    max : float = 0f,
+	station : str = "",
+	count : uint = 0u,
+	total : float = 0f,
+	min : float = 0f,
+	max : float = 0f
 };
 
-const process_thread := fn(lines : list:<str>, ch : Channel:<list:<ProcessResult>>.mut) => {
-    let mut res : list:<ProcessResult> = [];
+const process_thread :=
+	fn(
+		lines : list:<str>,
+		ch : Channel:<list:<ProcessResult>>.mut
+	) => {
+		let mut res : list:<ProcessResult> = [];
 
-    for line in lines => {
-        let split : list:<str> = line.split(";");
-        let station := split[0]!;
-        let value : float = split[1]! as! float;
-        let mut added := false;
+		for line in lines => {
+			let split : list:<str> = line.split(";");
+			let station := split[0]!;
+			let value : float = split[1]! as! float;
+			let mut added := false;
 
+			for i in len(res) => {
+				if res[i]!.station = station => {
+					let mut current := res[i]!;
+					added := true;
 
-        for i in len(res) =>
-            if res[i]!.station = station => {
-                let mut current := res[i]!;
-                added := true;
+					current.count += 1;
+					current.total += value;
+					current.min := current.min.min(value);
+					current.max := current.max.max(value);
 
-                current.count += 1;
-                current.total += value;
-                current.min := current.min.min(value);
-                current.max := current.max.max(value);
+					res[i]! := current;
+					break;
+				};
+			};
 
-                res[i]! := current;
-                break;
-            }
-        
+			if !added =>
+				res <<= ProcessResult { station, count : 1, total : value, min : value, max : value };
+		};
 
-        if !added =>
-            res <<= ProcessResult{
-                station,
-                count : 1,
-                total : value,
-                min : value,
-                max : value,
-            };
-    }
+		emit ch <- res;
+	};
 
-    emit ch <- res;
-}
+@current_context
+const main := fn => {
+	let file : File = try File.open_read(
+		Path.new(current_context.path.replace("main.cal", "measurements.txt"))
+	) : e => {
+		print(e);
+		return;
+	};
 
-@current_context const main := fn => {
-    let file : File = try File.open_read(Path.new(current_context.path.replace("main.cal", "measurements.txt"))) : e => {
-        print(e);
-        return;
-    };
-	
-    let lines := try file.read_lines() => panic("Failed to read file.");
-    let line_length := lines.len();
-    let split_size := line_length / THREAD_COUNT;
-    
-    let mut ch := Channel:<HashMap:<str, ProcessResult>>.new();
-    defer ch.close();
+	let lines := try file.read_lines() => panic("Failed to read file.");
+	let line_length := lines.len();
+	let split_size := line_length / THREAD_COUNT;
 
-    let mut wg := WaitGroup.new();
-    
-    for i in 0..line_length/split_size => {
-        let lines := try lines[i*split_size..(i+1)*split_size] => continue;
-        wg.join(spawn process_thread(lines, ch.mut));
-    }
+	let mut ch := Channel:<HashMap:<str, ProcessResult>>.new();
+	defer ch.close();
 
-    for !ch.closed() =>
-        if let .Some : let x <- ch.get() => {
-            print(x);
-        } else => {
-            break;
-        }
+	let mut wg := WaitGroup.new();
 
-    wg.wait();
+	for i in 0..line_length / split_size => {
+		let lines := try lines[i * split_size..(i + 1) * split_size] => continue;
+		wg.join(spawn process_thread(lines, ch.mut));
+	};
+
+	for !ch.closed() => {
+		if let .Some : let x <- ch.get() => print(x) else => break;
+	};
+
+	wg.wait();
 };

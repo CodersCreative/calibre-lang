@@ -1,7 +1,8 @@
 import * from std::str;
 
 type HttpMethod := enum {
-	@default Get,
+	@default
+	Get,
 	Head,
 	Post,
 	Put,
@@ -13,7 +14,8 @@ type HttpMethod := enum {
 	Custom : str
 };
 
-@overload("as") fn (self : HttpMethod) -> null!str => match self {
+@overload("as")
+fn(self : HttpMethod) -> null!str => match self {
 	.Get => return ok("GET"),
 	.Head => return ok("HEAD"),
 	.Post => return ok("POST"),
@@ -26,7 +28,8 @@ type HttpMethod := enum {
 	.Custom : let x => return ok(x)
 };
 
-@overload("as") fn (self : str) -> str!HttpMethod => match self.trim() {
+@overload("as")
+fn(self : str) -> str!HttpMethod => match self.trim() {
 	"GET" => return ok(HttpMethod.Get),
 	"HEAD" => return ok(HttpMethod.Head),
 	"POST" => return ok(HttpMethod.Post),
@@ -41,8 +44,6 @@ type HttpMethod := enum {
 
 impl HttpMethod {
 	const is_idempotent :=
-		fn(
-			method : HttpMethod
-		) -> bool =>
+		fn(method : HttpMethod) -> bool =>
 			return method = HttpMethod.Get || method = HttpMethod.Head || method = HttpMethod.Put || method = HttpMethod.Delete || method = HttpMethod.Options || method = HttpMethod.Trace;
 };

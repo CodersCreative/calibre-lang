@@ -23,9 +23,7 @@ const DEFAULT_REDIRECTS := 10;
 const NO_TIMEOUT := Duration.from_ms(0);
 
 const is_hop_by_hop :=
-	fn(
-		name : str
-	) -> bool =>
+	fn(name : str) -> bool =>
 		return name = "connection" || name = "keep-alive" || name = "proxy-authenticate" || name = "proxy-authorization" || name = "te" || name = "trailer" || name = "transfer-encoding" || name = "upgrade";
 
 const build_request :=
@@ -38,9 +36,9 @@ const build_request :=
 		close_connection : bool
 	) -> str => {
 		let mut req := method & " " & target & " HTTP/1.1\r\n";
-		
+
 		let mut nominated := list:<str>[];
-		
+
 		for h in headers.data => {
 			if header_name(h) = "connection" => {
 				for token in header_value(h).split(",") => {
@@ -49,14 +47,14 @@ const build_request :=
 				};
 			};
 		};
-		
+
 		let mut wrote_host := false;
 		let mut wrote_accept := false;
 		let mut wrote_length := false;
-		
+
 		for h in headers.data => {
 			let name := header_name(h);
-			
+
 			if name = "host" => {
 				wrote_host := true;
 				req &= h & "\r\n";
@@ -65,22 +63,22 @@ const build_request :=
 				req &= h & "\r\n";
 			} else if name != "content-length" && !is_hop_by_hop(name) && !(name in nominated) => req &= h & "\r\n";
 		};
-		
+
 		if !wrote_host => req &= "Host: " & authority & "\r\n";
-		
+
 		if !wrote_accept =>
 			req &= "Accept-Encoding: gzip, deflate\r\n";
-		
+
 		let has_body :=
 			len(body) > 0u || method = HttpMethod.Post || method = HttpMethod.Put || method = HttpMethod.Patch;
-		
+
 		if has_body && !wrote_length =>
 			req &= "Content-Length: " & len(body) & "\r\n";
-		
+
 		if close_connection => req &= "Connection: close\r\n";
-		
+
 		req &= "\r\n" & body;
-		
+
 		return req;
 	};
 
@@ -88,7 +86,7 @@ const exchange := fn(
 	stream : TcpStream, request : str, method : HttpMethod
 ) -> str!HttpResponse => {
 	let _ := try stream.write(request) => return err("failed to write request");
-	
+
 	return HttpResponse.read(stream, method);
 };
 
@@ -98,13 +96,13 @@ const connect_stream := fn(
 	if use_tls => {
 		if !connect_timeout.is_zero() =>
 			return Tls.connect_timeout(host, port, connect_timeout);
-		
+
 		return Tls.connect(host, port);
 	};
-	
+
 	if !connect_timeout.is_zero() =>
 		return Tcp.connect_timeout(host, port, connect_timeout);
-	
+
 	return Tcp.connect(host, port);
 };
 
@@ -114,25 +112,23 @@ const take_conn :=
 		key : str
 	) -> TcpStream? => {
 		let mut found : TcpStream? = none;
-		
+
 		client.conn.update(
-			fn(
-				c : PooledConn
-			) -> PooledConn => {
+			fn(c : PooledConn) -> PooledConn => {
 				if c.key = key => found := c.stream else if let .Some : let s <- c.stream => let _ := s.close();
-				
+
 				return PooledConn { key : "", stream : none };
 			}
 		);
-		
+
 		return found;
 	};
 
 const store_conn := fn(
 	client : HttpClient, key : str, stream : TcpStream
-) => client.conn.update(fn (c : PooledConn) -> PooledConn => {
+) => client.conn.update(fn(c : PooledConn) -> PooledConn => {
 	if let .Some : let s <- c.stream => let _ := s.close();
-	
+
 	return PooledConn { key, stream : some(stream) };
 });
 
@@ -148,17 +144,17 @@ const send_http_once := fn(
 	let use_tls := uri.scheme = "https";
 	let authority :=
 		uri.host if port = default_port(uri.scheme) else uri.host & ":" & port;
-	
+
 	let stream := try connect_stream(
 		uri.host,
 		port,
 		use_tls,
 		connect_timeout
 	);
-	
+
 	if !io_timeout.is_zero() =>
 		let _ := stream.set_timeout(some(io_timeout));
-	
+
 	let req := build_request(
 		method,
 		authority,
@@ -167,11 +163,11 @@ const send_http_once := fn(
 		headers,
 		true
 	);
-	
+
 	let resp := exchange(stream, req, method);
-	
+
 	let _ := stream.close();
-	
+
 	return resp;
 };
 
@@ -187,16 +183,16 @@ const send_pooled :=
 		let use_tls := uri.scheme = "https";
 		let authority :=
 			uri.host if port = default_port(uri.scheme) else uri.host & ":" & port;
-		
+
 		let key := uri.scheme & "://" & authority;
-		
+
 		let mut attempts := 0;
-		
+
 		for => {
 			attempts += 1;
-			
+
 			let mut stream := take_conn(client, key);
-			
+
 			if stream.is_none() => {
 				let conn := try connect_stream(
 					uri.host,
@@ -204,14 +200,14 @@ const send_pooled :=
 					use_tls,
 					client.connect_timeout
 				);
-				
+
 				stream := some(conn);
 			};
-			
+
 			if let .Some : let s <- stream => {
 				if !client.io_timeout.is_zero() =>
 					let _ := s.set_timeout(some(client.io_timeout));
-				
+
 				let req := build_request(
 					method,
 					authority,
@@ -220,26 +216,26 @@ const send_pooled :=
 					headers,
 					false
 				);
-				
+
 				let outcome := exchange(s, req, method);
-				
+
 				match outcome {
 					.Ok : let resp => {
 						if resp.reusable(method) => store_conn(client, key, s) else => let _ := s.close();
-						
+
 						return ok(resp);
 					},
 					.Err : let msg => {
 						let _ := s.close();
-						
+
 						if attempts < 2 && method.is_idempotent() => continue;
-						
+
 						return err(msg);
 					}
 				};
 			};
 		};
-		
+
 		return err("request failed");
 	};
 
@@ -259,28 +255,28 @@ const with_redirects :=
 				body,
 				headers
 			);
-			
+
 			if max_redirects <= 0 || !resp.status.is_redirect() => return ok(resp);
-			
+
 			let location : str = try resp.headers["location"] => "";
-			
+
 			if len(location) = 0u => return ok(resp);
-			
+
 			let next : Uri = try current.resolve(location) => Uri.default();
-			
+
 			if len(next.host) = 0u => return ok(resp);
-			
+
 			let code := resp.status as! uint;
-			
+
 			if code != 307u && code != 308u && method != HttpMethod.Get && method != HttpMethod.Head => {
 				method := HttpMethod.Get;
 				body := "";
 			};
-			
+
 			current := next;
 			max_redirects -= 1;
 		};
-		
+
 		return err("too many redirects");
 	};
 
@@ -298,9 +294,9 @@ const send_http := fn(
 ) -> str!HttpResponse => {
 	let scheme := "https" if use_tls else "http";
 	let authority := host if port = default_port(scheme) else host & ":" & port;
-	
+
 	let base := try Uri.parse(scheme & "://" & authority & target);
-	
+
 	return with_redirects(
 		base,
 		method,
@@ -321,9 +317,9 @@ const send_http := fn(
 };
 
 impl Http {
-	const client := fn (host : str, port : int  = 0) -> HttpClient => {
+	const client := fn(host : str, port : int  = 0) -> HttpClient => {
 		let uri := try Uri.parse_url(host, port) => Uri.default();
-		
+
 		return HttpClient {
 			uri,
 			headers : Header.default(),
@@ -344,7 +340,7 @@ impl Http {
 		max_redirects : int = DEFAULT_REDIRECTS
 	) -> str!HttpResponse => {
 		let uri := try Uri.parse_url(url);
-		
+
 		return send_http(
 			method,
 			uri.host,
@@ -359,14 +355,14 @@ impl Http {
 		);
 	};
 
-	const get := fn (url : str) -> str!HttpResponse => return Http.request(
+	const get := fn(url : str) -> str!HttpResponse => return Http.request(
 		HttpMethod.Get,
 		url,
 		"",
 		Header.default()
 	);
 
-	const head := fn (url : str) -> str!HttpResponse => return Http.request(
+	const head := fn(url : str) -> str!HttpResponse => return Http.request(
 		HttpMethod.Head,
 		url,
 		"",
@@ -374,7 +370,7 @@ impl Http {
 	);
 
 	const post :=
-		fn (url payload : str  = "") -> str!HttpResponse => return Http.request(
+		fn(url payload : str  = "") -> str!HttpResponse => return Http.request(
 			HttpMethod.Post,
 			url,
 			payload,
@@ -382,7 +378,7 @@ impl Http {
 		);
 
 	const put :=
-		fn (url payload : str  = "") -> str!HttpResponse => return Http.request(
+		fn(url payload : str  = "") -> str!HttpResponse => return Http.request(
 			HttpMethod.Put,
 			url,
 			payload,
@@ -390,28 +386,28 @@ impl Http {
 		);
 
 	const patch :=
-		fn (url payload : str  = "") -> str!HttpResponse => return Http.request(
+		fn(url payload : str  = "") -> str!HttpResponse => return Http.request(
 			HttpMethod.Patch,
 			url,
 			payload,
 			Header.default()
 		);
 
-	const delete := fn (url : str) -> str!HttpResponse => return Http.request(
+	const delete := fn(url : str) -> str!HttpResponse => return Http.request(
 		HttpMethod.Delete,
 		url,
 		"",
 		Header.default()
 	);
 
-	const options := fn (url : str) -> str!HttpResponse => return Http.request(
+	const options := fn(url : str) -> str!HttpResponse => return Http.request(
 		HttpMethod.Options,
 		url,
 		"",
 		Header.default()
 	);
 
-	const trace := fn (url : str) -> str!HttpResponse => return Http.request(
+	const trace := fn(url : str) -> str!HttpResponse => return Http.request(
 		HttpMethod.Trace,
 		url,
 		"",
@@ -421,10 +417,10 @@ impl Http {
 
 impl HttpClient {
 	const new :=
-		fn (host : str, port : int  = 0) -> HttpClient => return Http.client(host, port);
+		fn(host : str, port : int  = 0) -> HttpClient => return Http.client(host, port);
 
 	const with_header :=
-		fn (self : HttpClient, name value : str) -> HttpClient => return HttpClient {
+		fn(self : HttpClient, name value : str) -> HttpClient => return HttpClient {
 			uri : self.uri,
 			headers : self.headers.with(name, value),
 			connect_timeout : self.connect_timeout,
@@ -434,10 +430,10 @@ impl HttpClient {
 		};
 
 	const header :=
-		fn (self : HttpClient.mut, name value : str) => self.headers.push(name, value);
+		fn(self : HttpClient.mut, name value : str) => self.headers.push(name, value);
 
 	const with_timeout :=
-		fn (self : HttpClient, timeout : Duration) -> HttpClient => return HttpClient {
+		fn(self : HttpClient, timeout : Duration) -> HttpClient => return HttpClient {
 			uri : self.uri,
 			headers : self.headers,
 			connect_timeout : self.connect_timeout,
@@ -447,7 +443,7 @@ impl HttpClient {
 		};
 
 	const with_connect_timeout :=
-		fn (self : HttpClient, timeout : Duration) -> HttpClient => return HttpClient {
+		fn(self : HttpClient, timeout : Duration) -> HttpClient => return HttpClient {
 			uri : self.uri,
 			headers : self.headers,
 			connect_timeout : timeout,
@@ -457,7 +453,7 @@ impl HttpClient {
 		};
 
 	const with_redirects :=
-		fn (self : HttpClient, max_redirects : int) -> HttpClient => return HttpClient {
+		fn(self : HttpClient, max_redirects : int) -> HttpClient => return HttpClient {
 			uri : self.uri,
 			headers : self.headers,
 			connect_timeout : self.connect_timeout,
@@ -466,14 +462,14 @@ impl HttpClient {
 			conn : self.conn
 		};
 
-	const close := fn (self : HttpClient) => {
+	const close := fn(self : HttpClient) => {
 		let mut taken : TcpStream? = none;
-		
-		self.conn.update(fn (c : PooledConn) -> PooledConn => {
+
+		self.conn.update(fn(c : PooledConn) -> PooledConn => {
 			taken := c.stream;
 			return PooledConn { key : "", stream : none };
 		});
-		
+
 		if let .Some : let s <- taken => let _ := s.close();
 	};
 
@@ -487,7 +483,7 @@ impl HttpClient {
 		) -> str!HttpResponse => {
 			let uri : Uri =
 				if Uri.looks_like_url(path) => emit try Uri.parse_url(path) else => emit try self.uri.resolve(path);
-			
+
 			return with_redirects(
 				uri,
 				method,
@@ -506,50 +502,49 @@ impl HttpClient {
 			);
 		};
 
-	const get := fn (self : HttpClient, path : str) -> str!HttpResponse =>
+	const get := fn(self : HttpClient, path : str) -> str!HttpResponse =>
 		return self.request(HttpMethod.Get, path, "");
 
-	const head := fn (self : HttpClient, path : str) -> str!HttpResponse =>
+	const head := fn(self : HttpClient, path : str) -> str!HttpResponse =>
 		return self.request(HttpMethod.Head, path, "");
 
 	const post :=
-		fn (self : HttpClient, path body : str  = "") -> str!HttpResponse =>
+		fn(self : HttpClient, path body : str  = "") -> str!HttpResponse =>
 			return self.request(HttpMethod.Post, path, body);
 
-	const put :=
-		fn (self : HttpClient, path body : str  = "") -> str!HttpResponse =>
-			return self.request(HttpMethod.Put, path, body);
+	const put := fn(self : HttpClient, path body : str  = "") -> str!HttpResponse =>
+		return self.request(HttpMethod.Put, path, body);
 
 	const patch :=
-		fn (self : HttpClient, path body : str  = "") -> str!HttpResponse =>
+		fn(self : HttpClient, path body : str  = "") -> str!HttpResponse =>
 			return self.request(HttpMethod.Patch, path, body);
 
-	const delete := fn (self : HttpClient, path : str) -> str!HttpResponse =>
+	const delete := fn(self : HttpClient, path : str) -> str!HttpResponse =>
 		return self.request(HttpMethod.Delete, path, "");
 
-	const options := fn (self : HttpClient, path : str) -> str!HttpResponse =>
+	const options := fn(self : HttpClient, path : str) -> str!HttpResponse =>
 		return self.request(HttpMethod.Options, path, "");
 
-	const trace := fn (self : HttpClient, path : str) -> str!HttpResponse =>
+	const trace := fn(self : HttpClient, path : str) -> str!HttpResponse =>
 		return self.request(HttpMethod.Trace, path, "");
 };
 
-const request_headers := fn (method url body headers : str) -> str!str => {
+const request_headers := fn(method url body headers : str) -> str!str => {
 	let parsed := try Uri.parse_url(url);
 	let use_tls := parsed.scheme = "https";
-	
+
 	let mut port := default_port(parsed.scheme);
-	
+
 	if let .Some : let p <- parsed.port => port := p;
-	
+
 	let mut data := list:<str>[];
-	
+
 	for line in headers.split("\n") => {
 		let trimmed := line.trim();
-		
+
 		if len(trimmed) > 0u => data <<= trimmed;
 	};
-	
+
 	let resp := try send_http(
 		method as! HttpMethod,
 		parsed.host,
@@ -559,6 +554,6 @@ const request_headers := fn (method url body headers : str) -> str!str => {
 		Header { data },
 		use_tls
 	);
-	
+
 	return ok(resp.body);
 };

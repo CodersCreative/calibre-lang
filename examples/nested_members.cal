@@ -1,8 +1,11 @@
 @default
-type Stack := struct { data : list:<int?> = [none for 30], top_of_stack : int = -1 };
+type Stack := struct {
+	data : list:<int?> = [none for 30],
+	top_of_stack : int = -1
+};
 
 impl Stack {
-	const push := fn (self : Self.mut, value : int) -> bool => {
+	const push := fn(self : Self.mut, value : int) -> bool => {
 		// if self.top_of_stack > 29 => return false;
 		self.top_of_stack += 1;
 		self.data[self.top_of_stack] := some(value);

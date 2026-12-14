@@ -1,4 +1,4 @@
-const add := fn (mut a b : int) -> int => {
+const add := fn(mut a b : int) -> int => {
 	a += b;
 	return a;
 };

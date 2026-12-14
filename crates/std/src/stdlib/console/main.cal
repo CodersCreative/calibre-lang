@@ -1,24 +1,25 @@
-const stdout := fn (msg : list:<str>) => {
+const stdout := fn(msg : list:<str>) => {
 	let mut txt := "";
 	for m in msg => txt &= m;
-	
+
 	console_output(1, txt);
 };
 
-const stderr := fn (msg : list:<str>) => {
+const stderr := fn(msg : list:<str>) => {
 	let mut txt := "";
 	for m in msg => txt &= m;
-	
+
 	console_output(2, txt);
 };
 
 const clear := fn =>
 	console_output(1, "\u{1b}[2J\u{1b}[1;1H");
 
-const stdin := fn (prompt : str) -> str => {
+const stdin := fn(prompt : str) -> str => {
 	stdout(prompt);
 	return console_input();
 };
 
 @ignore_invalid_return
-@returns_gen const stream_stdin := fn -> gen:<str> => return input_stream();
+@returns_gen
+const stream_stdin := fn -> gen:<str> => return input_stream();

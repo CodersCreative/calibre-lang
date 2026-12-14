@@ -61,19 +61,19 @@ const MONTHS_LONG := [
 ]; // Ideally there would be a way to impl this on all types and just have it be available at all times
 
 // but such a feature would probably not be worth it long term...
-const pad_left :=
-	fn <T> (value : T, width : uint, filler : str  = "0") -> str =>
-		return (value as! str).pad_left(width, filler);
+const pad_left := fn<T>(value : T, width : uint, filler : str  = "0") -> str =>
+	return (value as! str).pad_left(width, filler);
 
 impl DateParts {
-	@pure const from_unix_ms := fn (ms : uint) -> DateParts => {
+	@pure
+	const from_unix_ms := fn(ms : uint) -> DateParts => {
 		let secs := ms / 1000u;
 		let days := secs / 86400u;
 		let rem := secs - days * 86400u;
 		let hour := rem / 3600u;
 		let minute := (rem - hour * 3600u) / 60u;
 		let second := rem - hour * 3600u - minute * 60u;
-		
+
 		let z := days + 719468u;
 		let era := z / 146097u;
 		let doe := z - era * 146097u;
@@ -82,15 +82,15 @@ impl DateParts {
 		let mp := (5u * doy + 2u) / 153u;
 		let day := doy - (153u * mp + 2u) / 5u + 1u;
 		let mut month := mp + 3u;
-		
+
 		if mp >= 10u => month := mp - 9u;
-		
+
 		let mut year := yoe + era * 400u;
-		
+
 		if month <= 2u => year += 1u;
-		
+
 		let weekday := (days + 4u) % 7u;
-		
+
 		return DateParts {
 			year,
 			month,
@@ -136,46 +136,56 @@ impl DateParts {
 };
 
 @overload("as")
-fn (self : DateTime) -> null!Duration => return ok(Duration { ms : self.ms });
+fn(self : DateTime) -> null!Duration => return ok(Duration { ms : self.ms });
 
-@overload("as") fn (self : DateTime) -> null!DateParts =>
+@overload("as")
+fn(self : DateTime) -> null!DateParts =>
 	return ok(DateParts.from_unix_ms(self.ms));
 
-@overload("+") fn (self : DateTime, duration : Duration) -> DateTime =>
+@overload("+")
+fn(self : DateTime, duration : Duration) -> DateTime =>
 	return DateTime { ms : self.ms + duration.ms };
 
-@overload("-") fn (self : DateTime, duration : Duration) -> DateTime =>
+@overload("-")
+fn(self : DateTime, duration : Duration) -> DateTime =>
 	return DateTime { ms : self.ms - duration.ms };
 
 impl DateTime {
-	@pure const from_unix_duration :=
-		fn (duration : Duration) -> DateTime => return DateTime { ms : duration.ms };
+	@pure
+	const from_unix_duration :=
+		fn(duration : Duration) -> DateTime => return DateTime { ms : duration.ms };
 
-	@pure const to_unix_duration :=
-		fn (self : Self) -> Duration => return self as! Duration;
+	@pure
+	const to_unix_duration :=
+		fn(self : Self) -> Duration => return self as! Duration;
 
-	@pure const to_unix_ms := fn (self : Self) -> uint => return self.ms;
+	@pure
+	const to_unix_ms := fn(self : Self) -> uint => return self.ms;
 
-	@pure const to_unix_s := fn (self : Self) -> uint => return self.ms / 1000u;
+	@pure
+	const to_unix_s := fn(self : Self) -> uint => return self.ms / 1000u;
 
 	const now := fn -> Self => return DateTime { ms : unix_now() };
 
-	@pure const elapsed := fn (self : Self) -> Duration =>
+	@pure
+	const elapsed := fn(self : Self) -> Duration =>
 		return Duration { ms : self.ms - DateTime.now().ms };
 
-	@pure const since := fn (self other : Self) -> Duration =>
+	@pure
+	const since := fn(self other : Self) -> Duration =>
 		return Duration { ms : self.ms - other.ms };
 
-	@pure const format := fn (self : Self, fmt : str  = ISO8601_FORMAT) -> str => {
+	@pure
+	const format := fn(self : Self, fmt : str  = ISO8601_FORMAT) -> str => {
 		let parts := self as! DateParts;
-		
+
 		let segments := fmt.split("%");
 		let mut result := segments[0]!;
 		let mut next_is_literal := false;
-		
+
 		for i in 1..len(segments) => {
 			let segment := segments[i]!;
-			
+
 			if next_is_literal => {
 				result &= segment;
 				next_is_literal := false;
@@ -184,34 +194,41 @@ impl DateTime {
 				next_is_literal := true;
 			} else => {
 				result &= parts.format(segment[0]!);
-				
+
 				if len(segment) > 1u => result &= segment[1..len(segment)]!;
 			};
 		};
-		
+
 		return result;
 	};
 };
 
 impl Duration {
-	@pure const from_ms := fn (ms : uint) -> Duration => return Duration { ms };
+	@pure
+	const from_ms := fn(ms : uint) -> Duration => return Duration { ms };
 
-	@pure const from_s :=
-		fn (secs : uint) -> Duration => return Duration { ms : secs * 1000 };
+	@pure
+	const from_s :=
+		fn(secs : uint) -> Duration => return Duration { ms : secs * 1000 };
 
-	@pure const from_m :=
-		fn (secs : uint) -> Duration => return Duration { ms : secs * 60000 };
+	@pure
+	const from_m :=
+		fn(secs : uint) -> Duration => return Duration { ms : secs * 60000 };
 
-	@pure const from_us :=
-		fn (us : uint) -> Duration => return Duration { ms : us / 1000 };
+	@pure
+	const from_us := fn(us : uint) -> Duration => return Duration { ms : us / 1000 };
 
-	@pure const as_ms := fn (self : Duration) -> uint => return self.ms;
+	@pure
+	const as_ms := fn(self : Duration) -> uint => return self.ms;
 
-	@pure const as_s := fn (self : Duration) -> uint => return self.ms / 1000;
+	@pure
+	const as_s := fn(self : Duration) -> uint => return self.ms / 1000;
 
-	@pure const as_m := fn (self : Duration) -> uint => return self.ms / 60000;
+	@pure
+	const as_m := fn(self : Duration) -> uint => return self.ms / 60000;
 
-	@pure const is_zero := fn (self : Duration) -> bool => return self.ms <= 0;
+	@pure
+	const is_zero := fn(self : Duration) -> bool => return self.ms <= 0;
 
-	const sleep := fn (self : Duration) => wait(self.ms);
+	const sleep := fn(self : Duration) => wait(self.ms);
 };

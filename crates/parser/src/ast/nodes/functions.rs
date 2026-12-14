@@ -1,8 +1,11 @@
-use crate::ast::{
-    Substitutable,
-    idents::{ParserText, PotentialDollarIdentifier},
-    nodes::{AstNode, DestructurePattern, VarType},
-    types::{GenericTypes, ParserDataType},
+use crate::{
+    Span,
+    ast::{
+        Substitutable,
+        idents::{ParserText, PotentialDollarIdentifier},
+        nodes::{AstNode, DestructurePattern, VarType},
+        types::{GenericTypes, ParserDataType},
+    },
 };
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -76,6 +79,13 @@ pub enum CallArg {
 impl CallArg {
     pub fn get_node(&self) -> &AstNode {
         self.into()
+    }
+
+    pub fn span(&self) -> &Span {
+        match self {
+            Self::Value(x) => &x.span,
+            Self::Named(x, _) => x.span(),
+        }
     }
 }
 

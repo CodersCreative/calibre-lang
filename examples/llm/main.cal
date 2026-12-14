@@ -7,35 +7,35 @@ import * from std::str;
 
 const LISTEN_PORT := 8787;
 
-const error_json := fn (msg : str) -> str => {
+const error_json := fn(msg : str) -> str => {
 	let mut obj := JsonValue.object();
-	
+
 	obj["error"] := msg as! JsonValue;
-	
+
 	return try obj.stringify() =>
 		"{\"error\":\"failed to encode error\"}";
 };
 
-const assistant_json := fn (content : str) -> str => {
+const assistant_json := fn(content : str) -> str => {
 	let mut reply := JsonValue.object();
-	
+
 	reply["role"] := "assistant" as! JsonValue;
 	reply["content"] := content as! JsonValue;
-	
+
 	return try reply.stringify() => error_json("failed to encode reply");
 };
 
-const extract_messages := fn (parsed : JsonValue) -> JsonValue? => {
+const extract_messages := fn(parsed : JsonValue) -> JsonValue? => {
 	if parsed.is_array() => return some(parsed);
 	if !parsed.is_object() => return none;
-	
+
 	match parsed["messages"] {
 		.Some : let m => {
 			if m.is_array() => return some(m) else => return none;
 		},
 		.None => {}
 	};
-	
+
 	for key in [
 		"prompt",
 		"input",
@@ -44,33 +44,33 @@ const extract_messages := fn (parsed : JsonValue) -> JsonValue? => {
 	] => {
 		let p := try parsed[key] => continue;
 		let s := try p as str => continue;
-		
+
 		let mut arr := JsonValue.array();
 		let mut msg := JsonValue.object();
-		
+
 		msg["role"] := "user" as! JsonValue;
 		msg["content"] := s as! JsonValue;
 		arr.push(msg);
-		
+
 		return some(arr);
 	};
-	
+
 	return none;
 };
 
-const extract_content := fn (resp : JsonValue) -> str? => {
+const extract_content := fn(resp : JsonValue) -> str? => {
 	let choices := try resp["choices"];
 	let first := try choices[0];
 	let msg := try first["message"];
 	let content := try msg["content"];
-	
+
 	match content as? str {
 		.Some : let s => return some(s),
 		.None => try? content.stringify()
 	};
 };
 
-const extract_model := fn (parsed : JsonValue, default : str) -> str => {
+const extract_model := fn(parsed : JsonValue, default : str) -> str => {
 	match parsed["model"] {
 		.Some : let m => match m as? str {
 			.Some : let s => return s,
@@ -78,7 +78,7 @@ const extract_model := fn (parsed : JsonValue, default : str) -> str => {
 		},
 		.None => {}
 	};
-	
+
 	return default;
 };
 
@@ -91,7 +91,7 @@ const handle_request :=
 	) -> str => {
 		let parsed : JsonValue =
 			try JsonValue.parse(raw) => return error_json("invalid json");
-		
+
 		let messages : JsonValue =
 			match extract_messages(parsed) {
 				.Some : let m => m,
@@ -99,20 +99,20 @@ const handle_request :=
 					"expected a json array of messages, an object with \"messages\", or {\"prompt\": \"...\"}"
 				)
 			};
-		
+
 		let model := extract_model(parsed, default_model);
-		
+
 		let mut req := JsonValue.object();
 		req["model"] := model as! JsonValue;
 		req["messages"] := messages;
-		
+
 		let body : str = try req.stringify() =>
 			return error_json("failed to encode request");
-		
+
 		let mut headers := Header.default();
 		headers.push("Authorization", "Bearer " & api_key);
 		headers.push("Content-Type", "application/json");
-		
+
 		let resp : HttpResponse = try Http.request(
 			HttpMethod.Post,
 			base_url & "/chat/completions",
@@ -120,10 +120,10 @@ const handle_request :=
 			headers
 		) : e =>
 			return error_json("upstream request failed: " & e);
-		
+
 		let resp_json : JsonValue = try JsonValue.parse(resp.body) =>
 			return error_json("invalid upstream response");
-		
+
 		match extract_content(resp_json) {
 			.Some : let content => return assistant_json(content),
 			.None => {
@@ -137,7 +137,7 @@ const handle_request :=
 					},
 					.None => {}
 				};
-				
+
 				return error_json("upstream response missing choices[0].message.content: " & resp.body);
 			}
 		};
@@ -148,38 +148,38 @@ const main :=
 	fn => {
 		let _ :=
 			try Vars.load_all(Path.new(current_context.path.replace("main.cal", ".env"))) : e => panic("failed to load .env: " & e);
-		
+
 		let base_url : str = try Vars.get("BASE_URL") =>
 			panic("BASE_URL is not set (check .env)");
-		
+
 		let base_url := base_url.strip_suffix("/");
-		
+
 		let api_key : str = try Vars.get("API_KEY") =>
 			panic("API_KEY is not set (check .env)");
-		
-		let model : str = try Vars.get("MODEL") =>
-			panic("MODEL is not set (check .env)");
-		
+
+		let model : str =
+			try Vars.get("MODEL") => panic("MODEL is not set (check .env)");
+
 		let listener : TcpListener = try Tcp.listen("0.0.0.0", LISTEN_PORT) : e =>
 			panic("failed to listen on port " & LISTEN_PORT & ": " & e);
-		
+
 		print("started listening on localhost:" & LISTEN_PORT);
 		print("endpoint: " & base_url & "/chat/completions");
 		print("model: " & model);
-		
-		let handler := fn (req : HttpRequest) -> str!HttpResponse => {
+
+		let handler := fn(req : HttpRequest) -> str!HttpResponse => {
 			let body := handle_request(
 				req.body,
 				base_url,
 				api_key,
 				model
 			);
-			
+
 			return ok(HttpResponse.new(HttpStatus.OK, body).with_header(
 				"Content-Type",
 				"application/json"
 			));
 		};
-		
+
 		try Http.serve_concurrent(listener, handler, ServeOptions.default()) : e => panic("serve failed: " & e);
 	};

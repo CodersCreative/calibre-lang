@@ -128,28 +128,6 @@ impl AstFormatting for AstTag {
             )
         };
 
-        format!("@{}{} {}", self.tag, args, self.node.format(formatter))
-    }
-
-    fn wide_format(&self, formatter: &mut Formatter) -> Option<String> {
-        let args = if self.arguments.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "({})",
-                self.arguments
-                    .iter()
-                    .map(|arg| arg.format(formatter))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        };
-
-        Some(format!(
-            "@{}{}\n{}",
-            self.tag,
-            args,
-            self.node.format(formatter)
-        ))
+        format!("@{}{}\n{}", self.tag, args, self.node.format(formatter))
     }
 }

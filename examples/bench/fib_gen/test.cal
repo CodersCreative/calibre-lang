@@ -1,11 +1,11 @@
-const fib_gen := fn (n : int) -> gen:<int> => {
+const fib_gen := fn(n : int) -> gen:<int> => {
 	let mut i := 0;
 	let mut a := 0;
 	let mut b := 1;
-	
+
 	for i < n => {
 		return a;
-		
+
 		let next := a + b;
 		a := b;
 		b := next;
@@ -19,7 +19,8 @@ const main := fn => {
 	for let .Some : let v <- it.next() => print(v);
 };
 
-@bench test "fib_gen" => main();
+@bench
+test "fib_gen" => main();
 
 test "fib_gen_10" => {
 	let mut it := fib_gen(11);

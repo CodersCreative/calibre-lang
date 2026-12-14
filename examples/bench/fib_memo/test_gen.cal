@@ -1,7 +1,7 @@
 const fib := fn -> gen:<int> => {
 	let mut a := 0;
 	let mut b := 1;
-	
+
 	for => {
 		return a;
 		let temp := a;
@@ -15,7 +15,8 @@ const main := fn => {
 	for let .Some : let i <- fib.next() => print(i);
 };
 
-@bench test "fib" => main();
+@bench
+test "fib" => main();
 
 test "fib_10" => {
 	let mut value := fib().skip(9);

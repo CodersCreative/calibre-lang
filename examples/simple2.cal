@@ -3,4 +3,4 @@ const main := fn => {
 	print(whatever(10, 5));
 };
 
-const whatever := fn (a b : int) -> int => return a + b;
+const whatever := fn(a b : int) -> int => return a + b;

@@ -73,6 +73,7 @@ impl RuntimeValue {
                 ("env.remove_var", Arc::new(stdlib::env::EnvRemoveVar)),
                 ("env.vars", Arc::new(stdlib::env::EnvVars)),
                 ("env.load_all", Arc::new(stdlib::env::EnvLoadAll)),
+                #[cfg(feature = "native")]
                 ("env.terminal_size", Arc::new(stdlib::env::EnvTerminalSize)),
                 #[cfg(feature = "native")]
                 ("fs.dir_create", Arc::new(stdlib::fs::FsDirCreate)),
@@ -303,7 +304,9 @@ impl RuntimeValue {
                 ("net.tcp_read_line", Arc::new(stdlib::net::TcpReadLine)),
                 #[cfg(feature = "native")]
                 ("net.tcp_write", Arc::new(stdlib::net::TcpWrite)),
+                #[cfg(feature = "native")]
                 ("net.tcp_write_bytes", Arc::new(stdlib::net::TcpWriteBytes)),
+                #[cfg(feature = "native")]
                 ("net.tcp_read_bytes", Arc::new(stdlib::net::TcpReadBytes)),
                 #[cfg(feature = "native")]
                 ("net.tcp_close", Arc::new(stdlib::net::TcpClose)),

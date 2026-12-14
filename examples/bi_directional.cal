@@ -1,28 +1,25 @@
-type Vector2 := struct {
-    x y : int
-};
+type Vector2 := struct { x y : int };
 
 impl Vector2 {
-    const add := fn(self : Self.mut, amount : int = 10) => {
-        self.x += amount;
-        self.y += amount;
-    }
-}
+	const add := fn(self : Self.mut, amount : int  = 10) => {
+		self.x += amount;
+		self.y += amount;
+	};
+};
 
-@overload("as") fn(self : Vector2) -> null!str =>
-    return ok("x : " & self.x & ", y : " & self.y )
+@overload("as")
+fn(self : Vector2) -> null!str =>
+	return ok("x : " & self.x & ", y : " & self.y);
 
-@overload("as") fn(self : Vector2) -> null!int => 
-    return ok((self.x * self.x + self.y * self.y) ** 0.5 )
+@overload("as")
+fn(self : Vector2) -> null!int =>
+	return ok((self.x * self.x + self.y * self.y) ** 0.5);
 
-@overload("as") fn(nums : <int, int>) -> null!Vector2 =>
-    return ok(Vector2{
-        x : nums.0,
-        y : nums.1,
-    });
+@overload("as")
+fn(nums : <int, int>) -> null!Vector2 =>
+	return ok(Vector2 { x : nums.0, y : nums.1 });
 
-type Vector3 := struct(float, float, float);
-
+type Vector3 := struct (float, float, float);
 
 type Language := enum {
 	// Enums can have hasmap type data structuress.
@@ -31,150 +28,143 @@ type Language := enum {
 	ENGLISH : int,
 	SPANISH,
 	ARABIC : <Language, Language>,
-	SHONA : Language,
+	SHONA : Language
 };
 
-type Number := struct(int);
+type Number := struct (int);
 
-@overload("as") fn(num : int) -> null!Number =>
-    return ok(Number(num))
-
+@overload("as")
+fn(num : int) -> null!Number => return ok(Number(num));
 
 const going_to_err := fn -> int!Vector2 => {
-    let errored_var : Vector2!Vector2 = err(Vector2 { x : 100, y : 9000});
-    // It should convert the error type into a int
-    return ok(try errored_var);
-}
+	let errored_var : Vector2!Vector2 = err(Vector2 { x : 100, y : 9000 });
+
+	// It should convert the error type into a int
+	return ok(try errored_var);
+};
 
 const takes_in_coerced_vec := fn(vec : Vector2) =>
-    print("coerced vec as func param " & vec);
+	print("coerced vec as func param " & vec);
 
 @pure(memo)
 const above_60 := fn(num : int) -> int? => return num if? num > 60;
 
 const main := fn => {
-    let lst : list:<int> = default();
-    let x : float:<3, 3, 3> = default();
-    print(x);
-    print(lst as! str);
-    let vec2 : Vector2 = .{
-        x : 100,
-        y : 4
-    };
-    print(vec2);
-    let vec3 : Vector3 = .(40.0, 10.3, 30.2);
-    print(vec3);
-    let res : str!int = .Ok : 100;
-    print(res);
-    
-    let mut lang : Language = .SPANISH;
-    print(lang);
-    
-    lang := .ENGLISH : 1;
-    print(lang)
+	let lst : list:<int> = default();
+	let x : float:<3, 3, 3> = default();
+	print(x);
+	print(lst as! str);
+	let vec2 : Vector2 = .{ x : 100, y : 4 };
+	print(vec2);
+	let vec3 : Vector3 = .(40.0, 10.3, 30.2);
+	print(vec3);
+	let res : str!int = .Ok : 100;
+	print(res);
 
-    lang := .SHONA : .{
-        x : 100,
-        y : 900
-    };
-    print(lang);
-    
-    let my_coerced_int : int = 10.38322;
-    print("coerced int : ", my_coerced_int);
+	let mut lang : Language = .SPANISH;
+	print(lang);
 
-    let my_coerced_number : Number = 10;
-    print("coerced number : ", my_coerced_number);
+	lang := .ENGLISH : 1;
+	print(lang);
 
-    let mut my_coerced_vec : Vector2 = (10, 30);
-    print("coerced vec : ", my_coerced_vec);
-    my_coerced_vec := (80, 20);
-    print("coerced vec : ", my_coerced_vec);
-    my_coerced_vec.add()
-    print("coerced vec : ", my_coerced_vec);
-    my_coerced_vec.add(200)
-    print("coerced vec : ", my_coerced_vec);
+	lang := .SHONA : .{ x : 100, y : 900 };
+	print(lang);
 
-    takes_in_coerced_vec((20, 40));
+	let my_coerced_int : int = 10.38322;
+	print("coerced int : ", my_coerced_int);
 
-    print("coerced return error type : ", going_to_err());
+	let my_coerced_number : Number = 10;
+	print("coerced number : ", my_coerced_number);
 
-    let mut my_list : list:<int> = [90, 39];
-    my_list[1]! += 39;
-    print(my_list[1]!);
+	let mut my_coerced_vec : Vector2 = (10, 30);
+	print("coerced vec : ", my_coerced_vec);
+	my_coerced_vec := (80, 20);
+	print("coerced vec : ", my_coerced_vec);
+	my_coerced_vec.add();
+	print("coerced vec : ", my_coerced_vec);
+	my_coerced_vec.add(200);
+	print("coerced vec : ", my_coerced_vec);
 
-    match "hello" {
-        "he" & _ => print("yess!!"),
-        _ => print("nah")
-    }
+	takes_in_coerced_vec((20, 40));
 
-    match "hello" {
-        "hello" => print("yess!!"),
-        _ => print("nah")
-    }
+	print("coerced return error type : ", going_to_err());
 
-    match "hello" {
-        _ & "o" => print("yess!!"),
-        _ => print("nah")
-    }
+	let mut my_list : list:<int> = [90, 39];
+	my_list[1]! += 39;
+	print(my_list[1]!);
 
-    match "hello" {
-        "no" => print("nah"),
-        _ => print("yess!!")
-    }
+	match "hello" {
+		"he" & _ => print("yess!!"),
+		_ => print("nah")
+	};
 
+	match "hello" {
+		"hello" => print("yess!!"),
+		_ => print("nah")
+	};
 
-    match [1, 2, 3] {
-        [1, 2, _] => print("yess!!"),
-        _ => print("nah")
-    }
+	match "hello" {
+		_ & "o" => print("yess!!"),
+		_ => print("nah")
+	};
 
-    match [1, 2, 3] {
-        [1, 2, 3] => print("yess!!"),
-        _ => print("nah")
-    }
+	match "hello" {
+		"no" => print("nah"),
+		_ => print("yess!!")
+	};
 
-    match [1, 2, 3] {
-        [_, 2, 3] => print("yess!!"),
-        _ => print("nah")
-    }
+	match [1, 2, 3] {
+		[1, 2, _] => print("yess!!"),
+		_ => print("nah")
+	};
 
-    match [1, 2, 3] {
-        [1, .. : let nums] => print("yess!! " & nums),
-        _ => print("nah")
-    }
+	match [1, 2, 3] {
+		[1, 2, 3] => print("yess!!"),
+		_ => print("nah")
+	};
 
-    [1, 2, 3] |> fn match list:<int> {
-        [4, 5, 6] => print("nah"),
-        _ => print("yess!!")
-    }
+	match [1, 2, 3] {
+		[_, 2, 3] => print("yess!!"),
+		_ => print("nah")
+	};
 
-    match (1, 2, 3) {
-        (1, .. : let nums) => print("yess!! " & nums),
-        _ => print("nah")
-    }
+	match [1, 2, 3] {
+		[1, .. : let nums] => print("yess!! " & nums),
+		_ => print("nah")
+	};
 
-    match 80 {
-        above_60 : let num => print(fmt"{num} is above 60"),
-        _ => print("Not above 60")
-    }
+	[1, 2, 3] |> fn match list:<int> {
+		[4, 5, 6] => print("nah"),
+		_ => print("yess!!")
+	};
 
-    print("tuple destructure")
-    let (first, second) := (10, 20);
-    print(first, " ", second);
+	match (1, 2, 3) {
+		(1, .. : let nums) => print("yess!! " & nums),
+		_ => print("nah")
+	};
 
-    let (mut second, mut first) := (first, second);
-    print(first, " ", second);
-    
-    (second, first) := (first, second);
-    print(first, " ", second);
+	match 80 {
+		above_60 : let num => print(fmt"{num} is above 60"),
+		_ => print("Not above 60")
+	};
 
-    print("struct destructure")
-    let {x : first, y : second} := Vector2{x : 100, y : 200};
-    print(first, " ", second);
-    
-    let {x : mut second, y : mut first} := Vector2{x : first, y : second};
-    print(first, " ", second);
-    
-    {x : second, y : first} := Vector2{x : first, y : second};
-    print(first, " ", second);
-}
+	print("tuple destructure");
+	let (first, second) := (10, 20);
+	print(first, " ", second);
+
+	let (mut second, mut first) := (first, second);
+	print(first, " ", second);
+
+	(second, first) := (first, second);
+	print(first, " ", second);
+
+	print("struct destructure");
+	let {x : first, y : second} := Vector2 { x : 100, y : 200 };
+	print(first, " ", second);
+
+	let {x : mut second, y : mut first} := Vector2 { x : first, y : second };
+	print(first, " ", second);
+
+	{x : second, y : first} := Vector2 { x : first, y : second };
+	print(first, " ", second);
+};

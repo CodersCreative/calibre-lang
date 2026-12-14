@@ -3,13 +3,15 @@ use crate::{
         AstNodeType, DestructurePattern, VarType,
         functions::{AstCall, AstCurry, AstExtern, AstFunction, CallArg, FunctionParam},
     },
-    formatter::{AstFormatting, Formatter},
+    formatter::{AstFormatting, Formatter, handle_comment},
 };
 use rustc_hash::FxHashMap;
 
 pub struct FunctionPreFormat {
     generics_str: String,
     param_groups: Vec<Vec<FunctionParamInfo>>,
+    param_count: usize,
+    has_comments: bool,
     return_type_str: String,
     body_str: String,
 }
@@ -20,6 +22,8 @@ pub struct FunctionParamInfo {
     data_type: Option<String>,
     default_value: Option<String>,
     expanded: String,
+    leading: Option<String>,
+    trailing: Option<String>,
 }
 
 impl FunctionPreFormat {
@@ -27,7 +31,7 @@ impl FunctionPreFormat {
         let generics_str = if func.header.generics.0.is_empty() {
             String::new()
         } else {
-            format!(" {}", func.header.generics.format(formatter))
+            func.header.generics.format(formatter)
         };
 
         let destructure_map: FxHashMap<usize, _> = func
@@ -48,9 +52,18 @@ impl FunctionPreFormat {
 
         let body_str = func.body.format(formatter);
 
+        let param_count = param_groups.iter().map(|g| g.len()).sum();
+
+        let has_comments = param_groups
+            .iter()
+            .flatten()
+            .any(|p| p.leading.is_some() || p.trailing.is_some());
+
         Self {
             generics_str,
             param_groups,
+            param_count,
+            has_comments,
             return_type_str,
             body_str,
         }
@@ -102,6 +115,21 @@ impl FunctionPreFormat {
         let data_type = param.data_type.as_ref().map(|dt| dt.to_string());
         let default_value = param.default.as_ref().map(|val| val.format(formatter));
 
+        let mut span = *param.identifier.span();
+
+        if let Some(dt) = &param.data_type {
+            span.from = span.from.min(dt.span.from);
+            span.to = span.to.max(dt.span.to);
+        }
+
+        if let Some(default) = &param.default {
+            span.from = span.from.min(default.span.from);
+            span.to = span.to.max(default.span.to);
+        }
+
+        let leading = formatter.get_potential_comment(&span);
+        let trailing = formatter.get_trailing_comment(&span);
+
         let expanded = {
             let mut txt = if param.var_type == VarType::Immutable {
                 name.clone()
@@ -130,6 +158,8 @@ impl FunctionPreFormat {
             data_type,
             default_value,
             expanded,
+            leading,
+            trailing,
         }
     }
 
@@ -171,12 +201,37 @@ impl FunctionPreFormat {
     }
 
     fn format_params_expanded(&self, _formatter: &mut Formatter) -> String {
-        self.param_groups
+        let params: Vec<&FunctionParamInfo> = self.param_groups.iter().flatten().collect();
+        let last = params.len().saturating_sub(1);
+
+        params
             .iter()
-            .flat_map(|group| group.iter())
-            .map(|param| param.expanded.clone())
+            .enumerate()
+            .map(|(i, param)| {
+                let mut line = handle_comment!(param.leading.clone(), param.expanded.clone());
+
+                if i != last {
+                    line.push(',');
+                }
+
+                if let Some(trailing) = &param.trailing {
+                    line.push(' ');
+                    line.push_str(trailing);
+                }
+
+                line
+            })
             .collect::<Vec<_>>()
-            .join(",\n")
+            .join("\n")
+    }
+
+    fn format_params_multiline(&self, formatter: &mut Formatter) -> String {
+        let params = self.format_params_expanded(formatter);
+        format!(
+            "(\n{}\n{})",
+            formatter.fmt_txt_with_tab(&params, 1, true),
+            formatter.tab.get_tab_from_amt(0)
+        )
     }
 }
 
@@ -195,8 +250,12 @@ impl AstFormatting for AstFunction {
         let mut txt = format!("fn{}", preformat.generics_str);
 
         if !preformat.param_groups.is_empty() {
-            let param_str = preformat.format_params_grouped(formatter);
-            txt.push_str(&format!(" ({})", param_str));
+            if preformat.has_comments {
+                txt.push_str(&preformat.format_params_multiline(formatter));
+            } else {
+                let param_str = preformat.format_params_grouped(formatter);
+                txt.push_str(&format!("({})", param_str));
+            }
         }
 
         txt.push_str(&preformat.return_type_str);
@@ -207,16 +266,25 @@ impl AstFormatting for AstFunction {
 
     fn wide_format(&self, formatter: &mut Formatter) -> Option<String> {
         let preformat = self.preformat(formatter)?;
+
+        if preformat.param_count <= 1 && !preformat.has_comments {
+            return None;
+        }
+
         let mut txt = format!("fn{}", preformat.generics_str);
 
         if !preformat.param_groups.is_empty() {
-            let param_str = preformat.format_params_grouped(formatter);
-            txt = format!(
-                "{}(\n{}\n{})",
-                txt,
-                formatter.fmt_txt_with_tab(&param_str, 1, true),
-                formatter.tab.get_tab_from_amt(0)
-            );
+            if preformat.has_comments {
+                txt.push_str(&preformat.format_params_multiline(formatter));
+            } else {
+                let param_str = preformat.format_params_grouped(formatter);
+                txt = format!(
+                    "{}(\n{}\n{})",
+                    txt,
+                    formatter.fmt_txt_with_tab(&param_str, 1, true),
+                    formatter.tab.get_tab_from_amt(0)
+                );
+            }
         }
 
         txt.push_str(&preformat.return_type_str);
@@ -227,16 +295,15 @@ impl AstFormatting for AstFunction {
 
     fn extra_wide_format(&self, formatter: &mut Formatter) -> Option<String> {
         let preformat = self.preformat(formatter)?;
+
+        if preformat.param_count <= 1 && !preformat.has_comments {
+            return None;
+        }
+
         let mut txt = format!("fn{}", preformat.generics_str);
 
         if !preformat.param_groups.is_empty() {
-            let param_str = preformat.format_params_expanded(formatter);
-            txt = format!(
-                "{}(\n{}\n{})",
-                txt,
-                formatter.fmt_txt_with_tab(&param_str, 1, true),
-                formatter.tab.get_tab_from_amt(0)
-            );
+            txt.push_str(&preformat.format_params_multiline(formatter));
         }
 
         txt.push_str(&preformat.return_type_str);
@@ -324,6 +391,7 @@ impl AstFormatting for AstCall {
     type PreFormat = ();
 
     fn narrow_format(&self, formatter: &mut Formatter) -> String {
+        let checkpoint = formatter.comments.clone();
         let mut txt = self.format_caller(formatter);
 
         if !self.generic_types.is_empty() {
@@ -343,14 +411,34 @@ impl AstFormatting for AstCall {
             txt.push('(');
 
             let mut arg_txt = Vec::new();
+            let mut has_comments = false;
+
             for arg in &self.args {
+                let leading = formatter.get_potential_comment(arg.span());
+
+                if leading.is_some() {
+                    has_comments = true;
+                }
+
                 match arg {
-                    CallArg::Value(x) => arg_txt.push(x.format(formatter)),
-                    CallArg::Named(x, y) => {
-                        arg_txt.push(format!("{} : {}", x, y.format(formatter)))
+                    CallArg::Value(x) => {
+                        arg_txt.push(handle_comment!(leading, x.format(formatter)))
                     }
+                    CallArg::Named(x, y) => arg_txt.push(handle_comment!(
+                        leading,
+                        format!("{} : {}", x, y.format(formatter))
+                    )),
                 }
             }
+
+            if has_comments {
+                formatter.comments = checkpoint;
+
+                if let Some(wide) = self.wide_format(formatter) {
+                    return wide;
+                }
+            }
+
             txt = format!("{}{})", txt, arg_txt.join(", "));
         };
 
@@ -394,11 +482,16 @@ impl AstFormatting for AstCall {
 
             let mut arg_txt = Vec::new();
             for arg in &self.args {
+                let leading = formatter.get_potential_comment(arg.span());
+
                 match arg {
-                    CallArg::Value(x) => arg_txt.push(x.format(formatter)),
-                    CallArg::Named(x, y) => {
-                        arg_txt.push(format!("{} : {}", x, y.format(formatter)))
+                    CallArg::Value(x) => {
+                        arg_txt.push(handle_comment!(leading, x.format(formatter)))
                     }
+                    CallArg::Named(x, y) => arg_txt.push(handle_comment!(
+                        leading,
+                        format!("{} : {}", x, y.format(formatter))
+                    )),
                 }
             }
 

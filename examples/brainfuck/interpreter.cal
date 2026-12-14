@@ -8,7 +8,7 @@ impl BrainFuck {
 	const new := fn -> BrainFuck =>
 		return BrainFuck { pointer : 0u, memory : list:<byte>[], capacity : 65535u };
 
-	const ensure_cell := fn (self : Self.mut) => {
+	const ensure_cell := fn(self : Self.mut) => {
 		for self.pointer >= len(self.memory) => self.memory <<= 0b;
 	};
 
@@ -19,7 +19,7 @@ impl BrainFuck {
 		) => {
 			let mut c := 0;
 			let mut i := 0;
-			
+
 			for let .Some : let ch <- s[i] => {
 				match ch {
 					'>' => {
@@ -51,10 +51,10 @@ impl BrainFuck {
 						if self.memory[self.pointer]! = 0 => {
 							c := 0;
 							i += 1;
-							
+
 							for c > 0 || s[i]! != ']' => {
 								if s[i]! = '[' => c += 1 else if s[i]! = ']' => c -= 1;
-								
+
 								i += 1;
 							};
 						};
@@ -64,40 +64,41 @@ impl BrainFuck {
 						if self.memory[self.pointer]! != 0 => {
 							c := 0;
 							i -= 1;
-							
+
 							for c > 0 || s[i]! != '[' => {
 								if s[i]! = ']' => c += 1 else if s[i]! = '[' => c -= 1;
-								
+
 								i -= 1;
 							};
-							
+
 							i -= 1;
 						};
 					},
 					_ => {}
 				};
-				
+
 				i += 1;
 			};
 		};
 };
 
-@current_context const main := fn => {
+@current_context
+const main := fn => {
 	let input_path := Path.new(match Args.first() {
 		.Some : let p => emit p,
 		.None =>
 			emit current_context.path.replace("interpreter.cal", "helloworld.bf")
 	});
-	
+
 	let mut file := try File.open_read(input_path) : e => {
 		print("Path " & input_path & " : " & e);
 		return;
 	};
-	
+
 	let text : str = try file.read_all() => panic("Failed to read file.");
 	let text : str =
 		text.replace("\n", "").replace("\r", "").replace(" ", "").replace("\t", "");
-	
+
 	let mut interpreter := BrainFuck.new();
 	interpreter.interpret(text);
 };

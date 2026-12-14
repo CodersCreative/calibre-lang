@@ -2,15 +2,15 @@ import (Channel, Mutex, WaitGroup) from std::async;
 
 const main := fn => {
 	let mut ch := Channel:<str>.new();
-	
+
 	spawn => {
 		print("Spawned!!!");
 		let v := "Hello, Joe!";
 		emit ch <- v;
 	};
-	
+
 	print("Started getting");
 	if let .Some : let x <- ch.get() => print(x);
-	
+
 	spawn@ for i in 0..10 => print(i);
 };

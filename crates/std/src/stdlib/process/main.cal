@@ -36,7 +36,7 @@ type ExecOptions := struct {
 type Process := struct;
 
 impl Process {
-	const options := fn (command : str) -> ExecOptions => return ExecOptions {
+	const options := fn(command : str) -> ExecOptions => return ExecOptions {
 		command,
 		args : list:<str>[],
 		cwd : none,
@@ -46,7 +46,7 @@ impl Process {
 	};
 
 	const raw :=
-		fn (options : ExecOptions) -> str!ProcessResult => return raw_exec(options);
+		fn(options : ExecOptions) -> str!ProcessResult => return raw_exec(options);
 
 	const run := fn(
 		program : str, args : list:<str>
@@ -71,7 +71,7 @@ impl Process {
 	});
 
 	const shell :=
-		fn (command : str) -> str!ProcessResult => return Process.raw(ExecOptions {
+		fn(command : str) -> str!ProcessResult => return Process.raw(ExecOptions {
 			command,
 			args : list:<str>[],
 			cwd : none,
@@ -80,7 +80,7 @@ impl Process {
 			check : false
 		});
 
-	const which := fn (program : str) -> str? => {
+	const which := fn(program : str) -> str? => {
 		let out := try Process.shell("command -v " & program) => return none;
 		let path := out.stdout.trim();
 		if len(path) = 0 => return none else => return some(path);

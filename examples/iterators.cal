@@ -1,6 +1,8 @@
 type Counter := struct { current end : int };
 
-@pure @overload("as") fn (self : Counter) -> gen:<int> => {
+@pure
+@overload("as")
+fn(self : Counter) -> gen:<int> => {
 	if self.current >= self.end => return;
 	for value in self.current..self.end => return value;
 };
@@ -9,7 +11,7 @@ const main :=
 	fn => {
 		print("Starting: ");
 		let mut list_it : gen:<int> = list:<int>[1, 2, 3] as! gen:<int>;
-		
+
 		for => {
 			let next := list_it.next();
 			match next {
@@ -17,10 +19,10 @@ const main :=
 				_ => break
 			};
 		};
-		
+
 		print("\nRanges: ");
 		let mut range_it : gen:<int> = (0..3) as! gen:<int>;
-		
+
 		for => {
 			let next := range_it.next();
 			match next {
@@ -28,63 +30,62 @@ const main :=
 				_ => break
 			};
 		};
-		
+
 		print("\nFor let: ");
 		let mut counter := Counter { current : 5, end : 8 } as! gen:<int>;
 		for let .Some : let value <- counter.next() => print(value);
-		
+
 		print("\nMap: ");
 		let mapped :=
-			(list:<int>[1, 2, 3] as! gen:<int>).map(fn (x : int) -> int => return x * 2).collect(
-				
+			(list:<int>[1, 2, 3] as! gen:<int>).map(fn(x : int) -> int => return x * 2).collect(
+
 			);
-		
+
 		print(mapped as! str);
-		
+
 		print("\nFilter: ");
 		let filtered := (list:<int>[
 			1,
 			2,
 			3,
 			4
-		] as! gen:<int>).filter(fn (x : int) -> bool => return (x % 2) = 0).collect();
-		
+		] as! gen:<int>).filter(fn(x : int) -> bool => return (x % 2) = 0).collect();
+
 		print(filtered as! str);
-		
+
 		print("\nFold: ");
 		let sum := list:<int>[
 			1,
 			2,
 			3,
 			4
-		] as! gen:<int>.fold(0, fn (acc x : int) -> int => return acc + x);
-		
+		] as! gen:<int>.fold(0, fn(acc x : int) -> int => return acc + x);
+
 		print(sum);
-		
+
 		print("\nAny: ");
 		let any_big :=
-			list:<int>[1, 2, 3] as! gen:<int>.any(fn (x : int) -> bool => return x > 2);
-		
+			list:<int>[1, 2, 3] as! gen:<int>.any(fn(x : int) -> bool => return x > 2);
+
 		print(any_big);
-		
+
 		print("\nAll: ");
 		let all_pos :=
-			list:<int>[1, 2, 3] as! gen:<int>.all(fn (x : int) -> bool => return x > 0);
-		
+			list:<int>[1, 2, 3] as! gen:<int>.all(fn(x : int) -> bool => return x > 0);
+
 		print(all_pos);
-		
+
 		print("\nFind: ");
 		let found :=
-			list:<int>[3, 4, 5] as! gen:<int>.find(fn (x : int) -> bool => return x = 4);
-		
+			list:<int>[3, 4, 5] as! gen:<int>.find(fn(x : int) -> bool => return x = 4);
+
 		print(found);
-		
+
 		print("\nPosition: ");
-		let pos :=
-			(0..100) as! gen:<int>.position(fn (x : int) -> bool => return x = 99);
-		
+		let pos := (0..100) as! gen:<int>.position(fn(x : int) -> bool => return x = 99);
+
 		print(pos);
-		
+
 		print("\nTake: ");
 		let taken := list:<int>[
 			1,
@@ -93,9 +94,9 @@ const main :=
 			4,
 			5
 		] as! gen:<int>.take(3).collect();
-		
+
 		print(taken as! str);
-		
+
 		print("\nSkip: ");
 		let skipped := list:<int>[
 			1,
@@ -104,14 +105,14 @@ const main :=
 			4,
 			5
 		] as! gen:<int>.skip(2).collect();
-		
+
 		print(skipped as! str);
-		
+
 		print("\nEnumerate: ");
 		let mut enumerated := list:<int>[10, 20, 30] as! gen:<int>.enumerate();
 		print(enumerated.next());
 		print(enumerated.next());
-		
+
 		print("\nStep by: ");
 		let mut stepped := list:<int>[
 			1,
@@ -121,7 +122,7 @@ const main :=
 			5,
 			6
 		] as! gen:<int>.step_by(2);
-		
+
 		print(stepped.next());
 		print(stepped.next());
 		print(stepped.next());

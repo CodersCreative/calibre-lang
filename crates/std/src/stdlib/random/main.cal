@@ -8,17 +8,17 @@ const bool := fn -> bool => return rand(0..=100) > 50.0;
 const ratio := fn -> float =>
 	return rand(0..RAND_MAX) / (try RAND_MAX as float => emit 1f);
 
-const range := fn (min mut max : int, inclusive : bool  = false) -> int => {
+const range := fn(min mut max : int, inclusive : bool  = false) -> int => {
 	if inclusive => max += 1;
 	if max <= min => return min else =>
 		return try rand(min..max) as int => emit 0;
 };
 
-const float_range := fn (min max : int) -> float => {
+const float_range := fn(min max : int) -> float => {
 	if max <= min => return min as! float else => return rand(min..max);
 };
 
-const choice := fn <T> (values : list:<T>) -> T? => {
+const choice := fn<T>(values : list:<T>) -> T? => {
 	if len(values) = 0u => return none;
 	let idx := range(0, len(values) as! int);
 	return values[idx];

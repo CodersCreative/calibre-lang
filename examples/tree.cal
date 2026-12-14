@@ -1,14 +1,14 @@
 import (Path, Dir, FileType) from std::fs;
 
 @pure(memo(path))
-const get_tree_output := fn (path : Path, depth : int  = 4) -> str => {
+const get_tree_output := fn(path : Path, depth : int  = 4) -> str => {
 	if depth <= 0 => return "";
 	let objects : str!list:<DirEntry> = path.read_dir();
 	let objects : list:<DirEntry> = try objects => panic();
 	if objects.is_empty() => return "";
-	
+
 	let mut out := "\t";
-	
+
 	for object in objects => {
 		out &= object.file_name() & "\n";
 		let typ : str!FileType = object.file_type();
@@ -21,13 +21,14 @@ const get_tree_output := fn (path : Path, depth : int  = 4) -> str => {
 			};
 		};
 	};
-	
+
 	return out.replace("\n", "\n\t");
 };
 
-@current_context const main := fn => {
+@current_context
+const main := fn => {
 	let path : Path =
 		Path.new(current_context.path.replace("examples/tree.cal", "."));
-	
+
 	print(get_tree_output(path));
 };

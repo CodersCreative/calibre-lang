@@ -1,6 +1,6 @@
 const main := fn => {
 	let x := 1000;
-	
+
 	if true => {
 		// Errors should not show for this branch;
 		let y := x;
@@ -12,6 +12,6 @@ const main := fn => {
 		drop x;
 		let z := x;
 	};
-	
+
 	console_output(1, "Hello, World!\n");
 };

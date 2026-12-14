@@ -22,27 +22,27 @@ const main := fn => {
 	print(value);
 	let value := c_strerror(0);
 	print(value);
-	
+
 	let bytes := Bytes { first : 255, second : 512, third : 1024 };
 	let bytes2 := Bytes { first : 255, second : 512, third : 1024 };
 	print(bytes.first);
 	print(bytes.second);
-	
-	const to_u8 := fn (v : int) -> int => return v & 255;
+
+	const to_u8 := fn(v : int) -> int => return v & 255;
 	const to_u16_bytes :=
-		fn (v : int) -> list:<int> => return [to_u8(v), to_u8(v >> 8)];
-	
-	const to_u32_bytes := fn (v : int) -> list:<int> => return [
+		fn(v : int) -> list:<int> => return [to_u8(v), to_u8(v >> 8)];
+
+	const to_u32_bytes := fn(v : int) -> list:<int> => return [
 		to_u8(v),
 		to_u8(v >> 8),
 		to_u8(v >> 16),
 		to_u8(v >> 24)
 	];
-	
-	const bytes_to_list := fn (v : Bytes) -> list:<int> => {
+
+	const bytes_to_list := fn(v : Bytes) -> list:<int> => {
 		let u16 := to_u16_bytes(v.second);
 		let u32 := to_u32_bytes(v.third);
-		
+
 		return [
 			v.first,
 			u16[0]!,
@@ -53,13 +53,13 @@ const main := fn => {
 			u32[3]!
 		];
 	};
-	
+
 	const buf1 := bytes_to_list(bytes);
 	const buf2 := bytes_to_list(bytes2);
 	const byte_size := 1u + 2u + 4u;
 	const diff := c_memcmp(buf1 as! ptr:<byte>, buf2 as! ptr:<byte>, byte_size);
 	print(diff = 0);
-	
+
 	let sum := bytes_sum(bytes);
 	print(sum);
 	print(bytes_equal(bytes, bytes2) = 1);

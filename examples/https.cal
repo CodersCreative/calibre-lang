@@ -5,27 +5,25 @@ import * from std::time;
 import (Path, File) from std::fs;
 
 const hello :=
-	fn(
-		req : HttpRequest
-	) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "hello over https").with_content_type(
+	fn(req : HttpRequest) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "hello over https").with_content_type(
 		MimeType.Text
 	));
 
 const main := fn => {
 	let cert_file :=
 		try File.open_read(Path.new("examples/certs/cert.pem")) : e => panic(e);
-	
+
 	let key_file :=
 		try File.open_read(Path.new("examples/certs/key.pem")) : e => panic(e);
-	
+
 	let cert := try cert_file.read_all() : e => panic(e);
 	let key := try key_file.read_all() : e => panic(e);
-	
+
 	let router :=
 		Router.default().get("/", hello).static_files("/static", "examples/site");
-	
+
 	let listener := try Tcp.listen("127.0.0.1", 4443) : e => panic(e);
-	
+
 	let _ := spawn => try Http.serve_router(listener, router, ServeOptions {
 		max_connections : 0,
 		max_body_bytes : 0,
@@ -35,10 +33,10 @@ const main := fn => {
 		tls_cert : cert,
 		tls_key : key
 	}) : e => panic(e);
-	
+
 	print("listening on https://localhost:4443");
 	print("try `curl -k https://localhost:4443/`");
-	
+
 	print("The server will close in 1 minute");
 	Duration.from_m(1).sleep();
 };

@@ -1,14 +1,14 @@
 type Pair := struct { a b : int };
 
-const sum_pairs := fn (n : int) -> int => {
+const sum_pairs := fn(n : int) -> int => {
 	let pairs := list:<Pair>[Pair { a : i, b : i + 1 } for i in n];
 	let mut acc : int = 0;
-	
+
 	for i in n => {
 		let p : Pair = pairs[i]!;
 		acc += p.a + p.b;
 	};
-	
+
 	return acc;
 };
 
@@ -17,4 +17,5 @@ const main := fn => {
 	print(sum_pairs(n));
 };
 
-@bench test "member_index" => main();
+@bench
+test "member_index" => main();
