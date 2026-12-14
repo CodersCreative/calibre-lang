@@ -483,6 +483,17 @@ impl Value {
                     Err(Value::Ptr(id).cannot_convert(target_ty))
                 }
             }
+            (
+                Value::Struct(_)
+                | Value::Tuple(_)
+                | Value::Enum(_)
+                | Value::Option(_)
+                | Value::Result(_)
+                | Value::List(_)
+                | Value::Range(_)
+                | Value::Host(_),
+                TargetType::Unsupported,
+            ) => Ok(self),
             _ => Err(self.cannot_convert(target)),
         }
     }

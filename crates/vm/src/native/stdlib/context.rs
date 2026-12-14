@@ -1,7 +1,16 @@
 use crate::{
-    VM, error::RuntimeError, native::{
-        NativeFunction, utils::{expect_num_args, now_unix_ms, pop_or_null, resolve_context, resolve_str, resolve_uint},
-    }, value::{RuntimeValue, ValueSlot, context::{ContextReason, ContextState}},
+    VM,
+    error::RuntimeError,
+    native::{
+        NativeFunction,
+        utils::{
+            expect_num_args, now_unix_ms, pop_or_null, resolve_context, resolve_str, resolve_uint,
+        },
+    },
+    value::{
+        RuntimeValue, ValueSlot,
+        context::{ContextReason, ContextState},
+    },
 };
 use ustr::Ustr;
 
@@ -9,7 +18,7 @@ pub struct ContextBackground;
 
 impl NativeFunction for ContextBackground {
     fn name(&self) -> String {
-        String::from("context.raw_background")
+        String::from("context.raw_default")
     }
 
     fn run(&self, _env: &mut VM, _args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
@@ -29,9 +38,7 @@ impl NativeFunction for ContextWithCancel {
 
         let parent = resolve_context(env, pop_or_null(&mut args))?;
 
-        Ok(RuntimeValue::from(ContextState::child_of(
-            &parent,
-        )))
+        Ok(RuntimeValue::from(ContextState::child_of(&parent)))
     }
 }
 

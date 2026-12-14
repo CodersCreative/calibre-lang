@@ -323,7 +323,7 @@ impl MirLowering for AstSelect {
                     then: Box::new(AstNode::call(
                         span,
                         AstNode::identifier(span, "wait"),
-                        vec![CallArg::Value(AstNode::int(span, 1))],
+                        vec![CallArg::Value(AstNode::int(span, "1u"))],
                     )),
                     otherwise: None,
                 }),

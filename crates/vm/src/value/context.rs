@@ -1,9 +1,16 @@
-use crate::{native::utils::now_unix_ms, value::{RuntimeValue, spawn::ChannelInner}};
+use crate::{
+    native::utils::now_unix_ms,
+    value::{RuntimeValue, spawn::ChannelInner},
+};
 use std::{
-    collections::HashMap, fmt::{Debug, Display}, hash::{Hash, Hasher}, sync::{
+    collections::HashMap,
+    fmt::{Debug, Display},
+    hash::{Hash, Hasher},
+    sync::{
         Arc, Weak,
         atomic::{AtomicBool, Ordering},
-    }, time::{Duration},
+    },
+    time::Duration,
 };
 use ustr::Ustr;
 use wasm_sync::Mutex;
@@ -37,9 +44,7 @@ pub struct ContextState {
 
 impl From<Arc<ContextState>> for RuntimeValue {
     fn from(value: Arc<ContextState>) -> Self {
-        RuntimeValue::Host(Arc::new(Mutex::new(
-            ContextInner::new(value),
-    )))
+        RuntimeValue::Host(Arc::new(Mutex::new(ContextInner::new(value))))
     }
 }
 
@@ -65,7 +70,9 @@ impl ContextState {
             children.push(Arc::downgrade(&state));
         }
 
-        if parent.is_cancelled() && let Some(reason) = parent.reason() {
+        if parent.is_cancelled()
+            && let Some(reason) = parent.reason()
+        {
             state.cancel(reason);
         }
 
@@ -191,7 +198,7 @@ impl ContextInner {
 
     pub fn with_deadline(parent: &ContextInner, unix_ms: u64) -> Self {
         let state = ContextState::child_of(&parent.state);
-        
+
         state.set_deadline(unix_ms);
         state.spawn_deadline_timer(unix_ms);
 

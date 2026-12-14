@@ -1,0 +1,75 @@
+import Context from std::context;
+import Channel from std::async;
+import (DateTime, Duration) from std::time;
+
+type Request := struct { id : int, payload : str };
+
+const worker :=
+	fn(
+		id : int,
+		ctx : Context,
+		jobs : Channel:<Request>.mut
+	) => {
+		print("worker " & id & " started");
+
+		for !jobs.closed() => {
+			let mut job : Request? = none;
+			let mut done_reason : str? = none;
+
+			select {
+				req <- jobs => job := some(req),
+				done <- ctx.done() => done_reason := some(done)
+			};
+
+			if let .Some : let ctx_done <- done_reason => {
+				print("worker " & id & " context done: " & ctx_done);
+				break;
+			};
+
+			if let .Some : let req <- job => {
+				print("worker " & id & " processing request " & req.id & ": " & req.payload);
+
+				if let .Some : let trace <- ctx.value("trace_id") => print("\ttrace: " & trace);
+			};
+
+			if let .Some : let err_msg <- ctx.err() => {
+				print("worker " & id & " aborting due to context: " & err_msg);
+				break;
+			};
+		};
+
+		print("worker " & id & " finished");
+	};
+
+const main :=
+	fn => {
+		let ctx := Context.default();
+		let trace_ctx := Context.with_value(ctx, "trace_id", "trace-123");
+		let timeout_ctx := Context.with_timeout(trace_ctx, Duration.from_ms(200));
+
+		let mut jobs : Channel:<Request> = Channel:<Request>.new();
+		let worker_count := 3;
+
+		let wg := spawn for i in 0..worker_count => worker(i, timeout_ctx, jobs.mut);
+
+		defer wg.wait();
+
+		for i in 0..10 => {
+			emit jobs <- Request { id : i, payload : "payload-" & i };
+
+			if i = 4 => {
+				print("cancelling context after 5 jobs");
+				timeout_ctx.cancel();
+			};
+		};
+
+		jobs.close();
+
+		Duration.from_ms(300).sleep();
+
+		print("has_deadline: " & timeout_ctx.has_deadline());
+
+		if let .Some : let d <- timeout_ctx.deadline() => print("deadline: " & d.format());
+
+		if let .Some : let e <- timeout_ctx.err() => print("final err: " & e);
+	};

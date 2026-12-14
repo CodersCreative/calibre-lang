@@ -3,7 +3,7 @@ use crate::values::{
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
-    fmt,
+    fmt::{self, Debug},
     hash::{Hash, Hasher},
 };
 
@@ -14,7 +14,7 @@ pub struct HostHashMap {
 unsafe impl Send for HostHashMap {}
 unsafe impl Sync for HostHashMap {}
 
-impl fmt::Debug for HostHashMap {
+impl Debug for HostHashMap {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("HashMapState")
     }
@@ -39,7 +39,7 @@ pub struct HostHashSet {
 unsafe impl Send for HostHashSet {}
 unsafe impl Sync for HostHashSet {}
 
-impl fmt::Debug for HostHashSet {
+impl Debug for HostHashSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("HashSetState")
     }

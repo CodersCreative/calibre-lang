@@ -2216,6 +2216,108 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     typed_return: Some(MirDataType::Int),
                 },
             ),
+            // context
+            (
+                "calibre_context_background",
+                RuntimeFunction {
+                    params: vec![],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_context_with_cancel",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_context_with_timeout",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_context_with_deadline",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_context_with_value",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_context_cancel",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_context_done",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_context_err",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Str))),
+                },
+            ),
+            (
+                "calibre_context_value",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_context_deadline",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::UInt))),
+                },
+            ),
+            (
+                "calibre_context_has_deadline",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I8),
+                    typed_return: Some(MirDataType::Bool),
+                },
+            ),
             // scheduler
             (
                 "calibre_scheduler_configure",
@@ -2424,6 +2526,17 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("async.waitgroup_join", "calibre_waitgroup_join"),
             ("async.waitgroup_wait", "calibre_waitgroup_wait"),
             ("async.waitgroup_count", "calibre_waitgroup_count"),
+            ("context.raw_default", "calibre_context_background"),
+            ("context.raw_with_cancel", "calibre_context_with_cancel"),
+            ("context.raw_with_timeout", "calibre_context_with_timeout"),
+            ("context.raw_with_deadline", "calibre_context_with_deadline"),
+            ("context.raw_with_value", "calibre_context_with_value"),
+            ("context.raw_cancel", "calibre_context_cancel"),
+            ("context.raw_done", "calibre_context_done"),
+            ("context.raw_err", "calibre_context_err"),
+            ("context.raw_value", "calibre_context_value"),
+            ("context.raw_deadline", "calibre_context_deadline"),
+            ("context.raw_has_deadline", "calibre_context_has_deadline"),
         ];
 
         lst.into_iter().collect()

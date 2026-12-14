@@ -356,7 +356,7 @@ impl RuntimeValue {
                 ("async.mutex_with", Arc::new(stdlib::r#async::MutexWith)),
                 ("async.mutex_write", Arc::new(stdlib::r#async::MutexWrite)),
                 (
-                    "context.raw_background",
+                    "context.raw_default",
                     Arc::new(stdlib::context::ContextBackground),
                 ),
                 (

@@ -10,7 +10,7 @@ use crate::{
 use std::{
     cell::UnsafeCell,
     collections::VecDeque,
-    fmt,
+    fmt::{self, Debug},
     hash::{Hash, Hasher},
     sync::atomic::{AtomicBool, AtomicIsize, Ordering},
     time::Duration,
@@ -26,7 +26,7 @@ pub struct ChannelState {
 unsafe impl Send for ChannelState {}
 unsafe impl Sync for ChannelState {}
 
-impl fmt::Debug for ChannelState {
+impl Debug for ChannelState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("ChannelState")
     }
@@ -52,7 +52,7 @@ pub struct MutexState {
 unsafe impl Send for MutexState {}
 unsafe impl Sync for MutexState {}
 
-impl fmt::Debug for MutexState {
+impl Debug for MutexState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("MutexState")
     }
@@ -92,7 +92,7 @@ pub struct WaitGroupState {
 unsafe impl Send for WaitGroupState {}
 unsafe impl Sync for WaitGroupState {}
 
-impl fmt::Debug for WaitGroupState {
+impl Debug for WaitGroupState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("WaitGroupState")
     }

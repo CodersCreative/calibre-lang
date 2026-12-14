@@ -586,7 +586,7 @@ impl ParserDataType {
                     vec![ParserInnerType::Host],
                     ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::Dynamic))),
                 ),
-                ("context.raw_background", Vec::new(), ParserInnerType::Host),
+                ("context.raw_default", Vec::new(), ParserInnerType::Host),
                 (
                     "context.raw_with_cancel",
                     vec![ParserInnerType::Host],

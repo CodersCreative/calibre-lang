@@ -4,8 +4,8 @@ import (DateTime, Duration) from std::time;
 type Context := struct { inner : host };
 
 impl Context {
-	const background := fn -> Context =>
-		return Context { inner : raw_background() };
+	const default := fn -> Context =>
+		return Context { inner : raw_default() };
 
 	const with_cancel := fn(parent : Context) -> Context =>
 		return Context { inner : raw_with_cancel(parent.inner) };

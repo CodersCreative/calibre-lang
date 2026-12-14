@@ -938,6 +938,51 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_waitgroup_count",
             ptr: r#async::calibre_waitgroup_count as *const u8,
         },
+        // native context
+        RuntimeSymbol {
+            name: "calibre_context_background",
+            ptr: native::context::calibre_context_background as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_context_with_cancel",
+            ptr: native::context::calibre_context_with_cancel as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_context_with_timeout",
+            ptr: native::context::calibre_context_with_timeout as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_context_with_deadline",
+            ptr: native::context::calibre_context_with_deadline as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_context_with_value",
+            ptr: native::context::calibre_context_with_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_context_cancel",
+            ptr: native::context::calibre_context_cancel as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_context_done",
+            ptr: native::context::calibre_context_done as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_context_err",
+            ptr: native::context::calibre_context_err as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_context_value",
+            ptr: native::context::calibre_context_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_context_deadline",
+            ptr: native::context::calibre_context_deadline as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_context_has_deadline",
+            ptr: native::context::calibre_context_has_deadline as *const u8,
+        },
         // scheduler
         RuntimeSymbol {
             name: "calibre_scheduler_configure",

@@ -12,15 +12,7 @@ const solve_part1 := fn(banks : list:<str>, worker_count : int) -> int => {
 
 	let mut sum := 0;
 
-	for _ in 0..worker_count => {
-		let part : int? = out.get();
-		let part : int = match part {
-			.Some : let v => emit v,
-			.None => emit 0
-		};
-
-		sum += part;
-	};
+	for _ in 0..worker_count => select {part <- out => sum += part};
 
 	return sum;
 };
@@ -36,15 +28,7 @@ const solve_part2 := fn(banks : list:<str>, worker_count : int) -> int => {
 
 	let mut sum := 0;
 
-	for _ in 0..worker_count => {
-		let part : int? = out.get();
-		let part : int = match part {
-			.Some : let v => emit v,
-			.None => emit 0
-		};
-
-		sum += part;
-	};
+	for _ in 0..worker_count => select {part <- out => sum += part};
 
 	return sum;
 };

@@ -1,5 +1,11 @@
 use crate::{
-    VM, error::RuntimeError, native::{NativeFunction, utils::{expect_num_args, now_unix_ms}}, value::RuntimeValue,
+    VM,
+    error::RuntimeError,
+    native::{
+        NativeFunction,
+        utils::{expect_num_args, now_unix_ms},
+    },
+    value::RuntimeValue,
 };
 
 pub struct UnixNow;

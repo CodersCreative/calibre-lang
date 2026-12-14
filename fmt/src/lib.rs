@@ -210,7 +210,7 @@ fn collect_cal_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), Box<dyn
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
-        
+
         if path.is_dir() {
             collect_cal_files(&path, files)?;
             continue;

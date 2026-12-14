@@ -12,8 +12,11 @@ use calibre_parser::{
     Span,
     ast::types::{ParserDataType, ParserInnerType},
 };
-use std::{sync::Arc, time::{SystemTime, UNIX_EPOCH}};
 use std::{collections::VecDeque, ops::Range};
+use std::{
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 use ustr::Ustr;
 
 pub fn now_unix_ms() -> u64 {
@@ -111,7 +114,6 @@ pub fn resolve_int(env: &VM, value: RuntimeValue) -> Result<isize, RuntimeError>
         v => return Err(RuntimeError::ExpectedIntFound { found: Box::new(v) }),
     })
 }
-
 
 #[inline]
 pub fn resolve_uint(env: &VM, value: RuntimeValue) -> Result<usize, RuntimeError> {

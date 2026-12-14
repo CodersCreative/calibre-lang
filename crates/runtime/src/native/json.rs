@@ -4,7 +4,7 @@ use crate::values::{
 };
 use serde_json::Value as JsonValue;
 use std::{
-    fmt,
+    fmt::{self, Debug},
     hash::{Hash, Hasher},
 };
 
@@ -15,7 +15,7 @@ pub struct HostJsonValue {
 unsafe impl Send for HostJsonValue {}
 unsafe impl Sync for HostJsonValue {}
 
-impl fmt::Debug for HostJsonValue {
+impl Debug for HostJsonValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "JsonValue : {}", self.value)
     }
