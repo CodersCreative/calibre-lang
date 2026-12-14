@@ -237,6 +237,8 @@ pub enum MiddleErr {
     InternalInvalidParentDirectory(String),
     #[error("Internal error: unexpected state in {context}: {state}")]
     InternalUnexpectedState { context: String, state: String },
+    #[error("Invalid @embed usage: {0}")]
+    InvalidEmbed(String),
     // Fallbacks for truly unexpected cases
     #[error("Unable to infer type.")]
     InferImpossible,
@@ -341,6 +343,7 @@ impl calibre_parser::CalibreError for MiddleErr {
             Self::Internal(_) => "M151",
             Self::ArrayIndexOutOfBounds { .. } => "M152",
             Self::InvalidArrayLength { .. } => "M153",
+            Self::InvalidEmbed(_) => "M154",
         }
     }
 
@@ -437,6 +440,9 @@ impl calibre_parser::CalibreError for MiddleErr {
             )),
             Self::InvalidArrayLength { expected, found } => Some(format!(
                 "array literal has `{found}` elements but `{expected}` were expected"
+            )),
+            Self::InvalidEmbed(_) => Some(String::from(
+                "use `@embed file(\"path\")` or `@embed dir(\"path\")` with a string literal path",
             )),
             Self::InvalidReturnType { expected, found } => Some(format!(
                 "function return type is `{expected}` but found `{found}`"

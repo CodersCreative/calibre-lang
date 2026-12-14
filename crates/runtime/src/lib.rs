@@ -584,6 +584,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: fs::calibre_fs_direntry_file_type as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_fs_path_metadata",
+            ptr: fs::calibre_fs_path_metadata as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_fs_direntry_metadata",
             ptr: fs::calibre_fs_direntry_metadata as *const u8,
         },

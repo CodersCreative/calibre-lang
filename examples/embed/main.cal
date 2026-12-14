@@ -1,0 +1,24 @@
+import (EmbeddedFile, EmbeddedDir) from std::embed;
+import * from std::str;
+
+let file : EmbeddedFile = @embed file("assets/docs/index.html");
+let dir : EmbeddedDir = @embed dir("assets");
+
+const main := fn => {
+	print(file.path);
+	print(file.metadata().len);
+	print(try file.read());
+
+	let page :=
+		try dir.get_file("docs/index.html") => panic("missing docs/index.html");
+
+	print(try page.read());
+
+	let docs := try dir.get_dir("docs") => panic("missing docs dir");
+	let deep := try docs.get_file("deep.txt") => panic("missing deep.txt");
+
+	print(deep.path);
+	print(try deep.read());
+
+	print(dir.metadata().len);
+};

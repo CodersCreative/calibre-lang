@@ -111,6 +111,8 @@ impl AstFormatting for StandaloneTag {
     }
 }
 
+pub const INLINE_TAGS: &[&str] = &["embed"];
+
 impl AstFormatting for AstTag {
     type PreFormat = ();
 
@@ -128,6 +130,18 @@ impl AstFormatting for AstTag {
             )
         };
 
-        format!("@{}{}\n{}", self.tag, args, self.node.format(formatter))
+        let separator = if INLINE_TAGS.contains(&self.tag.text.as_str()) {
+            " "
+        } else {
+            "\n"
+        };
+
+        format!(
+            "@{}{}{}{}",
+            self.tag,
+            args,
+            separator,
+            self.node.format(formatter)
+        )
     }
 }

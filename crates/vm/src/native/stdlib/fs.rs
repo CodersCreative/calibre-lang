@@ -529,6 +529,37 @@ impl NativeFunction for FsDirEntryFileType {
     }
 }
 
+pub struct FsPathMetadata;
+
+impl NativeFunction for FsPathMetadata {
+    fn name(&self) -> String {
+        String::from("fs.path_metadata")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let path = resolve_host(env, pop_or_null(&mut args))?;
+
+        let path = path
+            .lock()
+            .map_err(|e| RuntimeError::Io(e.to_string()))?
+            .as_any()
+            .downcast_ref::<PathBuf>()
+            .ok_or_else(|| RuntimeError::UnexpectedType(Box::new(RuntimeValue::Null)))?
+            .clone();
+
+        match std::fs::metadata(path) {
+            Ok(meta) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(
+                RuntimeValue::Host(Arc::new(Mutex::new(HostMetadata::from(meta)))),
+            )))),
+            Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
+                RuntimeValue::Str(Ustr::from(&e.to_string())),
+            )))),
+        }
+    }
+}
+
 pub struct FsDirEntryMetadata;
 
 impl NativeFunction for FsDirEntryMetadata {

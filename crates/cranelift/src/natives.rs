@@ -1320,6 +1320,17 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
+                "calibre_fs_path_metadata",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Host),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
                 "calibre_fs_direntry_path",
                 RuntimeFunction {
                     params: vec![(types::I64, ArgumentKind::Direct)],
@@ -2436,6 +2447,7 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("fs.path_with_extension", "calibre_fs_path_with_extension"),
             ("fs.path_with_file_name", "calibre_fs_path_with_file_name"),
             ("fs.path_read_dir", "calibre_fs_path_read_dir"),
+            ("fs.path_metadata", "calibre_fs_path_metadata"),
             ("fs.direntry_path", "calibre_fs_direntry_path"),
             ("fs.direntry_file_name", "calibre_fs_direntry_file_name"),
             ("fs.direntry_file_type", "calibre_fs_direntry_file_type"),

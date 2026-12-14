@@ -11,8 +11,36 @@ type DirEntry := struct { inner : host };
 
 type FileType := struct { is_dir is_file is_symlink : bool };
 
-type Metadata := struct { inner : host };
+type Metadata := struct {
+	path : str,
+	len : uint,
+	file_type : FileType,
+	is_readonly : bool,
+	modified created accessed : DateTime?
+};
+
 type Dir := struct { path : Path };
+
+impl Metadata {
+	const from_host := fn(inner : host, path : str) -> Metadata => {
+		let file_type := metadata_file_type:<FileType>(inner);
+
+		const unix_ms_to_time := fn(result : str!uint) -> DateTime? => match result {
+			.Ok : let ms => return some(DateTime { ms }),
+			.Err : _ => return none
+		};
+
+		return Metadata {
+			path,
+			len : metadata_len(inner),
+			file_type,
+			is_readonly : metadata_is_readonly(inner),
+			modified : unix_ms_to_time(metadata_modified(inner)),
+			created : unix_ms_to_time(metadata_created(inner)),
+			accessed : unix_ms_to_time(metadata_accessed(inner))
+		};
+	};
+};
 
 impl Path {
 	@pure
@@ -22,6 +50,11 @@ impl Path {
 
 	const file_type :=
 		fn(self : Path) -> FileType => return path_file_type(self.inner);
+
+	const metadata := fn(self : Path) -> str!Metadata => {
+		let inner := try path_metadata(self.inner);
+		return ok(Metadata.from_host(inner, self as! str));
+	};
 
 	const canonicalize :=
 		fn(self : Path) -> str!Path => match path_canonicalize(self.inner) {
@@ -139,45 +172,10 @@ impl DirEntry {
 			.Err : let e => return err(e)
 		};
 
-	const metadata :=
-		fn(self : DirEntry) -> str!Metadata => match direntry_metadata(self.inner) {
-			.Ok : let meta => return ok(Metadata { inner : meta }),
-			.Err : let e => return err(e)
-		};
-};
-
-impl Metadata {
-	@pure
-	const file_type :=
-		fn(self : Metadata) -> FileType => return metadata_file_type(self.inner);
-
-	@pure
-	const len := fn(self : Metadata) -> uint => return metadata_len(self.inner);
-
-	@pure
-	const modified :=
-		fn(self : Metadata) -> str!DateTime => match metadata_modified(self.inner) {
-			.Ok : let time => return ok(DateTime { ms : time }),
-			.Err : let e => return err(e)
-		};
-
-	@pure
-	const created :=
-		fn(self : Metadata) -> str!DateTime => match metadata_created(self.inner) {
-			.Ok : let time => return ok(DateTime { ms : time }),
-			.Err : let e => return err(e)
-		};
-
-	@pure
-	const accessed :=
-		fn(self : Metadata) -> str!DateTime => match metadata_accessed(self.inner) {
-			.Ok : let time => return ok(DateTime { ms : time }),
-			.Err : let e => return err(e)
-		};
-
-	@pure
-	const is_readonly := fn(self : Metadata) -> bool =>
-		return metadata_is_readonly(self.inner);
+	const metadata := fn(self : DirEntry) -> str!Metadata => {
+		let inner := try direntry_metadata(self.inner);
+		return ok(Metadata.from_host(inner, self.path() as! str));
+	};
 };
 
 impl Dir {

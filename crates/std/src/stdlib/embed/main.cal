@@ -1,0 +1,86 @@
+import (Metadata, FileType) from std::fs;
+import * from std::str;
+
+type EmbeddedFile := struct {
+	name path : str,
+	len : uint,
+	data : list:<byte>
+};
+
+type EmbeddedDir := struct {
+	name path : str,
+	len : uint,
+	files : list:<EmbeddedFile>,
+	dirs : list:<EmbeddedDir>
+};
+
+impl EmbeddedFile {
+	const metadata := fn(self : Self) -> Metadata => return Metadata {
+		path : self.path,
+		len : self.len,
+		file_type : FileType { is_dir : false, is_file : true, is_symlink : false },
+		is_readonly : false,
+		modified : none,
+		created : none,
+		accessed : none
+	};
+
+	const read := fn(self : Self) -> str!str => return self.data as str;
+
+	const read_lines := fn(self : Self) -> str!list:<str> => {
+		let content := try self.read();
+		return ok(content.split("\n"));
+	};
+
+	const read_bytes := fn(self : Self) -> str!list:<byte> => return ok(self.data);
+};
+
+impl EmbeddedDir {
+	const metadata := fn(self : Self) -> Metadata => return Metadata {
+		path : self.path,
+		len : self.len,
+		file_type : FileType { is_dir : true, is_file : false, is_symlink : false },
+		is_readonly : false,
+		modified : none,
+		created : none,
+		accessed : none
+	};
+
+	const find_dir := fn(dir : Self, parts : list:<str>, index : int) -> Self? => {
+		if index >= len(parts) => return some(dir);
+
+		let name := parts[index]!;
+
+		for d in dir.dirs => {
+			if d.name = name =>
+				return EmbeddedDir.find_dir(d, parts, index + 1);
+		};
+
+		return none;
+	};
+
+	const get_dir := fn(self : Self, path : str) -> Self? => {
+		let parts := path.split("/");
+
+		if len(parts) = 0u => return none;
+
+		return EmbeddedDir.find_dir(self, parts, 0);
+	};
+
+	const get_file := fn(self : Self, path : str) -> EmbeddedFile? => {
+		let parts := path.split("/");
+
+		if len(parts) = 0u => return none;
+
+		let dir :=
+			try EmbeddedDir.find_dir(self, parts[0..len(parts) - 1u]!, 0) => return none;
+
+		let file_name := parts[len(parts) - 1u]!;
+
+		for f in dir.files => {
+			if f.name = file_name => return some(f);
+		};
+
+		return none;
+	};
+};

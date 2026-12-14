@@ -351,6 +351,15 @@ impl ParserDataType {
                 ),
                 #[cfg(feature = "native")]
                 (
+                    "fs.path_metadata",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Host)),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
                     "fs.path_read_dir",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Result {

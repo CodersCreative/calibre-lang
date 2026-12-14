@@ -1,7 +1,7 @@
 use crate::{
     IdentifiersUsed, Span,
     ast::{
-        Substitutable,
+        ObjectType, Substitutable,
         binary::BinaryOperator,
         idents::{
             ParsedIntLiteral, ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier,
@@ -32,7 +32,7 @@ use crate::{
             types::{AstImpl, AstType},
             unary::{AstNeg, AstNot},
         },
-        types::ParserDataType,
+        types::{ParserDataType, ParserInnerType},
     },
     formatter::{AstFormatting, Formatter},
 };
@@ -271,6 +271,39 @@ impl AstNode {
 
     pub fn bool(span: Span, value: bool) -> Self {
         Self::identifier(span, if value { "true" } else { "false" })
+    }
+
+    pub fn string(span: Span, value: impl ToString) -> AstNode {
+        AstNode::new(
+            span,
+            AstNodeType::StringLiteral(AstString {
+                value: ParserText::new(span, value.to_string()),
+            }),
+        )
+    }
+
+    pub fn struct_map(span: Span, name: &str, fields: Vec<(Ustr, AstNode)>) -> AstNode {
+        AstNode::new(
+            span,
+            AstNodeType::StructLiteral(AstStruct {
+                update: None,
+                identifier: Some(PotentialGenericTypeIdentifier::new(span, name)),
+                value: ObjectType::Map(fields),
+            }),
+        )
+    }
+
+    pub fn bytes(span: Span, data: &[u8]) -> AstNode {
+        AstNode::new(
+            span,
+            AstNodeType::ListLiteral(AstList {
+                data_type: ParserDataType::new(span, ParserInnerType::Byte),
+                values: data
+                    .iter()
+                    .map(|b| AstNode::int(span, format!("{b}b")))
+                    .collect(),
+            }),
+        )
     }
 
     pub fn is_callable(&self) -> bool {

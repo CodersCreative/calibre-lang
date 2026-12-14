@@ -131,6 +131,8 @@ impl RuntimeValue {
                     Arc::new(stdlib::fs::FsDirEntryFileType),
                 ),
                 #[cfg(feature = "native")]
+                ("fs.path_metadata", Arc::new(stdlib::fs::FsPathMetadata)),
+                #[cfg(feature = "native")]
                 (
                     "fs.direntry_metadata",
                     Arc::new(stdlib::fs::FsDirEntryMetadata),

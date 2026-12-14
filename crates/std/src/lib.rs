@@ -1,3 +1,4 @@
+pub use include_dir;
 use std::path::PathBuf;
 use tracing::{debug, instrument};
 

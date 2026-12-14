@@ -19,6 +19,7 @@ mod accessors;
 mod builders;
 pub mod context;
 pub mod defaults;
+mod embed;
 
 pub type TagHandlerFn = Arc<
     Mutex<
@@ -814,5 +815,7 @@ impl MiddleEnvironment {
                 handler: overload_handler,
             },
         );
+
+        self.register_embed_handler();
     }
 }

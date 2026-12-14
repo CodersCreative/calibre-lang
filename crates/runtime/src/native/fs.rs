@@ -460,6 +460,45 @@ pub extern "C" fn calibre_fs_direntry_file_type(entry: *mut GcHost) -> *mut GcAg
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn calibre_fs_path_metadata(path: *mut GcHost) -> *mut GcAggregate {
+    if path.is_null() {
+        return Value::String(
+            GcString {
+                data: String::from("null ptr"),
+            }
+            .alloc(),
+        )
+        .err();
+    }
+
+    let path = unsafe {
+        (*path)
+            .data
+            .as_any()
+            .downcast_ref::<PathBuf>()
+            .expect("Invalid type when downcasting host")
+            .clone()
+    };
+
+    match std::fs::metadata(path) {
+        Ok(meta) => Value::Host(
+            GcHost {
+                data: Box::new(HostMetadata::from(meta)),
+            }
+            .alloc(),
+        )
+        .ok(),
+        Err(e) => Value::String(
+            GcString {
+                data: e.to_string(),
+            }
+            .alloc(),
+        )
+        .err(),
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn calibre_fs_direntry_metadata(entry: *mut GcHost) -> *mut GcAggregate {
     if entry.is_null() {
         return Value::String(
