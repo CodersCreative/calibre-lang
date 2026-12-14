@@ -1,24 +1,20 @@
 @pure
-@overload("as")
-fn<T, N>(self : T:<N>) -> gen:<T> => {
+@overload("as") fn<T, N>(self : T:<N>) -> gen:<T> => {
 	for i in len(self) => return self[i]!;
 };
 
 @pure
-@overload("as")
-fn<T, N>(self : T:<N>.mut) -> gen:<T.mut> => {
+@overload("as") fn<T, N>(self : T:<N>.mut) -> gen:<T.mut> => {
 	for i in len(self) => return self[i]!;
 };
 
 @pure
-@overload("as")
-fn<T, R, C>(self : T:<R, C>) -> gen:<T:<C>> => {
+@overload("as") fn<T, R, C>(self : T:<R, C>) -> gen:<T:<C>> => {
 	for i in len(self) => return self[i]!;
 };
 
 @pure
-@overload("as")
-fn<T, R, C>(self : T:<R, C>.mut) -> gen:<T:<C>.mut> => {
+@overload("as") fn<T, R, C>(self : T:<R, C>.mut) -> gen:<T:<C>.mut> => {
 	for i in len(self) => return self[i]!;
 };
 
@@ -169,91 +165,77 @@ impl<N> float:<N> {
 	};
 }; // Component-wise arithmetic
 
-@overload("+")
-fn<N>(a b : int:<N>) -> int:<N> => {
+@overload("+") fn<N>(a b : int:<N>) -> int:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! + b[i]!;
 	return out;
 };
 
-@overload("-")
-fn<N>(a b : int:<N>) -> int:<N> => {
+@overload("-") fn<N>(a b : int:<N>) -> int:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! - b[i]!;
 	return out;
 };
 
-@overload("*")
-fn<N>(a b : int:<N>) -> int:<N> => {
+@overload("*") fn<N>(a b : int:<N>) -> int:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! * b[i]!;
 	return out;
 };
 
-@overload("/")
-fn<N>(a b : int:<N>) -> int:<N> => {
+@overload("/") fn<N>(a b : int:<N>) -> int:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! / b[i]!;
 	return out;
 };
 
-@overload("*")
-fn<N>(a : int:<N>, s : int) -> int:<N> => {
+@overload("*") fn<N>(a : int:<N>, s : int) -> int:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! * s;
 	return out;
 };
 
-@overload("*")
-fn<N>(s : int, a : int:<N>) -> int:<N> => a * s;
+@overload("*") fn<N>(s : int, a : int:<N>) -> int:<N> => a * s;
 
-@overload("/")
-fn<N>(a : int:<N>, s : int) -> int:<N> => {
+@overload("/") fn<N>(a : int:<N>, s : int) -> int:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! / s;
 	return out;
 };
 
-@overload("+")
-fn<N>(a b : float:<N>) -> float:<N> => {
+@overload("+") fn<N>(a b : float:<N>) -> float:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! + b[i]!;
 	return out;
 };
 
-@overload("-")
-fn<N>(a b : float:<N>) -> float:<N> => {
+@overload("-") fn<N>(a b : float:<N>) -> float:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! - b[i]!;
 	return out;
 };
 
-@overload("*")
-fn<N>(a b : float:<N>) -> float:<N> => {
+@overload("*") fn<N>(a b : float:<N>) -> float:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! * b[i]!;
 	return out;
 };
 
-@overload("/")
-fn<N>(a b : float:<N>) -> float:<N> => {
+@overload("/") fn<N>(a b : float:<N>) -> float:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! / b[i]!;
 	return out;
 };
 
-@overload("*")
-fn<N>(a : float:<N>, s : float) -> float:<N> => {
+@overload("*") fn<N>(a : float:<N>, s : float) -> float:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! * s;
 	return out;
 };
 
-@overload("*")
-fn<N>(s : float, a : float:<N>) -> float:<N> => a * s;
+@overload("*") fn<N>(s : float, a : float:<N>) -> float:<N> => a * s;
 
-@overload("/")
-fn<N>(a : float:<N>, s : float) -> float:<N> => {
+@overload("/") fn<N>(a : float:<N>, s : float) -> float:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! / s;
 	return out;
@@ -294,9 +276,7 @@ impl<R, C> float:<R, C> {
 	};
 }; // Matrix multiplication
 
-@overload("*")
-fn<R, K, C>(a : int:<R, K>, b : int:<K, C>) -> int:<R, C> => matmul(a, b);
+@overload("*") fn<R, K, C>(a : int:<R, K>, b : int:<K, C>) -> int:<R, C> => matmul(a, b);
 
 // Matrix multiplication
-@overload("*")
-fn<R, K, C>(a : float:<R, K>, b : float:<K, C>) -> float:<R, C> => matmul(a, b);
+@overload("*") fn<R, K, C>(a : float:<R, K>, b : float:<K, C>) -> float:<R, C> => matmul(a, b);

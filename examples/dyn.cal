@@ -1,18 +1,15 @@
 type Locked := struct { attempts : int };
 
-@overload("as")
-fn(self : Locked) -> null!str =>
+@overload("as") fn(self : Locked) -> null!str =>
 	return ok("Locked[" & self.attempts & "]");
 
 type Unlocked := struct;
 
-@overload("as")
-fn(self : Unlocked) -> null!str => return ok("Unlocked[]");
+@overload("as") fn(self : Unlocked) -> null!str => return ok("Unlocked[]");
 
 type Alarm := struct;
 
-@overload("as")
-fn(self : Alarm) -> null!str => return ok("Alarm[]");
+@overload("as") fn(self : Alarm) -> null!str => return ok("Alarm[]");
 
 impl Locked {
 	const name := fn(self : Locked) -> str => return "Locked(" & self.attempts & ")";

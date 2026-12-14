@@ -4,8 +4,7 @@ import Args from std::env;
 
 type Prompt := struct { id command : str, public : bool };
 
-@overload("as")
-fn(self : JsonValue) -> str!Prompt => {
+@overload("as") fn(self : JsonValue) -> str!Prompt => {
 	let mut id := "";
 	let mut command := "";
 	let mut public := false;

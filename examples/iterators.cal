@@ -1,8 +1,7 @@
 type Counter := struct { current end : int };
 
 @pure
-@overload("as")
-fn(self : Counter) -> gen:<int> => {
+@overload("as") fn(self : Counter) -> gen:<int> => {
 	if self.current >= self.end => return;
 	for value in self.current..self.end => return value;
 };

@@ -15,15 +15,13 @@ type MutEnum := enum {
 
 type Vec2 := struct { x y : int };
 
-@overload("[]")
-fn(self : Vec2, idx : int) -> int? => {
+@overload("[]") fn(self : Vec2, idx : int) -> int? => {
 	if idx = 0 => return some(self.x);
 	if idx = 1 => return some(self.y);
 	return none;
 };
 
-@overload("[]=")
-fn(self : Vec2.mut, idx value : int) -> Vec2 => {
+@overload("[]=") fn(self : Vec2.mut, idx value : int) -> Vec2 => {
 	if idx = 0 => self.x := value;
 	if idx = 1 => self.y := value;
 	return self;
@@ -32,15 +30,13 @@ fn(self : Vec2.mut, idx value : int) -> Vec2 => {
 type Pair := struct { left right : Vec2 };
 
 @pure
-@overload("[]")
-fn(self : Pair.mut, idx : int) -> Vec2.mut? => {
+@overload("[]") fn(self : Pair.mut, idx : int) -> Vec2.mut? => {
 	if idx = 0 => return some(self.left);
 	if idx = 1 => return some(self.right);
 	return none;
 };
 
-@overload("[]=")
-fn(self : Pair.mut, idx : int, value : Vec2) => {
+@overload("[]=") fn(self : Pair.mut, idx : int, value : Vec2) => {
 	if idx = 0 => self.left := value;
 	if idx = 1 => self.right := value;
 };

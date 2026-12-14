@@ -2,8 +2,7 @@ import JsonValue from std::json;
 
 type User := struct { name : str, age : int, admin : bool };
 
-@overload("as")
-fn(user : User) -> str!JsonValue => {
+@overload("as") fn(user : User) -> str!JsonValue => {
 	let mut obj := JsonValue.object();
 	obj["name"] := user.name as! JsonValue;
 	obj["age"] := user.age as! JsonValue;
@@ -11,8 +10,7 @@ fn(user : User) -> str!JsonValue => {
 	return ok(obj);
 };
 
-@overload("as")
-fn(self : JsonValue) -> str!User => {
+@overload("as") fn(self : JsonValue) -> str!User => {
 	let mut name := "";
 	let mut age := 0;
 	let mut admin := false;

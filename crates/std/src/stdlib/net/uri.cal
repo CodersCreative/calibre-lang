@@ -95,8 +95,7 @@ impl Authority {
 };
 
 @pure
-@overload("as")
-fn(self : Authority) -> null!str => {
+@overload("as") fn(self : Authority) -> null!str => {
 	let mut out := "";
 
 	if len(self.userinfo) > 0u => out &= self.userinfo & "@";
@@ -465,8 +464,7 @@ impl Uri {
 };
 
 @pure
-@overload("as")
-fn(self : Uri) -> null!str => {
+@overload("as") fn(self : Uri) -> null!str => {
 	let mut out := "";
 
 	if len(self.scheme) > 0u => out &= self.scheme & ":";

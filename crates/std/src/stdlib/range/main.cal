@@ -1,16 +1,13 @@
 @pure
-@overload("as")
-fn<T>(self : range) -> gen:<T> => {
+@overload("as") fn<T>(self : range) -> gen:<T> => {
 	for i in self => return i as! T;
 };
 
 @pure
-@overload("as")
-fn(self : range) -> null!list:<int> => return ok(list:<int>[i for i in self]);
+@overload("as") fn(self : range) -> null!list:<int> => return ok(list:<int>[i for i in self]);
 
 @pure
-@overload("as")
-fn(self : range) -> null!list:<uint> =>
+@overload("as") fn(self : range) -> null!list:<uint> =>
 	return ok(list:<uint>[i as! uint for i in 0..len(self)]);
 
 impl range {

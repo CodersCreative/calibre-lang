@@ -1,6 +1,5 @@
 @pure
-@overload("as")
-fn<T>(self : T?) -> gen:<T> => match self {
+@overload("as") fn<T>(self : T?) -> gen:<T> => match self {
 	.Some : let x => return x,
 	.None => return
 };

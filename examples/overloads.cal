@@ -3,15 +3,12 @@ import * from std::str;
 
 type Vec2 := struct { x y : int };
 
-@overload("+")
-fn(a b : Vec2) -> Vec2 =>
+@overload("+") fn(a b : Vec2) -> Vec2 =>
 	return Vec2 { x : a.x + b.x, y : a.y + b.y };
 
-@overload("=")
-fn(a b : Vec2) -> bool => return (a.x = b.x) && (a.y = b.y);
+@overload("=") fn(a b : Vec2) -> bool => return (a.x = b.x) && (a.y = b.y);
 
-@overload("[]")
-fn(self : Vec2, idx : int) -> int? => {
+@overload("[]") fn(self : Vec2, idx : int) -> int? => {
 	if idx = 0 => return some(self.x);
 
 	if idx = 1 => return some(self.y);
@@ -19,19 +16,16 @@ fn(self : Vec2, idx : int) -> int? => {
 	return none;
 };
 
-@overload("[]=")
-fn(mut self : Vec2, idx value : int) -> Vec2 => {
+@overload("[]=") fn(mut self : Vec2, idx value : int) -> Vec2 => {
 	if idx = 0 => self.x := value;
 	if idx = 1 => self.y := value;
 	return self;
 };
 
-@overload("in")
-fn(value : int, vec : Vec2) -> bool =>
+@overload("in") fn(value : int, vec : Vec2) -> bool =>
 	return (value = vec.x) || (value = vec.y);
 
-@overload("as")
-fn(self : Vec2) -> null!str =>
+@overload("as") fn(self : Vec2) -> null!str =>
 	return ok("Vec2 : x = " & self.x & ", y = " & self.y);
 
 const main := fn => {

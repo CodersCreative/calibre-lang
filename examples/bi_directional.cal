@@ -7,16 +7,13 @@ impl Vector2 {
 	};
 };
 
-@overload("as")
-fn(self : Vector2) -> null!str =>
+@overload("as") fn(self : Vector2) -> null!str =>
 	return ok("x : " & self.x & ", y : " & self.y);
 
-@overload("as")
-fn(self : Vector2) -> null!int =>
+@overload("as") fn(self : Vector2) -> null!int =>
 	return ok((self.x * self.x + self.y * self.y) ** 0.5);
 
-@overload("as")
-fn(nums : <int, int>) -> null!Vector2 =>
+@overload("as") fn(nums : <int, int>) -> null!Vector2 =>
 	return ok(Vector2 { x : nums.0, y : nums.1 });
 
 type Vector3 := struct (float, float, float);
@@ -33,8 +30,7 @@ type Language := enum {
 
 type Number := struct (int);
 
-@overload("as")
-fn(num : int) -> null!Number => return ok(Number(num));
+@overload("as") fn(num : int) -> null!Number => return ok(Number(num));
 
 const going_to_err := fn -> int!Vector2 => {
 	let errored_var : Vector2!Vector2 = err(Vector2 { x : 100, y : 9000 });

@@ -5,8 +5,7 @@ import * from std::option;
 @default
 type Header := struct { data : list:<str> };
 
-@overload("[]")
-fn(self : Header, name : str) -> str? => {
+@overload("[]") fn(self : Header, name : str) -> str? => {
 	let prefix := name.trim().lowercase() & ":";
 
 	for h in self.data => {

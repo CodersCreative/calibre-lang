@@ -7,8 +7,7 @@ type MimeType := enum {
 	Custom : str
 };
 
-@overload("as")
-fn(self : MimeType) -> null!str => match self {
+@overload("as") fn(self : MimeType) -> null!str => match self {
 	.Text => return ok("text/plain"),
 	.Html => return ok("text/html"),
 	.Css => return ok("text/css"),
@@ -31,8 +30,7 @@ fn(self : MimeType) -> null!str => match self {
 	.Custom : let x => return ok(x)
 };
 
-@overload("as")
-fn(self : str) -> str!MimeType => match self.trim().lowercase() {
+@overload("as") fn(self : str) -> str!MimeType => match self.trim().lowercase() {
 	"text/plain" => return ok(MimeType.Text),
 	"text/html" => return ok(MimeType.Html),
 	"text/css" => return ok(MimeType.Css),

@@ -6,8 +6,7 @@ type HttpStatus := enum {
 	Custom : uint
 };
 
-@overload("as")
-fn(self : HttpStatus) -> null!uint => match self {
+@overload("as") fn(self : HttpStatus) -> null!uint => match self {
 	.Continue => return ok(100u),
 	.SwitchingProtocols => return ok(101u),
 	.Processing => return ok(102u),
@@ -73,8 +72,7 @@ fn(self : HttpStatus) -> null!uint => match self {
 	.Custom : let x => return ok(x)
 };
 
-@overload("as")
-fn(self : HttpStatus) -> null!str => match self {
+@overload("as") fn(self : HttpStatus) -> null!str => match self {
 	.Continue => return ok("Continue"),
 	.SwitchingProtocols => return ok("Switching Protocols"),
 	.Processing => return ok("Processing"),
@@ -147,15 +145,12 @@ fn(self : HttpStatus) -> null!str => match self {
 	.Custom : _ => return ok("")
 };
 
-@overload("as")
-fn(self : int) -> null!HttpStatus =>
+@overload("as") fn(self : int) -> null!HttpStatus =>
 	return (try self as uint => return err(null)) as HttpStatus;
 
-@overload("as")
-fn(self : byte) -> null!HttpStatus => return self as! uint as HttpStatus;
+@overload("as") fn(self : byte) -> null!HttpStatus => return self as! uint as HttpStatus;
 
-@overload("as")
-fn(self : uint) -> null!HttpStatus => match self {
+@overload("as") fn(self : uint) -> null!HttpStatus => match self {
 	100u => return ok(HttpStatus.Continue),
 	101u =>
 		return ok(HttpStatus.SwitchingProtocols),

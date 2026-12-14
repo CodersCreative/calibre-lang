@@ -1,12 +1,10 @@
 @pure
-@overload("as")
-fn<T>(self : list:<T>) -> gen:<T> => {
+@overload("as") fn<T>(self : list:<T>) -> gen:<T> => {
 	for i in len(self) => return self[i]!;
 };
 
 @pure
-@overload("as")
-fn<T>(self : list:<T>.mut) -> gen:<T.mut> => {
+@overload("as") fn<T>(self : list:<T>.mut) -> gen:<T.mut> => {
 	for i in len(self) => return self[i]!;
 };
 

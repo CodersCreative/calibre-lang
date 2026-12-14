@@ -135,19 +135,15 @@ impl DateParts {
 		};
 };
 
-@overload("as")
-fn(self : DateTime) -> null!Duration => return ok(Duration { ms : self.ms });
+@overload("as") fn(self : DateTime) -> null!Duration => return ok(Duration { ms : self.ms });
 
-@overload("as")
-fn(self : DateTime) -> null!DateParts =>
+@overload("as") fn(self : DateTime) -> null!DateParts =>
 	return ok(DateParts.from_unix_ms(self.ms));
 
-@overload("+")
-fn(self : DateTime, duration : Duration) -> DateTime =>
+@overload("+") fn(self : DateTime, duration : Duration) -> DateTime =>
 	return DateTime { ms : self.ms + duration.ms };
 
-@overload("-")
-fn(self : DateTime, duration : Duration) -> DateTime =>
+@overload("-") fn(self : DateTime, duration : Duration) -> DateTime =>
 	return DateTime { ms : self.ms - duration.ms };
 
 impl DateTime {

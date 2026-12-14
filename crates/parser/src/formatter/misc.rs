@@ -111,7 +111,7 @@ impl AstFormatting for StandaloneTag {
     }
 }
 
-pub const INLINE_TAGS: &[&str] = &["embed"];
+pub const INLINE_TAGS: &[&str] = &["embed", "overload"];
 
 impl AstFormatting for AstTag {
     type PreFormat = ();

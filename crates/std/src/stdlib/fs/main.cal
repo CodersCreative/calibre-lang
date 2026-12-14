@@ -3,8 +3,7 @@ import DateTime from std::time;
 type Path := struct { inner : host };
 
 @pure
-@overload("as")
-fn(self : Path) -> null!str => return ok(path_as_str(self.inner));
+@overload("as") fn(self : Path) -> null!str => return ok(path_as_str(self.inner));
 
 type File := struct { inner : host };
 type DirEntry := struct { inner : host };

@@ -1,16 +1,13 @@
 @pure
-@overload("as")
-fn(self : str) -> gen:<char> => {
+@overload("as") fn(self : str) -> gen:<char> => {
 	for i in len(self) => return self[i]!;
 };
 
 @pure
-@overload("as")
-fn(self : str) -> null!list:<byte> => return ok(to_bytes(self));
+@overload("as") fn(self : str) -> null!list:<byte> => return ok(to_bytes(self));
 
 @pure
-@overload("as")
-fn(self : list:<byte>) -> str!str => return from_bytes(self);
+@overload("as") fn(self : list:<byte>) -> str!str => return from_bytes(self);
 
 impl char {
 	@pure

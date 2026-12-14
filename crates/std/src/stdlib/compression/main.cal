@@ -8,16 +8,14 @@ type CompressionFormat := enum {
 };
 
 @pure
-@overload("as")
-fn(self : CompressionFormat) -> null!int => match self {
+@overload("as") fn(self : CompressionFormat) -> null!int => match self {
 	.Gzip => return ok(0),
 	.Zlib => return ok(1),
 	.Deflate => return ok(2)
 };
 
 @pure
-@overload("as")
-fn(self : CompressionFormat) -> null!str => match self {
+@overload("as") fn(self : CompressionFormat) -> null!str => match self {
 	.Gzip => return ok("gzip"),
 	.Zlib => return ok("zlib"),
 	.Deflate => return ok("deflate")

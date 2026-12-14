@@ -63,72 +63,59 @@ impl SqlValue {
 };
 
 @pure
-@overload("as")
-fn(value : null) -> null!SqlValue => return ok(SqlValue.Null);
+@overload("as") fn(value : null) -> null!SqlValue => return ok(SqlValue.Null);
 
 @pure
-@overload("as")
-fn(value : bool) -> null!SqlValue => return ok(SqlValue.Bool : value);
+@overload("as") fn(value : bool) -> null!SqlValue => return ok(SqlValue.Bool : value);
 
 @pure
-@overload("as")
-fn(value : int) -> null!SqlValue => return ok(SqlValue.Int : value);
+@overload("as") fn(value : int) -> null!SqlValue => return ok(SqlValue.Int : value);
 
 @pure
-@overload("as")
-fn(value : uint) -> null!SqlValue => return ok(SqlValue.UInt : value);
+@overload("as") fn(value : uint) -> null!SqlValue => return ok(SqlValue.UInt : value);
 
 @pure
-@overload("as")
-fn(value : float) -> null!SqlValue => return ok(SqlValue.Float : value);
+@overload("as") fn(value : float) -> null!SqlValue => return ok(SqlValue.Float : value);
 
 @pure
-@overload("as")
-fn(value : str) -> null!SqlValue => return ok(SqlValue.Str : value);
+@overload("as") fn(value : str) -> null!SqlValue => return ok(SqlValue.Str : value);
 
 @pure
-@overload("as")
-fn(value : list:<byte>) -> null!SqlValue => return ok(SqlValue.Bytes : value);
+@overload("as") fn(value : list:<byte>) -> null!SqlValue => return ok(SqlValue.Bytes : value);
 
 @pure
-@overload("as")
-fn(self : SqlValue) -> str!bool => match self {
+@overload("as") fn(self : SqlValue) -> str!bool => match self {
 	.Bool : let value => return ok(value),
 	_ => return err("sql value is not a bool")
 };
 
 @pure
-@overload("as")
-fn(self : SqlValue) -> str!int => match self {
+@overload("as") fn(self : SqlValue) -> str!int => match self {
 	.Int : let value => return ok(value),
 	_ => return err("sql value is not an int")
 };
 
 @pure
-@overload("as")
-fn(self : SqlValue) -> str!uint => match self {
+@overload("as") fn(self : SqlValue) -> str!uint => match self {
 	.UInt : let value => return ok(value),
 	_ => return err("sql value is not a uint")
 };
 
 @pure
-@overload("as")
-fn(self : SqlValue) -> str!float => match self {
+@overload("as") fn(self : SqlValue) -> str!float => match self {
 	.Float : let value => return ok(value),
 	_ => return err("sql value is not a float")
 };
 
 @pure
-@overload("as")
-fn(self : SqlValue) -> str!str => match self {
+@overload("as") fn(self : SqlValue) -> str!str => match self {
 	.Str : let value => return ok(value),
 	_ =>
 		return err("sql value is not a string")
 };
 
 @pure
-@overload("as")
-fn(self : SqlValue) -> str!list:<byte> => match self {
+@overload("as") fn(self : SqlValue) -> str!list:<byte> => match self {
 	.Bytes : let value => return ok(value),
 	_ => return err("sql value is not a blob")
 };

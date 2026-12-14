@@ -14,8 +14,7 @@ type HttpMethod := enum {
 	Custom : str
 };
 
-@overload("as")
-fn(self : HttpMethod) -> null!str => match self {
+@overload("as") fn(self : HttpMethod) -> null!str => match self {
 	.Get => return ok("GET"),
 	.Head => return ok("HEAD"),
 	.Post => return ok("POST"),
@@ -28,8 +27,7 @@ fn(self : HttpMethod) -> null!str => match self {
 	.Custom : let x => return ok(x)
 };
 
-@overload("as")
-fn(self : str) -> str!HttpMethod => match self.trim() {
+@overload("as") fn(self : str) -> str!HttpMethod => match self.trim() {
 	"GET" => return ok(HttpMethod.Get),
 	"HEAD" => return ok(HttpMethod.Head),
 	"POST" => return ok(HttpMethod.Post),

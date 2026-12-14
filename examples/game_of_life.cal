@@ -93,11 +93,9 @@ impl Grid {
 		};
 };
 
-@overload("[]")
-fn(self : Grid, index : int) -> list:<bool>? => return self.grid[index];
+@overload("[]") fn(self : Grid, index : int) -> list:<bool>? => return self.grid[index];
 
-@overload("as")
-const grid_to_str := fn(self : Grid) -> null!str => {
+@overload("as") const grid_to_str := fn(self : Grid) -> null!str => {
 	let mut text := "";
 
 	for row in self.rows => {
