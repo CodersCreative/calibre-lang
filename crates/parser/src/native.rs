@@ -1120,6 +1120,52 @@ impl ParserDataType {
                     ],
                     ParserInnerType::Null,
                 ),
+                #[cfg(feature = "native")]
+                (
+                    "database.sqlite_connect",
+                    vec![ParserInnerType::Str],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Host)),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "database.sqlite_close",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Null)),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "database.sqlite_execute",
+                    vec![
+                        ParserInnerType::Host,
+                        ParserInnerType::Str,
+                        ParserInnerType::Dynamic,
+                        ParserInnerType::Dynamic,
+                    ],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Dynamic)),
+                    },
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "database.sqlite_query",
+                    vec![
+                        ParserInnerType::Host,
+                        ParserInnerType::Str,
+                        ParserInnerType::Dynamic,
+                        ParserInnerType::Dynamic,
+                    ],
+                    ParserInnerType::Result {
+                        err: Box::new(Self::native_type(ParserInnerType::Str)),
+                        ok: Box::new(Self::native_type(ParserInnerType::Dynamic)),
+                    },
+                ),
             ];
 
             lst.into_iter()

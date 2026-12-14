@@ -3,6 +3,8 @@ import * from std::net::http;
 import * from std::time;
 import Context from std::context;
 import JsonValue from std::json;
+import * from std::database::sql;
+import * from std::database::drivers::sqlite;
 
 const log_request :=
 	fn(
@@ -84,9 +86,70 @@ const file_download :=
 		return ok(HttpResponse.new(HttpStatus.BadRequest, "missing path"));
 	};
 
+const notes_list :=
+	fn(
+		ctx : Context,
+		req : HttpRequest
+	) -> str!HttpResponse => {
+		let db : SqlConnection:<Sqlite>? = ctx.value("db");
+
+		if let .Some : mut conn <- db => {
+			let result :=
+				try conn.query(ctx, "SELECT body FROM notes ORDER BY id") : e => panic(e);
+
+			let mut out := "";
+
+			for row in result.rows => out &= row[0]!.stringify() & "\n";
+
+			return ok(HttpResponse.new(HttpStatus.OK, out).with_content_type(MimeType.Text));
+		};
+
+		return ok(HttpResponse.new(HttpStatus.InternalServerError, "no db"));
+	};
+
+const notes_add :=
+	fn(
+		ctx : Context,
+		req : HttpRequest
+	) -> str!HttpResponse => {
+		let db : SqlConnection:<Sqlite>? = ctx.value("db");
+
+		if let .Some : mut conn <- db => {
+			let result := try conn.execute(
+				ctx,
+				"INSERT INTO notes (body) VALUES (?)",
+				[SqlValue.Str : req.body]
+			) : e => panic(e);
+
+			if let .Some : let id <- result.last_insert_id => return ok(
+				HttpResponse.new(HttpStatus.OK, "added note " & (id as! int) as! str).with_content_type(
+					MimeType.Text
+				)
+			);
+
+			return ok(
+				HttpResponse.new(HttpStatus.OK, "added note").with_content_type(MimeType.Text)
+			);
+		};
+
+		return ok(HttpResponse.new(HttpStatus.InternalServerError, "no db"));
+	};
+
 const main :=
 	fn => {
 		let ctx := Context.default();
+
+		let mut db := try Sqlite.connect(ctx, ":memory:") : e => panic(e);
+		
+		try db.execute(ctx, "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)") : e => panic(e);
+
+		try db.execute(
+			ctx,
+			"INSERT INTO notes (body) VALUES (?)",
+			[SqlValue.Str : "seeded note"]
+		) : e => panic(e);
+
+		let ctx := ctx.with_value("db", db);
 
 		let router :=
 			Router.default().use(log_request).all("/chunked", chunked).post("/echo", echo).get(
@@ -98,6 +161,12 @@ const main :=
 			).get(
 				"/users/:id",
 				user_profile
+			).get(
+				"/notes",
+				notes_list
+			).post(
+				"/notes",
+				notes_add
 			).get(
 				"/files/*",
 				file_download
@@ -163,6 +232,15 @@ const main :=
 
 		let resp := try client.get(ctx, "/users/john%20doe") : e => panic(e);
 		print("decoded => " & resp.body);
+
+		let resp := try client.get(ctx, "/notes") : e => panic(e);
+		print("notes list => " & resp.body);
+
+		let resp := try client.post(ctx, "/notes", "second note") : e => panic(e);
+		print("notes add => " & resp.body);
+
+		let resp := try client.get(ctx, "/notes") : e => panic(e);
+		print("notes list => " & resp.body);
 
 		let resp := try client.get(ctx, "/static/") : e => panic(e);
 		print("static index => " & resp.body);

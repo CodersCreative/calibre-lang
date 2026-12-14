@@ -1,0 +1,36 @@
+import Context from std::context;
+import * from std::database::sql;
+
+type Sqlite := struct { inner : host };
+
+const driver : SqlDriver:<Sqlite> = SqlDriver:<Sqlite> {
+	name : "sqlite",
+	connect : fn(ctx : Context, dsn : str) -> str!Sqlite => {
+		let inner : host = try sqlite_connect(dsn);
+		return ok(Sqlite { inner });
+	},
+	close : fn(
+		ctx : Context, state : Sqlite.mut
+	) -> str!null => return sqlite_close(state.inner),
+	execute : fn(
+		ctx : Context, state : Sqlite.mut, sql : str, params : SqlParams
+	) -> str!SqlResult => return sqlite_execute(
+		state.inner,
+		sql,
+		params,
+		SqlValue.Null
+	),
+	query : fn(
+		ctx : Context, state : Sqlite.mut, sql : str, params : SqlParams
+	) -> str!SqlResult => return sqlite_query(
+		state.inner,
+		sql,
+		params,
+		SqlValue.Null
+	)
+};
+
+impl Sqlite {
+	const connect := fn(ctx : Context, dsn : str) -> str!SqlConnection:<Sqlite> =>
+		return SqlConnection:<Sqlite>.connect(ctx, driver, dsn);
+};

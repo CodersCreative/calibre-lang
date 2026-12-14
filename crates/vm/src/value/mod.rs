@@ -523,6 +523,18 @@ impl RuntimeValue {
         })
     }
 
+    pub fn get_enum_type_key(self, env: &VM) -> Option<TypeKey> {
+        if let Ok(RuntimeValue::Enum(key, _, _)) = env.resolve_value(self.clone()) {
+            return Some(key);
+        }
+
+        None
+    }
+
+    pub fn enum_value(key: TypeKey, variant: usize, payload: Option<RuntimeValue>) -> RuntimeValue {
+        RuntimeValue::Enum(key, variant, payload.map(ValueSlot::new))
+    }
+
     pub fn json(value: JsonValue) -> RuntimeValue {
         RuntimeValue::Host(Arc::new(Mutex::new(JsonHost { value })))
     }

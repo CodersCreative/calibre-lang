@@ -960,8 +960,9 @@ impl MirLowering for AstReturn {
 
                         Some(Box::new(MiddleNode::new(
                             MiddleNodeType::ScopeDeclaration(MirScopeDecl {
-                                body: value
-                                    .map(|identifier| MiddleNode {
+                                body: lst
+                                    .into_iter()
+                                    .chain(value.map(|identifier| MiddleNode {
                                         node_type: MiddleNodeType::Emit(MirEmit {
                                             value: Box::new(MiddleNode {
                                                 node_type: MiddleNodeType::Move(MirMove {
@@ -971,9 +972,7 @@ impl MirLowering for AstReturn {
                                             }),
                                         }),
                                         span,
-                                    })
-                                    .into_iter()
-                                    .chain(lst.into_iter())
+                                    }))
                                     .collect(),
                                 label: None,
                                 create_new_scope: false,

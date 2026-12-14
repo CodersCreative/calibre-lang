@@ -424,6 +424,26 @@ impl RuntimeValue {
                 ("json.array_new", Arc::new(stdlib::json::JsonArrayNew)),
                 ("json.array_push", Arc::new(stdlib::json::JsonArrayPush)),
                 ("json.array_set", Arc::new(stdlib::json::JsonArraySet)),
+                #[cfg(feature = "native")]
+                (
+                    "database.sqlite_connect",
+                    Arc::new(stdlib::database::SqliteConnect),
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "database.sqlite_close",
+                    Arc::new(stdlib::database::SqliteClose),
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "database.sqlite_execute",
+                    Arc::new(stdlib::database::SqliteExecute),
+                ),
+                #[cfg(feature = "native")]
+                (
+                    "database.sqlite_query",
+                    Arc::new(stdlib::database::SqliteQuery),
+                ),
             ];
 
             lst.into_iter()

@@ -1,0 +1,40 @@
+import Context from std::context;
+import * from std::database::sql;
+import * from std::database::drivers::sqlite;
+
+const main := fn => {
+	let ctx := Context.default();
+
+	let mut conn := try Sqlite.connect(ctx, ":memory:") : e => panic(e);
+
+	try conn.execute(
+		ctx,
+		"CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, age INTEGER)"
+	) : e => panic(e);
+
+	try conn.execute(
+		ctx,
+		"INSERT INTO users (name, age) VALUES (?, ?)",
+		[SqlValue.Str : "alice", SqlValue.Int : 30]
+	) : e => panic(e);
+
+	try conn.execute(
+		ctx,
+		"INSERT INTO users (name, age) VALUES (?, ?)",
+		[SqlValue.Str : "bob", SqlValue.Int : 25]
+	) : e => panic(e);
+
+	let result := try conn.query(
+		ctx,
+		"SELECT name, age FROM users WHERE age > ? ORDER BY name",
+		[SqlValue.Int : 20]
+	) : e => panic(e);
+
+	for row in result.rows => {
+		let name := row[0]! as! str;
+		let age := row[1]! as! int;
+		print(name & " is " & age as! str & " years old");
+	};
+
+	try conn.close(ctx) : e => panic(e);
+};
