@@ -3,6 +3,7 @@ import * from std::net::tcp;
 import * from std::net::uri;
 import Mutex from std::async;
 import Duration from std::time;
+import Context from std::context;
 import (Header, header_name, header_value) from header;
 import * from method;
 import * from response;
@@ -82,28 +83,46 @@ const build_request :=
 		return req;
 	};
 
-const exchange := fn(
-	stream : TcpStream, request : str, method : HttpMethod
-) -> str!HttpResponse => {
-	let _ := try stream.write(request) => return err("failed to write request");
+const exchange :=
+	fn(
+		ctx : Context,
+		stream : TcpStream,
+		request : str,
+		method : HttpMethod
+	) -> str!HttpResponse => {
+		let _ := try stream.write(ctx, request) => return err("failed to write request");
 
-	return HttpResponse.read(stream, method);
-};
-
-const connect_stream := fn(
-	host : str, port : int, use_tls : bool, connect_timeout : Duration
-) -> str!TcpStream => {
-	if use_tls => {
-		if !connect_timeout.is_zero() =>
-			return Tls.connect_timeout(host, port, connect_timeout);
-
-		return Tls.connect(host, port);
+		return HttpResponse.read(ctx, stream, method);
 	};
 
-	if !connect_timeout.is_zero() =>
-		return Tcp.connect_timeout(host, port, connect_timeout);
+const connect_stream := fn(
+	ctx : Context,
+	host : str,
+	port : int,
+	use_tls : bool,
+	connect_timeout : Duration
+) -> str!TcpStream => {
+	if let .Some : let e <- ctx.err() => return err(e);
 
-	return Tcp.connect(host, port);
+	if use_tls => {
+		if !connect_timeout.is_zero() => return Tls.connect_timeout(
+			ctx,
+			host,
+			port,
+			connect_timeout
+		);
+
+		return Tls.connect(ctx, host, port);
+	};
+
+	if !connect_timeout.is_zero() => return Tcp.connect_timeout(
+		ctx,
+		host,
+		port,
+		connect_timeout
+	);
+
+	return Tcp.connect(ctx, host, port);
 };
 
 const take_conn :=
@@ -133,6 +152,7 @@ const store_conn := fn(
 });
 
 const send_http_once := fn(
+	ctx : Context,
 	method : HttpMethod,
 	uri : Uri,
 	body : str,
@@ -146,6 +166,7 @@ const send_http_once := fn(
 		uri.host if port = default_port(uri.scheme) else uri.host & ":" & port;
 
 	let stream := try connect_stream(
+		ctx,
 		uri.host,
 		port,
 		use_tls,
@@ -164,7 +185,17 @@ const send_http_once := fn(
 		true
 	);
 
-	let resp := exchange(stream, req, method);
+	if let .Some : let e <- ctx.err() => {
+		let _ := stream.close();
+		return err(e);
+	};
+
+	let resp := exchange(
+		ctx,
+		stream,
+		req,
+		method
+	);
 
 	let _ := stream.close();
 
@@ -173,6 +204,7 @@ const send_http_once := fn(
 
 const send_pooled :=
 	fn(
+		ctx : Context,
 		client : HttpClient,
 		uri : Uri,
 		method : HttpMethod,
@@ -191,10 +223,13 @@ const send_pooled :=
 		for => {
 			attempts += 1;
 
+			if let .Some : let e <- ctx.err() => return err(e);
+
 			let mut stream := take_conn(client, key);
 
 			if stream.is_none() => {
 				let conn := try connect_stream(
+					ctx,
 					uri.host,
 					port,
 					use_tls,
@@ -217,7 +252,12 @@ const send_pooled :=
 					false
 				);
 
-				let outcome := exchange(s, req, method);
+				let outcome := exchange(
+					ctx,
+					s,
+					req,
+					method
+				);
 
 				match outcome {
 					.Ok : let resp => {
@@ -281,6 +321,7 @@ const with_redirects :=
 	};
 
 const send_http := fn(
+	ctx : Context,
 	method : HttpMethod,
 	host : str,
 	port : int,
@@ -306,6 +347,7 @@ const send_http := fn(
 		fn(
 			u : Uri, m : HttpMethod, b : str, h : Header
 		) -> str!HttpResponse => send_http_once(
+			ctx,
 			m,
 			u,
 			b,
@@ -331,6 +373,7 @@ impl Http {
 	};
 
 	const request := fn(
+		ctx : Context,
 		method : HttpMethod,
 		url : str,
 		payload : str = "",
@@ -342,6 +385,7 @@ impl Http {
 		let uri := try Uri.parse_url(url);
 
 		return send_http(
+			ctx,
 			method,
 			uri.host,
 			try uri.port => default_port(uri.scheme),
@@ -355,64 +399,80 @@ impl Http {
 		);
 	};
 
-	const get := fn(url : str) -> str!HttpResponse => return Http.request(
-		HttpMethod.Get,
-		url,
-		"",
-		Header.default()
-	);
-
-	const head := fn(url : str) -> str!HttpResponse => return Http.request(
-		HttpMethod.Head,
-		url,
-		"",
-		Header.default()
-	);
-
-	const post :=
-		fn(url payload : str  = "") -> str!HttpResponse => return Http.request(
-			HttpMethod.Post,
+	const get :=
+		fn(ctx : Context, url : str) -> str!HttpResponse => return Http.request(
+			ctx,
+			HttpMethod.Get,
 			url,
-			payload,
+			"",
 			Header.default()
 		);
 
-	const put :=
-		fn(url payload : str  = "") -> str!HttpResponse => return Http.request(
-			HttpMethod.Put,
+	const head :=
+		fn(ctx : Context, url : str) -> str!HttpResponse => return Http.request(
+			ctx,
+			HttpMethod.Head,
 			url,
-			payload,
+			"",
 			Header.default()
 		);
 
-	const patch :=
-		fn(url payload : str  = "") -> str!HttpResponse => return Http.request(
-			HttpMethod.Patch,
+	const post := fn(
+		ctx : Context, url payload : str  = ""
+	) -> str!HttpResponse => return Http.request(
+		ctx,
+		HttpMethod.Post,
+		url,
+		payload,
+		Header.default()
+	);
+
+	const put := fn(
+		ctx : Context, url payload : str  = ""
+	) -> str!HttpResponse => return Http.request(
+		ctx,
+		HttpMethod.Put,
+		url,
+		payload,
+		Header.default()
+	);
+
+	const patch := fn(
+		ctx : Context, url payload : str  = ""
+	) -> str!HttpResponse => return Http.request(
+		ctx,
+		HttpMethod.Patch,
+		url,
+		payload,
+		Header.default()
+	);
+
+	const delete :=
+		fn(ctx : Context, url : str) -> str!HttpResponse => return Http.request(
+			ctx,
+			HttpMethod.Delete,
 			url,
-			payload,
+			"",
 			Header.default()
 		);
 
-	const delete := fn(url : str) -> str!HttpResponse => return Http.request(
-		HttpMethod.Delete,
-		url,
-		"",
-		Header.default()
-	);
+	const options :=
+		fn(ctx : Context, url : str) -> str!HttpResponse => return Http.request(
+			ctx,
+			HttpMethod.Options,
+			url,
+			"",
+			Header.default()
+		);
 
-	const options := fn(url : str) -> str!HttpResponse => return Http.request(
-		HttpMethod.Options,
-		url,
-		"",
-		Header.default()
-	);
-
-	const trace := fn(url : str) -> str!HttpResponse => return Http.request(
-		HttpMethod.Trace,
-		url,
-		"",
-		Header.default()
-	);
+	const trace :=
+		fn(ctx : Context, url : str) -> str!HttpResponse => return Http.request(
+			ctx,
+			HttpMethod.Trace,
+			url,
+			"",
+			Header.default()
+		);
 };
 
 impl HttpClient {
@@ -476,11 +536,14 @@ impl HttpClient {
 	const request :=
 		fn(
 			self : HttpClient,
+			ctx : Context,
 			method : HttpMethod,
 			path : str,
 			body : str = "",
 			headers : Header = Header.default()
 		) -> str!HttpResponse => {
+			let ctx := ctx.with_cancel();
+
 			let uri : Uri =
 				if Uri.looks_like_url(path) => emit try Uri.parse_url(path) else => emit try self.uri.resolve(path);
 
@@ -493,6 +556,7 @@ impl HttpClient {
 				fn(
 					u : Uri, m : HttpMethod, b : str, h : Header
 				) -> str!HttpResponse => send_pooled(
+					ctx,
 					self,
 					u,
 					m,
@@ -502,58 +566,106 @@ impl HttpClient {
 			);
 		};
 
-	const get := fn(self : HttpClient, path : str) -> str!HttpResponse =>
-		return self.request(HttpMethod.Get, path, "");
-
-	const head := fn(self : HttpClient, path : str) -> str!HttpResponse =>
-		return self.request(HttpMethod.Head, path, "");
-
-	const post :=
-		fn(self : HttpClient, path body : str  = "") -> str!HttpResponse =>
-			return self.request(HttpMethod.Post, path, body);
-
-	const put := fn(self : HttpClient, path body : str  = "") -> str!HttpResponse =>
-		return self.request(HttpMethod.Put, path, body);
-
-	const patch :=
-		fn(self : HttpClient, path body : str  = "") -> str!HttpResponse =>
-			return self.request(HttpMethod.Patch, path, body);
-
-	const delete := fn(self : HttpClient, path : str) -> str!HttpResponse =>
-		return self.request(HttpMethod.Delete, path, "");
-
-	const options := fn(self : HttpClient, path : str) -> str!HttpResponse =>
-		return self.request(HttpMethod.Options, path, "");
-
-	const trace := fn(self : HttpClient, path : str) -> str!HttpResponse =>
-		return self.request(HttpMethod.Trace, path, "");
-};
-
-const request_headers := fn(method url body headers : str) -> str!str => {
-	let parsed := try Uri.parse_url(url);
-	let use_tls := parsed.scheme = "https";
-
-	let mut port := default_port(parsed.scheme);
-
-	if let .Some : let p <- parsed.port => port := p;
-
-	let mut data := list:<str>[];
-
-	for line in headers.split("\n") => {
-		let trimmed := line.trim();
-
-		if len(trimmed) > 0u => data <<= trimmed;
-	};
-
-	let resp := try send_http(
-		method as! HttpMethod,
-		parsed.host,
-		port,
-		parsed.http_target(),
-		body,
-		Header { data },
-		use_tls
+	const get := fn(
+		self : HttpClient, ctx : Context, path : str
+	) -> str!HttpResponse => return self.request(
+		ctx,
+		HttpMethod.Get,
+		path,
+		""
 	);
 
-	return ok(resp.body);
+	const head := fn(
+		self : HttpClient, ctx : Context, path : str
+	) -> str!HttpResponse => return self.request(
+		ctx,
+		HttpMethod.Head,
+		path,
+		""
+	);
+
+	const post := fn(
+		self : HttpClient, ctx : Context, path body : str  = ""
+	) -> str!HttpResponse => return self.request(
+		ctx,
+		HttpMethod.Post,
+		path,
+		body
+	);
+
+	const put := fn(
+		self : HttpClient, ctx : Context, path body : str  = ""
+	) -> str!HttpResponse => return self.request(
+		ctx,
+		HttpMethod.Put,
+		path,
+		body
+	);
+
+	const patch := fn(
+		self : HttpClient, ctx : Context, path body : str  = ""
+	) -> str!HttpResponse => return self.request(
+		ctx,
+		HttpMethod.Patch,
+		path,
+		body
+	);
+
+	const delete := fn(
+		self : HttpClient, ctx : Context, path : str
+	) -> str!HttpResponse => return self.request(
+		ctx,
+		HttpMethod.Delete,
+		path,
+		""
+	);
+
+	const options := fn(
+		self : HttpClient, ctx : Context, path : str
+	) -> str!HttpResponse => return self.request(
+		ctx,
+		HttpMethod.Options,
+		path,
+		""
+	);
+
+	const trace := fn(
+		self : HttpClient, ctx : Context, path : str
+	) -> str!HttpResponse => return self.request(
+		ctx,
+		HttpMethod.Trace,
+		path,
+		""
+	);
 };
+
+const request_headers :=
+	fn(ctx : Context, method url body headers : str) -> str!str => {
+		let parsed := try Uri.parse_url(url);
+		let use_tls := parsed.scheme = "https";
+
+		let mut port := default_port(parsed.scheme);
+
+		if let .Some : let p <- parsed.port => port := p;
+
+		let mut data := list:<str>[];
+
+		for line in headers.split("\n") => {
+			let trimmed := line.trim();
+
+			if len(trimmed) > 0u => data <<= trimmed;
+		};
+
+		let resp := try send_http(
+			ctx,
+			method as! HttpMethod,
+			parsed.host,
+			port,
+			parsed.http_target(),
+			body,
+			Header { data },
+			use_tls
+		);
+
+		return ok(resp.body);
+	};

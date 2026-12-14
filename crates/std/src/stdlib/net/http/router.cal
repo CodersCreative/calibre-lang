@@ -1,13 +1,14 @@
 import * from std::str;
+import Context from std::context;
 import * from request;
 import * from response;
 import * from status;
 import HttpMethod from method;
 import * from static;
 
-type Handler := fn(HttpRequest) -> str!HttpResponse;
-type HandlerWithStream := fn(HttpRequest, TcpStream) -> str!null;
-type Middleware := fn(HttpRequest, Handler) -> str!HttpResponse;
+type Handler := fn(Context, HttpRequest) -> str!HttpResponse;
+type HandlerWithStream := fn(Context, HttpRequest, TcpStream) -> str!null;
+type Middleware := fn(Context, HttpRequest, Handler) -> str!HttpResponse;
 
 type Route := struct { method : list:<HttpMethod>, segments : list:<str>, handler : Handler };
 
@@ -182,26 +183,34 @@ impl Router {
 		};
 	};
 
-	const dispatch := fn(
-		self : Self, req : HttpRequest, route : Route, mut rest : list:<Middleware>
-	) -> str!HttpResponse => {
-		let middleware := rest.pop_front();
+	const dispatch :=
+		fn(
+			self : Self,
+			ctx : Context,
+			req : HttpRequest,
+			route : Route,
+			mut rest : list:<Middleware>
+		) -> str!HttpResponse => {
+			let middleware := rest.pop_front();
 
-		if let .Some : let middleware <- middleware => {
-			let cont := fn(r : HttpRequest) -> str!HttpResponse => return Router.dispatch(
-				self,
-				r,
-				route,
-				rest
-			);
+			if let .Some : let middleware <- middleware => {
+				let cont :=
+					fn(c : Context, r : HttpRequest) -> str!HttpResponse => return Router.dispatch(
+						self,
+						c,
+						r,
+						route,
+						rest
+					);
 
-			return middleware(req, cont);
-		} else => return route.handler(req);
-	};
+				return middleware(ctx, req, cont);
+			} else => return route.handler(ctx, req);
+		};
 
 	const handle :=
 		fn(
 			self : Self,
+			ctx : Context,
 			mut req : HttpRequest
 		) -> str!HttpResponse => {
 			let mut allowed := list:<str>[];
@@ -218,6 +227,7 @@ impl Router {
 
 					return Router.dispatch(
 						self,
+						ctx,
 						req,
 						route,
 						self.middlewares
@@ -241,6 +251,7 @@ impl Router {
 
 				return Router.dispatch(
 					self,
+					ctx,
 					req,
 					route,
 					self.middlewares
@@ -254,14 +265,16 @@ impl Router {
 				req.segments := req.segments[len(mount.segments)..len(req.segments)]!;
 				req.params := list:<str>[];
 
-				let handler :=
-					fn(r : HttpRequest) -> str!HttpResponse => return mount.router.handle(r);
+				let handler := fn(
+					c : Context, r : HttpRequest
+				) -> str!HttpResponse => return mount.router.handle(c, r);
 
 				let route :=
 					Route { method : list:<HttpMethod>[], segments : list:<str>[], handler };
 
 				return Router.dispatch(
 					self,
+					ctx,
 					req,
 					route,
 					self.middlewares
@@ -278,13 +291,15 @@ impl Router {
 			for s in self.statics => {
 				if !path_matches_prefix(req.path, s.prefix) => continue;
 
-				let handler := fn(r : HttpRequest) -> str!HttpResponse => return s.serve(r);
+				let handler :=
+					fn(c : Context, r : HttpRequest) -> str!HttpResponse => return s.serve(r);
 
 				let route :=
 					Route { method : list:<HttpMethod>[], segments : list:<str>[], handler };
 
 				return Router.dispatch(
 					self,
+					ctx,
 					req,
 					route,
 					self.middlewares

@@ -1,6 +1,7 @@
 import * from std::str;
 import * from std::net::tcp;
 import * from std::compression;
+import Context from std::context;
 import (DateTime, HTTP_DATE_FORMAT) from std::time;
 import * from header;
 import * from body;
@@ -22,14 +23,15 @@ const chunk_body :=
 
 impl TcpStream {
 	const read_framed_bytes :=
-		fn(self : TcpStream, headers : Header) -> str!list:<byte> => {
-			if headers.is_chunked() => return self.read_chunked_bytes();
+		fn(self : TcpStream, ctx : Context, headers : Header) -> str!list:<byte> => {
+			if headers.is_chunked() => return self.read_chunked_bytes(ctx);
 
 			let n := try headers.body_length();
 
-			if let .Some : let size <- n => return self.read_exact_bytes(size);
+			if let .Some : let size <- n =>
+				return self.read_exact_bytes(ctx, size);
 
-			return self.read_close_delimited_bytes();
+			return self.read_close_delimited_bytes(ctx);
 		};
 };
 
@@ -100,10 +102,11 @@ impl HttpResponse {
 
 	const read :=
 		fn(
+			ctx : Context,
 			stream : TcpStream,
 			method : HttpMethod = HttpMethod.Get
 		) -> str!HttpResponse => {
-			let status_line := try stream.read_line() =>
+			let status_line := try stream.read_line(ctx) =>
 				return err("failed to read status line");
 
 			let tokens := non_empty_tokens(status_line.trim());
@@ -122,12 +125,12 @@ impl HttpResponse {
 			let status : HttpStatus = code as! HttpStatus;
 
 			if code >= 100u && code < 200u && code != 101u =>
-				return HttpResponse.read(stream, method);
+				return HttpResponse.read(ctx, stream, method);
 
 			let mut headers := list:<str>[];
 
 			for => {
-				let line := try stream.read_line() => return err("failed to read header");
+				let line := try stream.read_line(ctx) => return err("failed to read header");
 
 				let line := line.trim();
 
@@ -150,19 +153,19 @@ impl HttpResponse {
 
 				if is_supported_encoding(encoding) => {
 					let bytes :=
-						try stream.read_framed_bytes(headers) => return err("failed to read body");
+						try stream.read_framed_bytes(ctx, headers) => return err("failed to read body");
 
 					let decoded := try Compression.decompress_any(bytes);
 
 					body := try decoded as str =>
 						return err("decompressed body is not valid utf-8");
-				} else if headers.is_chunked() => body := try stream.read_chunked() =>
+				} else if headers.is_chunked() => body := try stream.read_chunked(ctx) =>
 					return err("failed to read chunked body") else => {
 					let n := try headers.body_length();
 
 					if let .Some : let size <- n =>
-						body := try stream.read_exact(size) => return err("failed to read body") else =>
-						body := try stream.read_close_delimited() => return err("failed to read body");
+						body := try stream.read_exact(ctx, size) => return err("failed to read body") else => body :=
+						try stream.read_close_delimited(ctx) => return err("failed to read body");
 				};
 			};
 
@@ -218,44 +221,44 @@ impl HttpResponse {
 
 	const build := fn(self : Self) -> str => return self.build_for(HttpMethod.Get);
 
-	const write :=
-		fn(
-			self : Self,
-			stream : TcpStream,
-			method : HttpMethod = HttpMethod.Get
-		) -> str!uint => {
-			if let .Some : let bytes <- self.body_bytes => {
-				let head := self.head_for(len(bytes));
+	const write := fn(
+		self : Self,
+		ctx : Context,
+		stream : TcpStream,
+		method : HttpMethod = HttpMethod.Get
+	) -> str!uint => {
+		if let .Some : let bytes <- self.body_bytes => {
+			let head := self.head_for(len(bytes));
 
-				if self.status.has_no_body(method) => {
-					let n : uint = try tcp_write(stream.inner, head);
-					return ok(n);
-				};
-
-				let mut n : uint = try tcp_write(stream.inner, head);
-
-				if self.headers.is_chunked() => {
-					let h : uint =
-						try tcp_write(stream.inner, format_digits(len(bytes), 16u, HEX_DIGITS) & "\r\n");
-
-					n += h;
-
-					let b : uint = try tcp_write_bytes(stream.inner, bytes);
-					n += b;
-
-					let t : uint = try tcp_write(stream.inner, "\r\n0\r\n\r\n");
-					n += t;
-
-					return ok(n);
-				};
-
-				let b : uint = try tcp_write_bytes(stream.inner, bytes);
-				return ok(n + b);
+			if self.status.has_no_body(method) => {
+				let n : uint = try stream.write(ctx, head);
+				return ok(n);
 			};
 
-			let n : uint = try tcp_write(stream.inner, self.build_for(method));
-			return ok(n);
+			let mut n : uint = try stream.write(ctx, head);
+
+			if self.headers.is_chunked() => {
+				let h : uint =
+					try stream.write(ctx, format_digits(len(bytes), 16u, HEX_DIGITS) & "\r\n");
+
+				n += h;
+
+				let b : uint = try stream.write_bytes(ctx, bytes);
+				n += b;
+
+				let t : uint = try stream.write(ctx, "\r\n0\r\n\r\n");
+				n += t;
+
+				return ok(n);
+			};
+
+			let b : uint = try stream.write_bytes(ctx, bytes);
+			return ok(n + b);
 		};
+
+		let n : uint = try stream.write(ctx, self.build_for(method));
+		return ok(n);
+	};
 
 	@pure
 	const is_informational := fn(self : Self) -> bool => {

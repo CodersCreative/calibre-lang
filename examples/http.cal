@@ -1,46 +1,70 @@
 import * from std::net::tcp;
 import * from std::net::http;
 import * from std::time;
+import Context from std::context;
 import JsonValue from std::json;
 
 const log_request :=
 	fn(
+		ctx : Context,
 		req : HttpRequest,
 		next : Handler
 	) -> str!HttpResponse => {
+		let ctx := ctx.with_value("request_id", req.path);
+
 		print(
 			"server saw => " & req.method & " " & req.path & (if len(req.query) > 0u => "?" & req.query else => "")
 		);
 
-		return next(req);
+		return next(ctx, req);
 	};
 
 const chunked :=
-	fn(req : HttpRequest) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "a\nb\nc").with_chunked().with_content_type(
+	fn(
+		ctx : Context,
+		req : HttpRequest
+	) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "a\nb\nc").with_chunked().with_content_type(
 		MimeType.Text
 	));
 
 const echo :=
-	fn(req : HttpRequest) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "echo:" & req.body).with_content_type(
+	fn(
+		ctx : Context,
+		req : HttpRequest
+	) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "echo:" & req.body).with_content_type(
 		MimeType.Text
 	));
 
 const head :=
-	fn(req : HttpRequest) -> str!HttpResponse => return ok(
+	fn(
+		ctx : Context,
+		req : HttpRequest
+	) -> str!HttpResponse => return ok(
 		HttpResponse.new(HttpStatus.OK, "this body is never sent for HEAD").with_content_type(
 			MimeType.Text
 		)
 	);
 
 const hello :=
-	fn(req : HttpRequest) -> str!HttpResponse => return ok(
-		HttpResponse.new(HttpStatus.OK, "hello from calibre http server").with_content_type(
-			MimeType.Text
-		)
-	);
+	fn(
+		ctx : Context,
+		req : HttpRequest
+	) -> str!HttpResponse => {
+		if let .Some : let id <- ctx.value("request_id") =>
+			print("hello handler request_id: " & id);
+
+		return ok(
+			HttpResponse.new(HttpStatus.OK, "hello from calibre http server").with_content_type(
+				MimeType.Text
+			)
+		);
+	};
 
 const user_profile :=
-	fn(req : HttpRequest) -> str!HttpResponse => {
+	fn(
+		ctx : Context,
+		req : HttpRequest
+	) -> str!HttpResponse => {
 		if let .Some : let id <- req.param("id") => return ok(HttpResponse.new(HttpStatus.OK, "user id = " & id).with_content_type(
 			MimeType.Text
 		));
@@ -49,7 +73,10 @@ const user_profile :=
 	};
 
 const file_download :=
-	fn(req : HttpRequest) -> str!HttpResponse => {
+	fn(
+		ctx : Context,
+		req : HttpRequest
+	) -> str!HttpResponse => {
 		if let .Some : let rest <- req.param("*") => return ok(HttpResponse.new(HttpStatus.OK, "serving: " & rest).with_content_type(
 			MimeType.Text
 		));
@@ -59,6 +86,8 @@ const file_download :=
 
 const main :=
 	fn => {
+		let ctx := Context.default();
+
 		let router :=
 			Router.default().use(log_request).all("/chunked", chunked).post("/echo", echo).get(
 				"/echo",
@@ -89,82 +118,86 @@ const main :=
 
 		let listener := try Tcp.listen("127.0.0.1", 41001) : e => panic(e);
 
-		let _ := spawn =>
-			try Http.serve_router(listener, router, ServeOptions.default()) : e => panic(e);
+		let _ := spawn => try Http.serve_router(
+			ctx,
+			listener,
+			router,
+			ServeOptions.default()
+		) : e => panic(e);
 
 		Duration.from_ms(100).sleep();
 
-		let sock := try Tcp.connect("127.0.0.1", 41001) : e => panic(e);
+		let sock := try Tcp.connect(ctx, "127.0.0.1", 41001) : e => panic(e);
 		let req :=
 			"GET /raw?q=1 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
 
-		let _ := try sock.write(req) : e => panic(e);
-		let raw := try sock.read(4096) : e => panic(e);
+		let _ := try sock.write(ctx, req) : e => panic(e);
+		let raw := try sock.read(ctx, 4096) : e => panic(e);
 		print("raw response => " & raw);
 		try sock.close() : e => panic(e);
 
 		let client := Http.client("127.0.0.1", 41001);
 		print("base url => " & client.uri);
 
-		let resp := try client.get("/") : e => panic(e);
+		let resp := try client.get(ctx, "/") : e => panic(e);
 
 		print("client get => " & (resp.status as! uint) & " " & resp.body);
 
-		let resp := try client.post("/echo", "payload-123") : e => panic(e);
+		let resp := try client.post(ctx, "/echo", "payload-123") : e => panic(e);
 
 		print("client post => " & resp.body);
 
-		let resp := try client.get("/chunked") : e => panic(e);
+		let resp := try client.get(ctx, "/chunked") : e => panic(e);
 		print("chunked => " & resp.body);
 
-		let resp := try client.head("/head") : e => panic(e);
+		let resp := try client.head(ctx, "/head") : e => panic(e);
 		print(
 			"head => status " & (resp.status as! uint) & " body len " & len(resp.body)
 		);
 
-		let resp := try client.get("/users/42") : e => panic(e);
+		let resp := try client.get(ctx, "/users/42") : e => panic(e);
 		print("param => " & resp.body);
 
-		let resp := try client.get("/files/css/site/main.css") : e => panic(e);
+		let resp := try client.get(ctx, "/files/css/site/main.css") : e => panic(e);
 		print("wildcard => " & resp.body);
 
-		let resp := try client.get("/users/john%20doe") : e => panic(e);
+		let resp := try client.get(ctx, "/users/john%20doe") : e => panic(e);
 		print("decoded => " & resp.body);
 
-		let resp := try client.get("/static/") : e => panic(e);
+		let resp := try client.get(ctx, "/static/") : e => panic(e);
 		print("static index => " & resp.body);
 
-		let resp := try client.get("/static/style.css") : e => panic(e);
+		let resp := try client.get(ctx, "/static/style.css") : e => panic(e);
 		print("static css => " & resp.body);
 
-		let resp := try client.get("/static/docs") : e => panic(e);
+		let resp := try client.get(ctx, "/static/docs") : e => panic(e);
 		print("static dir redirect => " & resp.body);
 
-		let resp := try client.get("/static/hello.txt") : e => panic(e);
+		let resp := try client.get(ctx, "/static/hello.txt") : e => panic(e);
 		print("static precompressed gzip => " & resp.body);
 
-		let resp := try client.get("/static/docs/guide.txt") : e => panic(e);
+		let resp := try client.get(ctx, "/static/docs/guide.txt") : e => panic(e);
 		print("static on-the-fly gzip => " & resp.body);
 
-		let resp := try client.head("/static/index.html") : e => panic(e);
+		let resp := try client.head(ctx, "/static/index.html") : e => panic(e);
 		print(
 			"static head => status " & (resp.status as! uint) & " body len " & len(resp.body)
 		);
 
-		let resp := try client.get("/browse/files/") : e => panic(e);
+		let resp := try client.get(ctx, "/browse/files/") : e => panic(e);
 		print("static listing => " & resp.body);
 
-		let resp := try client.get("/static/../http.cal") : e => panic(e);
+		let resp := try client.get(ctx, "/static/../http.cal") : e => panic(e);
 		print("static traversal => status " & (resp.status as! uint));
 
-		let resp := try Http.get("http://127.0.0.1:41001/echo?x=1") : e => panic(e);
+		let resp := try Http.get(ctx, "http://127.0.0.1:41001/echo?x=1") : e => panic(e);
 		print("static get => " & resp.body);
 
-		let resp := try Http.get("https://example.com/") : e => panic(e);
+		let resp := try Http.get(ctx, "https://example.com/") : e => panic(e);
 		print("https => " & (resp.status as! uint) & " " & resp.body[0..15]!);
 
 		let resp :=
-			try Http.get("https://jsonplaceholder.typicode.com/posts/1") : e => panic(e);
+			try Http.get(ctx, "https://jsonplaceholder.typicode.com/posts/1") : e => panic(e);
 
 		print(
 			"jsonplaceholder status => " & (resp.status as! uint) & " " & (resp.status as! str)
@@ -175,11 +208,11 @@ const main :=
 		let body : JsonValue = try JsonValue.parse(resp.body) : e => panic(e);
 		print("jsonplaceholder body => " & body.stringify(true));
 
-		let resp := try Http.get("https://httpbin.org/gzip") : e => panic(e);
+		let resp := try Http.get(ctx, "https://httpbin.org/gzip") : e => panic(e);
 		print("gzip status => " & (resp.status as! uint));
 		print("gzip body => " & resp.body);
 
-		let resp := try Http.get("https://httpbin.org/deflate") : e => panic(e);
+		let resp := try Http.get(ctx, "https://httpbin.org/deflate") : e => panic(e);
 		print("deflate status => " & (resp.status as! uint));
 		print("deflate body => " & resp.body);
 

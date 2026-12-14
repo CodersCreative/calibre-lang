@@ -1,7 +1,8 @@
 import * from std::str;
 import * from std::net::tcp;
-import Mutex from std::async;
+import (Mutex, Channel) from std::async;
 import * from std::time;
+import Context from std::context;
 import * from client;
 import * from request;
 import * from response;
@@ -18,166 +19,265 @@ type ServeOptions := struct {
 	tls_key : str = ""
 };
 
+const watch_listener := fn(
+	listener : TcpListener, ctx : Context, done : Channel:<str>.mut
+) => let _ := spawn =>
+	select {d <- ctx.done() => let _ := listener.close(), s <- done => null};
+
+const watch_stream := fn(stream : TcpStream, ctx : Context) => let _ := spawn =>
+	select {d <- ctx.done() => let _ := stream.close()};
+
+const with_conn_ctx :=
+	fn(ctx : Context, body : fn(Context) -> str!null) -> str!null => {
+		let ctx := ctx.with_cancel();
+		let result := body(ctx);
+		ctx.cancel();
+		return result;
+	};
+
+const with_server_done := fn(
+	ctx : Context, listener : TcpListener, body : fn -> str!null
+) -> str!null => {
+	let mut done := Channel:<str>.new();
+	defer done.close();
+
+	watch_listener(listener, ctx, done.mut);
+
+	return body();
+};
+
 impl Http {
-	const read_request :=
-		fn(stream : TcpStream) -> str!HttpRequest => return HttpRequest.read(stream);
+	const read_request := fn(
+		ctx : Context, stream : TcpStream
+	) -> str!HttpRequest => return HttpRequest.read(ctx, stream);
 
 	const serve_once :=
-		fn(listener : TcpListener, handler : Handler) -> str!null => {
-			let stream := try listener.accept() => return err("tcp accept failed");
+		fn(ctx : Context, listener : TcpListener, handler : Handler) -> str!null => {
+			let stream := try listener.accept(ctx) => return err("tcp accept failed");
 
-			let req := try HttpRequest.read(stream);
+			let req := try HttpRequest.read(ctx, stream);
 
-			let resp := try handler(req);
-			let _ := try resp.write(stream, req.method);
+			let resp := try handler(ctx, req);
+			let _ := try resp.write(ctx, stream, req.method);
 
 			try stream.close() => return err("tcp close failed");
 
 			return ok(null);
 		};
 
-	const serve_once_with_stream :=
-		fn(listener : TcpListener, handler : HandlerWithStream) -> str!null => {
-			let stream := try listener.accept() => return err("tcp accept failed");
+	const serve_once_with_stream := fn(
+		ctx : Context, listener : TcpListener, handler : HandlerWithStream
+	) -> str!null => {
+		let stream := try listener.accept(ctx) => return err("tcp accept failed");
 
-			let req := try HttpRequest.read(stream);
-			return handler(req, stream);
-		};
+		let req := try HttpRequest.read(ctx, stream);
+		return handler(ctx, req, stream);
+	};
 
 	const serve_connection :=
 		fn(
+			ctx : Context,
 			stream : TcpStream,
 			handler : Handler,
 			options : ServeOptions = ServeOptions.default()
-		) -> str!null => {
-			if !options.tls_cert.is_empty() => let _ := try Tls.accept(stream, options.tls_cert, options.tls_key) => {
-				try stream.close();
-				return ok(null);
-			};
+		) -> str!null => return with_conn_ctx(
+			ctx,
+			fn(ctx : Context) -> str!null => {
+				watch_stream(stream, ctx);
 
-			for => {
-				let req : HttpRequest = try HttpRequest.read(
+				if !options.tls_cert.is_empty() => let _ := try Tls.accept(
+					ctx,
 					stream,
-					options.max_body_bytes,
-					options.max_headers,
-					options.max_header_line
+					options.tls_cert,
+					options.tls_key
 				) => {
 					try stream.close();
 					return ok(null);
 				};
 
-				let mut resp : HttpResponse = try handler(req) =>
-					HttpResponse.new(HttpStatus.InternalServerError, "internal server error");
+				for => {
+					if ctx.err().is_some() => {
+						try stream.close();
+						return ok(null);
+					};
 
-				let keep_alive :=
-					req.should_keep_alive() && (resp.status as! uint) != 101u && !resp.headers.has_connection("close");
+					let ctx := ctx.with_cancel();
 
-				if (resp.status as! uint) != 101u => {
-					if !keep_alive => resp := resp.with_connection("close") else if starts_with(req.version, "HTTP/1.0") =>
-						resp := resp.with_connection("keep-alive");
+					let req : HttpRequest = try HttpRequest.read(
+						ctx,
+						stream,
+						options.max_body_bytes,
+						options.max_headers,
+						options.max_header_line
+					) => {
+						try stream.close();
+						return ok(null);
+					};
+
+					let mut resp : HttpResponse = try handler(ctx, req) =>
+						HttpResponse.new(HttpStatus.InternalServerError, "internal server error");
+
+					let keep_alive :=
+						req.should_keep_alive() && (resp.status as! uint) != 101u && !resp.headers.has_connection("close");
+
+					if (resp.status as! uint) != 101u => {
+						if !keep_alive => resp := resp.with_connection("close") else if starts_with(req.version, "HTTP/1.0") =>
+							resp := resp.with_connection("keep-alive");
+					};
+
+					let _ := try resp.write(ctx, stream, req.method) => {
+						try stream.close();
+						return ok(null);
+					};
+
+					if !keep_alive => {
+						try stream.close();
+						return ok(null);
+					};
 				};
 
-				let _ := try resp.write(stream, req.method) => {
-					try stream.close();
-					return ok(null);
-				};
+				return ok(null);
+			}
+		);
 
-				if !keep_alive => {
-					try stream.close();
-					return ok(null);
-				};
+	const serve_connection_with_stream := fn(
+		ctx : Context, stream : TcpStream, handler : HandlerWithStream
+	) -> str!null => return with_conn_ctx(ctx, fn(ctx : Context) -> str!null => {
+		watch_stream(stream, ctx);
+
+		for => {
+			if ctx.err().is_some() => {
+				try stream.close();
+				return ok(null);
 			};
 
-			return ok(null);
-		};
+			let ctx := ctx.with_cancel();
 
-	const serve_connection_with_stream :=
-		fn(stream : TcpStream, handler : HandlerWithStream) -> str!null => {
-			for => {
-				let req : HttpRequest = try HttpRequest.read(stream) => {
-					try stream.close();
-					return ok(null);
-				};
-
-				let keep_alive := req.should_keep_alive();
-
-				let _ := try handler(req, stream) => {
-					try stream.close();
-					return ok(null);
-				};
-
-				if !keep_alive => {
-					try stream.close();
-					return ok(null);
-				};
+			let req : HttpRequest = try HttpRequest.read(ctx, stream) => {
+				try stream.close();
+				return ok(null);
 			};
 
-			return ok(null);
+			let keep_alive := req.should_keep_alive();
+
+			let _ := try handler(ctx, req, stream) => {
+				try stream.close();
+				return ok(null);
+			};
+
+			if !keep_alive => {
+				try stream.close();
+				return ok(null);
+			};
 		};
+
+		return ok(null);
+	});
 
 	const serve := fn(
+		ctx : Context,
 		listener : TcpListener,
 		handler : Handler,
 		options : ServeOptions = ServeOptions.default()
-	) -> str!null => {
+	) -> str!null => return with_server_done(ctx, listener, fn -> str!null => {
 		for => {
-			let stream := try listener.accept() => return err("tcp accept failed");
-
-			let _ := Http.serve_connection(stream, handler, options);
-		};
-	};
-
-	const serve_with_stream :=
-		fn(listener : TcpListener, handler : HandlerWithStream) -> str!null => {
-			for => {
-				let stream := try listener.accept() => return err("tcp accept failed");
-
-				let _ := Http.serve_connection_with_stream(stream, handler);
+			let stream := try listener.accept(ctx) => {
+				if ctx.err().is_some() => return ok(null);
+				return err("tcp accept failed");
 			};
-		};
 
-	const serve_https := fn(
-		listener : TcpListener, handler : Handler, cert key : str
-	) -> str!null => return Http.serve(listener, handler, ServeOptions {
-		max_connections : 0,
-		max_body_bytes : 0,
-		max_headers : 0,
-		max_header_line : 0,
-		idle_timeout : Duration.from_ms(0),
-		tls_cert : cert,
-		tls_key : key
+			let _ := Http.serve_connection(
+				ctx,
+				stream,
+				handler,
+				options
+			);
+		};
 	});
 
-	const serve_https_with_stream := fn(
-		listener : TcpListener, handler : HandlerWithStream, cert key : str
-	) -> str!null => {
+	const serve_with_stream := fn(
+		ctx : Context, listener : TcpListener, handler : HandlerWithStream
+	) -> str!null => return with_server_done(ctx, listener, fn -> str!null => {
 		for => {
-			let stream := try listener.accept() => return err("tcp accept failed");
+			let stream := try listener.accept(ctx) => {
+				if ctx.err().is_some() => return ok(null);
+				return err("tcp accept failed");
+			};
 
-			let _ := try Tls.accept(stream, cert, key) => {
+			let _ := Http.serve_connection_with_stream(ctx, stream, handler);
+		};
+	});
+
+	const serve_https := fn(
+		ctx : Context, listener : TcpListener, handler : Handler, cert key : str
+	) -> str!null => return Http.serve(
+		ctx,
+		listener,
+		handler,
+		ServeOptions {
+			max_connections : 0,
+			max_body_bytes : 0,
+			max_headers : 0,
+			max_header_line : 0,
+			idle_timeout : Duration.from_ms(0),
+			tls_cert : cert,
+			tls_key : key
+		}
+	);
+
+	const serve_https_with_stream := fn(
+		ctx : Context,
+		listener : TcpListener,
+		handler : HandlerWithStream,
+		cert : str,
+		key : str
+	) -> str!null => return with_server_done(ctx, listener, fn -> str!null => {
+		for => {
+			let stream := try listener.accept(ctx) => {
+				if ctx.err().is_some() => return ok(null);
+				return err("tcp accept failed");
+			};
+
+			let _ := try Tls.accept(
+				ctx,
+				stream,
+				cert,
+				key
+			) => {
 				let _ := stream.close();
 				continue;
 			};
 
-			let _ := Http.serve_connection_with_stream(stream, handler);
+			let _ := Http.serve_connection_with_stream(ctx, stream, handler);
 		};
-	};
+	});
 
-	const serve_router := fn(
-		listener : TcpListener, router : Router, options : ServeOptions
-	) -> str!null => return Http.serve_concurrent(
-		listener,
-		fn(req : HttpRequest) -> str!HttpResponse => router.handle(req),
-		options
-	);
+	const serve_router :=
+		fn(
+			ctx : Context,
+			listener : TcpListener,
+			router : Router,
+			options : ServeOptions
+		) -> str!null => return Http.serve_concurrent(
+			ctx,
+			listener,
+			fn(c : Context, req : HttpRequest) -> str!HttpResponse => router.handle(c, req),
+			options
+		);
 
 	const serve_concurrent := fn(
-		listener : TcpListener, handler : Handler, options : ServeOptions
-	) -> str!null => {
+		ctx : Context,
+		listener : TcpListener,
+		handler : Handler,
+		options : ServeOptions
+	) -> str!null => return with_server_done(ctx, listener, fn -> str!null => {
 		let mut active := Mutex:<int>.new(0);
 
 		for => {
-			let stream := try listener.accept() => return err("tcp accept failed");
+			let stream := try listener.accept(ctx) => {
+				if ctx.err().is_some() => return ok(null);
+				return err("tcp accept failed");
+			};
 
 			if !options.idle_timeout.is_zero() =>
 				let _ := stream.set_timeout(some(options.idle_timeout));
@@ -189,6 +289,7 @@ impl Http {
 
 				let _ :=
 					HttpResponse.new(HttpStatus.ServiceUnavailable, "server at capacity").write(
+						ctx,
 						stream,
 						HttpMethod.Get
 					);
@@ -198,9 +299,15 @@ impl Http {
 			};
 
 			let _ := spawn => {
-				let _ := Http.serve_connection(stream, handler, options);
+				let _ := Http.serve_connection(
+					ctx,
+					stream,
+					handler,
+					options
+				);
+
 				active.update(fn(n : int) -> int => n - 1);
 			};
 		};
-	};
+	});
 };

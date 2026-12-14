@@ -2,14 +2,20 @@ import * from std::net::tcp;
 import * from std::net::http;
 import * from std::fs;
 import * from std::time;
+import Context from std::context;
 import (Path, File) from std::fs;
 
 const hello :=
-	fn(req : HttpRequest) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "hello over https").with_content_type(
+	fn(
+		ctx : Context,
+		req : HttpRequest
+	) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "hello over https").with_content_type(
 		MimeType.Text
 	));
 
 const main := fn => {
+	let ctx := Context.default();
+
 	let cert_file :=
 		try File.open_read(Path.new("examples/certs/cert.pem")) : e => panic(e);
 
@@ -24,15 +30,20 @@ const main := fn => {
 
 	let listener := try Tcp.listen("127.0.0.1", 4443) : e => panic(e);
 
-	let _ := spawn => try Http.serve_router(listener, router, ServeOptions {
-		max_connections : 0,
-		max_body_bytes : 0,
-		max_headers : 0,
-		max_header_line : 0,
-		idle_timeout : Duration.from_ms(0),
-		tls_cert : cert,
-		tls_key : key
-	}) : e => panic(e);
+	let _ := spawn => try Http.serve_router(
+		ctx,
+		listener,
+		router,
+		ServeOptions {
+			max_connections : 0,
+			max_body_bytes : 0,
+			max_headers : 0,
+			max_header_line : 0,
+			idle_timeout : Duration.from_ms(0),
+			tls_cert : cert,
+			tls_key : key
+		}
+	) : e => panic(e);
 
 	print("listening on https://localhost:4443");
 	print("try `curl -k https://localhost:4443/`");

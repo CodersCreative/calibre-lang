@@ -44,8 +44,8 @@ const worker :=
 const main :=
 	fn => {
 		let ctx := Context.default();
-		let trace_ctx := Context.with_value(ctx, "trace_id", "trace-123");
-		let timeout_ctx := Context.with_timeout(trace_ctx, Duration.from_ms(200));
+		let trace_ctx := ctx.with_value("trace_id", "trace-123");
+		let timeout_ctx := trace_ctx.with_timeout(Duration.from_ms(200));
 
 		let mut jobs : Channel:<Request> = Channel:<Request>.new();
 		let worker_count := 3;
