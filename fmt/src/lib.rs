@@ -4,6 +4,7 @@ use calibre_parser::{
     ast::nodes::{AstNode, AstNodeType, misc::AstImport},
     formatter::Formatter,
 };
+use rayon::prelude::*;
 use std::{
     error::Error,
     fmt, fs,
@@ -205,36 +206,29 @@ pub fn format_all(formatter: &mut Formatter, path: impl AsRef<Path>) -> Result<(
     format_file(formatter, path.as_ref(), path.as_ref())
 }
 
+fn collect_cal_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), Box<dyn Error>> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        
+        if path.is_dir() {
+            collect_cal_files(&path, files)?;
+            continue;
+        }
+
+        if path.extension().and_then(|x| x.to_str()) == Some("cal") {
+            files.push(path);
+        }
+    }
+    Ok(())
+}
+
 #[instrument(skip_all, fields(root = ?root.as_ref()))]
 pub fn format_recursive(
     formatter: &mut Formatter,
     root: impl AsRef<Path>,
 ) -> Result<(), Box<dyn Error>> {
     debug!("formatting recursively");
-    fn walk(formatter: &mut Formatter, dir: &PathBuf) -> Result<(), Box<dyn Error>> {
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            if path.is_dir() {
-                walk(formatter, &path)?;
-                continue;
-            }
-            if path.extension().and_then(|x| x.to_str()) == Some("cal") {
-                debug!(file = ?path, "formatting file");
-                if let Err(err) = format_file(formatter, &path, &path) {
-                    if matches!(
-                        err.downcast_ref::<FormatError>(),
-                        Some(FormatError::SourceParseFailed { .. })
-                    ) {
-                        warn!(file = ?path, "skipping file with parse errors");
-                        continue;
-                    }
-                    return Err(err);
-                }
-            }
-        }
-        Ok(())
-    }
 
     let root = if let Ok(Some(project)) = ProjectContext::load(root.as_ref()) {
         project.root.clone()
@@ -246,7 +240,38 @@ pub fn format_recursive(
         std::env::current_dir()?
     };
 
-    walk(formatter, &root)
+    let mut files = Vec::new();
+    collect_cal_files(&root, &mut files)?;
+    files.sort();
+
+    // Rayon is actually amazing for how simple it is!!!
+    let results: Vec<Result<(), FormatError>> = files
+        .par_iter()
+        .map(|path| {
+            debug!(file = ?path, "formatting file");
+
+            format_file(&mut formatter.clone(), path, path).map_err(|err| {
+                err.downcast::<FormatError>()
+                    .map(|e| *e)
+                    .unwrap_or_else(|e| FormatError::FormatterFailed {
+                        path: path.clone(),
+                        message: e.to_string(),
+                    })
+            })
+        })
+        .collect();
+
+    for result in results {
+        match result {
+            Err(FormatError::SourceParseFailed { path, .. }) => {
+                warn!(file = ?path, "skipping file with parse errors");
+            }
+            Err(err) => return Err(Box::new(err)),
+            Ok(()) => {}
+        }
+    }
+
+    Ok(())
 }
 
 pub fn default_all_entry_path(cwd: impl AsRef<Path>) -> PathBuf {

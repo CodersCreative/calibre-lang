@@ -502,6 +502,7 @@ dependencies = [
  "getrandom 0.2.17",
  "mimalloc",
  "pyo3",
+ "rayon",
  "tracing",
  "tracing-appender",
  "tracing-flame",

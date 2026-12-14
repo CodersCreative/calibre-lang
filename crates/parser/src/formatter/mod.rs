@@ -179,6 +179,7 @@ impl AstFormatting for DestructurePattern {
     }
 }
 
+#[derive(Clone)]
 pub struct Tab {
     character: char,
     amt: usize,
@@ -226,6 +227,7 @@ pub enum CommentKind {
     Block,
 }
 
+#[derive(Clone)]
 pub struct Formatter {
     pub comments: Vec<Comment>,
     pub range_to_line: FxHashMap<usize, usize>,
@@ -382,6 +384,9 @@ impl Formatter {
         (self.comments, self.range_to_line) = Self::extract_comments_and_lines(text);
 
         self.source = text.chars().collect();
+        self.scope_span = None;
+        self.comment_floor = None;
+
         let mut parser = Parser::default();
         let ast = parser.produce_ast(text);
 

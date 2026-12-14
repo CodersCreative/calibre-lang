@@ -39,6 +39,7 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 tracing-flame = { workspace = true, optional = true }
 tracing-appender = { workspace = true, optional = true }
+rayon = "1"
 wasm-bindgen = { version = "0.2", optional = true }
 getrandom = { version = "0.2", optional = true }
 pyo3 = { version = "0.18", optional = true, features = ["extension-module"] }
