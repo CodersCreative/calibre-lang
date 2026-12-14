@@ -123,7 +123,7 @@ impl DateParts {
 				return pad_left(self.hour, 2u) & ":" & pad_left(self.minute, 2u) & ":" & pad_left(self.second, 2u),
 			'R' =>
 				return pad_left(self.hour, 2u) & ":" & pad_left(self.minute, 2u),
-			's' => return "" & self.unix_secs,
+			's' => return self.unix_secs as! str,
 			'a' => return WEEKDAYS[self.weekday]!,
 			'A' => return WEEKDAYS_LONG[self.weekday]!,
 			'b' => return MONTHS[self.month - 1u]!,

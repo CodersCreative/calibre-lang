@@ -156,13 +156,14 @@ impl MirLowering for AstType {
             _ => Vec::new(),
         };
 
+        let template_key = MirDataType::Struct {
+            identifier: type_key.clone(),
+            generic_types: Vec::new(),
+        };
+
         if !generic_params.is_empty() {
             env.add_type_template(
-                scope,
-                MirDataType::Struct {
-                    identifier: type_key.clone(),
-                    generic_types: Vec::new(),
-                },
+                template_key.clone(),
                 generic_params.clone(),
                 self.object.clone(),
             );
@@ -176,6 +177,7 @@ impl MirLowering for AstType {
 
         if !generic_params.is_empty() {
             env.scoping.pop_generic_params();
+            env.set_type_template_object(&template_key, object.clone());
         }
 
         has_default = has_default

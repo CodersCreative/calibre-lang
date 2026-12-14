@@ -4,7 +4,6 @@ use crate::{
     errors::MiddleErr::{self},
     scoping::{FullyQualifiedPath, ScopeId},
     symbols::{TypeKey, VariableKey},
-    typing::MiddleTypeDefType,
 };
 use calibre_parser::ast::{
     binary::BinaryOperator,
@@ -12,6 +11,7 @@ use calibre_parser::ast::{
     nodes::{AstNode, AstNodeType, literals::AstDataType},
     types::{ParserDataType, ParserInnerType},
 };
+use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::{fmt::Display, panic::Location, str::FromStr, sync::Arc, write};
 use tracing::{instrument, trace, warn};
@@ -279,9 +279,43 @@ impl MiddleEnvironment {
         ty: &MirDataType,
         member: &impl AsRef<str>,
     ) -> Option<MirDataType> {
-        self.resolve_member_fn_name(ty, member)
-            .and_then(|name| self.symbols.variables.get(&name))
-            .map(|var| var.data_type.clone())
+        let (member, bindings) = self.typing.find_impl_member_with_subst(ty, member)?;
+
+        let symbol_name = member.symbol_name.clone();
+        let data_type = self.symbols.variables.get(&symbol_name)?.data_type.clone();
+
+        data_type
+            .unwrap_all_muts()
+            .is_callable()
+            .then(|| data_type.substitute(&bindings))
+    }
+
+    fn generic_member_field_type(
+        &self,
+        identifier: &TypeKey,
+        generic_types: &[MirDataType],
+        member: &Ustr,
+    ) -> Option<MirDataType> {
+        let template_key = MirDataType::Struct {
+            identifier: identifier.clone(),
+            generic_types: Vec::new(),
+        };
+
+        let template = self
+            .monomorphizer
+            .generic_type_templates
+            .get(&template_key)?;
+
+        let field_type = template.object_type.as_ref()?.member_type(member)?;
+
+        let subst = template
+            .generic_params
+            .iter()
+            .zip(generic_types.iter())
+            .map(|(param, concrete)| (param.to_string(), concrete.clone()))
+            .collect::<FxHashMap<_, _>>();
+
+        Some(field_type.substitute(&subst))
     }
 
     pub fn resolve_member_field_type(
@@ -305,19 +339,14 @@ impl MiddleEnvironment {
                     parameters: Vec::new(),
                 });
             }
-            MirDataType::Struct { identifier, .. } => self
+            MirDataType::Struct {
+                identifier,
+                generic_types,
+            } => self
                 .typing
                 .find_object_from_type_key(identifier)
-                .and_then(|obj| match &obj.object_type {
-                    MiddleTypeDefType::Struct(fields) => {
-                        fields.get(member).map(|(ty, _)| ty.clone())
-                    }
-                    MiddleTypeDefType::Enum { variants, .. } => variants
-                        .iter()
-                        .find(|x| &x.0 == member)
-                        .and_then(|x| x.1.clone()),
-                    _ => None,
-                }),
+                .and_then(|obj| obj.object_type.member_type(member))
+                .or_else(|| self.generic_member_field_type(identifier, generic_types, member)),
             MirDataType::Tuple(values) => member
                 .parse::<usize>()
                 .ok()
@@ -355,14 +384,11 @@ impl MiddleEnvironment {
             }
         }
 
-        if let Some(imp) = self.typing.find_inherent_impl_for_type(base)
-            && let Some(mapped_member) = imp.get_member(member, &[])
+        if let Some((mapped_member, bindings)) =
+            self.typing.find_impl_member_with_subst(base, member)
+            && let Some(var) = self.symbols.variables.get(&mapped_member.symbol_name)
         {
-            return self
-                .symbols
-                .variables
-                .get(&mapped_member.symbol_name)
-                .map(|var| var.data_type.clone());
+            return Some(var.data_type.clone().substitute(&bindings));
         }
 
         None

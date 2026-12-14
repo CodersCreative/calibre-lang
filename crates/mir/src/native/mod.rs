@@ -247,6 +247,7 @@ impl MiddleEnvironment {
         add("net", false);
         add("compression", false);
         add("json", false);
+        add("database", false);
     }
 
     #[instrument(skip_all)]

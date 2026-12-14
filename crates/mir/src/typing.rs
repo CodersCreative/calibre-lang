@@ -348,6 +348,17 @@ impl Display for MiddleTypeDefType {
 }
 
 impl MiddleTypeDefType {
+    pub fn member_type(&self, member: &Ustr) -> Option<MirDataType> {
+        match self {
+            MiddleTypeDefType::Struct(fields) => fields.get(member).map(|(ty, _)| ty.clone()),
+            MiddleTypeDefType::Enum { variants, .. } => variants
+                .iter()
+                .find(|(name, _)| name == member)
+                .and_then(|(_, ty)| ty.clone()),
+            _ => None,
+        }
+    }
+
     pub fn from_type_def_type(
         env: &mut MiddleEnvironment,
         scope: ScopeId,

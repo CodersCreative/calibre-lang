@@ -120,14 +120,14 @@ impl File {
 
 	const write := fn(
 		self : File, content : dyn
-	) -> str!null => match file_write(self.inner, "" & content) {
+	) -> str!null => match file_write(self.inner, content as! str) {
 		.Ok : _ => return ok(null),
 		.Err : let e => return err(e)
 	};
 
 	const write_line := fn(
 		self : File, content : dyn
-	) -> str!null => match file_write_line(self.inner, "" & content) {
+	) -> str!null => match file_write_line(self.inner, content as! str) {
 		.Ok : _ => return ok(null),
 		.Err : let e => return err(e)
 	};

@@ -9,6 +9,7 @@ use crate::{
         resolve::{Key, ResolutionOptions},
     },
     translate::MirLowering,
+    typing::MiddleTypeDefType,
 };
 use calibre_parser::{
     Span,
@@ -34,6 +35,7 @@ use ustr::{Ustr, UstrSet};
 pub struct TypeTemplate {
     pub generic_params: Vec<Ustr>,
     pub type_def: TypeDefType,
+    pub object_type: Option<MiddleTypeDefType>,
     pub impls: Vec<AstNode>,
 }
 
@@ -77,8 +79,13 @@ impl Monomorphizer {
         }
 
         let generic_type_templates = std::mem::take(&mut self.generic_type_templates);
-        for (mut key, template) in generic_type_templates {
+        for (mut key, mut template) in generic_type_templates {
             key.rename(state);
+
+            if let Some(object_type) = &mut template.object_type {
+                object_type.rename(state);
+            }
+
             self.generic_type_templates.entry(key).or_insert(template);
         }
 
@@ -687,7 +694,6 @@ impl MiddleEnvironment {
 
     pub(crate) fn add_type_template(
         &mut self,
-        _scope: ScopeId,
         name: MirDataType,
         generic_params: Vec<Ustr>,
         type_def: TypeDefType,
@@ -702,10 +708,21 @@ impl MiddleEnvironment {
             .or_insert(TypeTemplate {
                 generic_params,
                 type_def,
+                object_type: None,
                 impls: Vec::new(),
             });
 
         true
+    }
+
+    pub(crate) fn set_type_template_object(
+        &mut self,
+        name: &MirDataType,
+        object_type: MiddleTypeDefType,
+    ) {
+        if let Some(template) = self.monomorphizer.generic_type_templates.get_mut(name) {
+            template.object_type = Some(object_type);
+        }
     }
 
     pub(crate) fn add_function_template(

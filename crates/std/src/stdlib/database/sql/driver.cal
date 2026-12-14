@@ -1,0 +1,9 @@
+import Context from std::context;
+import * from value;
+
+type SqlDriver:<S> := struct {
+	name : str,
+	connect : fn(Context, str) -> str!S,
+	close : fn(Context, S.mut) -> str!null,
+	execute query : fn(Context, S.mut, str, SqlParams) -> str!SqlResult
+};

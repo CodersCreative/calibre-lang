@@ -1,0 +1,308 @@
+type SqlValue := enum {
+	@default
+	Null,
+	Bool : bool,
+	Int : int,
+	UInt : uint,
+	Float : float,
+	Str : str,
+	Bytes : list:<byte>
+};
+
+type SqlParams := list:<SqlValue>;
+
+type SqlColumn := struct { name type_name : str };
+
+type SqlResult := struct {
+	columns : list:<SqlColumn>,
+	rows : list:<list:<SqlValue>>,
+	affected_rows : uint,
+	last_insert_id : SqlValue?
+};
+
+impl SqlValue {
+	@pure
+	const kind := fn(self : SqlValue) -> str => match self {
+		.Null => return "null",
+		.Bool : _ => return "bool",
+		.Int | .UInt : _ => return "integer",
+		.Float : _ => return "float",
+		.Str : _ => return "text",
+		.Bytes : _ => return "blob"
+	};
+
+	@pure
+	const is_null := fn(self : SqlValue) -> bool => self.kind() = "null";
+
+	@pure
+	const is_bool := fn(self : SqlValue) -> bool => self.kind() = "bool";
+
+	@pure
+	const is_number := fn(self : SqlValue) -> bool => {
+		let kind := self.kind();
+		return kind = "integer" || kind = "float";
+	};
+
+	@pure
+	const is_text := fn(self : SqlValue) -> bool => self.kind() = "text";
+
+	@pure
+	const is_blob := fn(self : SqlValue) -> bool => self.kind() = "blob";
+
+	@pure
+	const stringify := fn(self : SqlValue) -> str => match self {
+		.Null => return "NULL",
+		.Bool : let value => {
+			if value => return "true" else => return "false";
+		},
+		.Int | .UInt | .Float : let value => return value as! str,
+		.Str : let value => return value,
+		.Bytes : let value =>
+			return "<blob " & len(value) & " bytes>"
+	};
+};
+
+@pure
+@overload("as")
+fn(value : null) -> null!SqlValue => return ok(SqlValue.Null);
+
+@pure
+@overload("as")
+fn(value : bool) -> null!SqlValue => return ok(SqlValue.Bool : value);
+
+@pure
+@overload("as")
+fn(value : int) -> null!SqlValue => return ok(SqlValue.Int : value);
+
+@pure
+@overload("as")
+fn(value : uint) -> null!SqlValue => return ok(SqlValue.UInt : value);
+
+@pure
+@overload("as")
+fn(value : float) -> null!SqlValue => return ok(SqlValue.Float : value);
+
+@pure
+@overload("as")
+fn(value : str) -> null!SqlValue => return ok(SqlValue.Str : value);
+
+@pure
+@overload("as")
+fn(value : list:<byte>) -> null!SqlValue => return ok(SqlValue.Bytes : value);
+
+@pure
+@overload("as")
+fn(self : SqlValue) -> str!bool => match self {
+	.Bool : let value => return ok(value),
+	_ => return err("sql value is not a bool")
+};
+
+@pure
+@overload("as")
+fn(self : SqlValue) -> str!int => match self {
+	.Int : let value => return ok(value),
+	_ => return err("sql value is not an int")
+};
+
+@pure
+@overload("as")
+fn(self : SqlValue) -> str!uint => match self {
+	.UInt : let value => return ok(value),
+	_ => return err("sql value is not a uint")
+};
+
+@pure
+@overload("as")
+fn(self : SqlValue) -> str!float => match self {
+	.Float : let value => return ok(value),
+	_ => return err("sql value is not a float")
+};
+
+@pure
+@overload("as")
+fn(self : SqlValue) -> str!str => match self {
+	.Str : let value => return ok(value),
+	_ =>
+		return err("sql value is not a string")
+};
+
+@pure
+@overload("as")
+fn(self : SqlValue) -> str!list:<byte> => match self {
+	.Bytes : let value => return ok(value),
+	_ => return err("sql value is not a blob")
+};
+
+impl SqlColumn {
+	@pure
+	const new :=
+		fn(name : str, type_name : str  = "") -> Self => return Self { name, type_name };
+
+	@pure
+	const is_named := fn(self : Self, name : str) -> bool =>
+		return self.name.lowercase() = name.lowercase();
+
+	@pure
+	const has_type := fn(self : Self) -> bool => return !self.type_name.is_empty();
+
+	@pure
+	const kind :=
+		fn(self : Self) -> str => {
+			let name := self.type_name.lowercase();
+
+			if name.contains("blob") || name.contains("binary") || name.contains("byte") => return "blob";
+
+			if name.contains("char") || name.contains("clob") || name.contains("text") || name.contains("string") => return "text";
+
+			if name.contains("bool") => return "bool";
+
+			if name.contains("real") || name.contains("floa") || name.contains("doub") || name.contains("numeric") || name.contains("decimal") => return "float";
+
+			if name.contains("int") || name.contains("num") || name.contains("serial") => return "integer";
+
+			return "unknown";
+		};
+};
+
+impl SqlResult {
+	@pure
+	const empty := fn -> Self => return Self {
+		columns : list:<SqlColumn>[],
+		rows : list:<list:<SqlValue>>[],
+		affected_rows : 0u,
+		last_insert_id : none
+	};
+
+	@pure
+	const row_count := fn(self : Self) -> uint => return len(self.rows);
+
+	@pure
+	const column_count := fn(self : Self) -> uint => return len(self.columns);
+
+	@pure
+	const is_empty := fn(self : Self) -> bool => return self.row_count() = 0u;
+
+	@pure
+	const has_columns := fn(self : Self) -> bool => return self.column_count() > 0u;
+
+	@pure
+	const column_index := fn(self : Self, name : str) -> uint? => {
+		for i in len(self.columns) => {
+			if self.columns[i]!.is_named(name) => return some(i as! uint);
+		};
+
+		return none;
+	};
+
+	@pure
+	const column :=
+		fn(
+			self : Self,
+			name : str
+		) -> SqlColumn? => {
+			if let .Some : let index <- self.column_index(name) => return some(self.columns[index]!);
+
+			return none;
+		};
+
+	@pure
+	const has_column := fn(self : Self, name : str) -> bool =>
+		return self.column_index(name).is_some();
+
+	@pure
+	const row := fn(self : Self, index : uint) -> list:<SqlValue>? => {
+		if index >= self.row_count() => return none;
+		return some(self.rows[index]!);
+	};
+
+	@pure
+	const first_row := fn(self : Self) -> list:<SqlValue>? => return self.row(0u);
+
+	@pure
+	const value := fn(self : Self, row_index column_index : uint) -> SqlValue? => {
+		if let .Some : let row <- self.row(row_index) => {
+			if column_index >= len(row) => return none;
+			return some(row[column_index]!);
+		};
+
+		return none;
+	};
+
+	@pure
+	const first_value := fn(
+		self : Self, column_index : uint
+	) -> SqlValue? => return self.value(0u, column_index);
+
+	@pure
+	const value_at :=
+		fn(self : Self, row : list:<SqlValue>, column : str) -> SqlValue? => {
+			if let .Some : let index <- self.column_index(column) => {
+				if index >= len(row) => return none;
+				return some(row[index]!);
+			};
+
+			return none;
+		};
+
+	@pure
+	const column_values := fn(self : Self, column : str) -> list:<SqlValue> => {
+		let mut out : list:<SqlValue> = [];
+
+		if let .Some : let index <- self.column_index(column) => {
+			for row in self.rows => {
+				if index < len(row) => out <<= row[index]!;
+			};
+		};
+
+		return out;
+	};
+
+	@pure
+	const column_values_at := fn(self : Self, index : uint) -> list:<SqlValue> => {
+		let mut out : list:<SqlValue> = [];
+
+		for row in self.rows => {
+			if index < len(row) => out <<= row[index]!;
+		};
+
+		return out;
+	};
+
+	@pure
+	const column_names := fn(self : Self) -> list:<str> => {
+		let mut out : list:<str> = [];
+		for column in self.columns => out <<= column.name;
+		return out;
+	};
+
+	@pure
+	const scalar := fn(self : Self) -> SqlValue? => return self.first_value(0u);
+
+	@pure
+	const first_column :=
+		fn(self : Self) -> SqlValue? => return self.first_value(0u);
+
+	@pure
+	const map_rows :=
+		fn<U>(self : Self, op : fn(list:<SqlValue>) -> U) -> list:<U> => {
+			let mut out : list:<U> = [];
+			for row in self.rows => out <<= op(row);
+			return out;
+		};
+
+	const for_each_row := fn(self : Self, op : fn(list:<SqlValue>)) => {
+		for row in self.rows => op(row);
+		return null;
+	};
+
+	@pure
+	const flatten := fn(self : Self) -> list:<SqlValue> => {
+		let mut out : list:<SqlValue> = [];
+
+		for row in self.rows => {
+			for value in row => out <<= value;
+		};
+
+		return out;
+	};
+};

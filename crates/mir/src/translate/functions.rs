@@ -1602,6 +1602,12 @@ impl MirLowering for AstCall {
                     return data_type.apply_callable();
                 }
 
+                if let Some(field_type) = env.resolve_member_field_type(&data_type, &member_name)
+                    && let Some(return_type) = field_type.apply_callable()
+                {
+                    return Some(return_type);
+                }
+
                 return Some(MirDataType::Dynamic);
             }
         }
