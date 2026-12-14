@@ -3,6 +3,7 @@ use crate::{
     error::RuntimeError,
     value::{
         GcVec, Host, RuntimeValue, ValueSlot,
+        context::ContextState,
         hashable::{HashKey, RuntimeHashMap, RuntimeHashSet},
         spawn::{ChannelInner, MutexInner, WaitGroupInner},
     },
@@ -11,9 +12,16 @@ use calibre_parser::{
     Span,
     ast::types::{ParserDataType, ParserInnerType},
 };
-use std::sync::Arc;
+use std::{sync::Arc, time::{SystemTime, UNIX_EPOCH}};
 use std::{collections::VecDeque, ops::Range};
 use ustr::Ustr;
+
+pub fn now_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 pub fn panic_message_arg(value: &RuntimeValue) -> String {
     match value {
@@ -104,6 +112,19 @@ pub fn resolve_int(env: &VM, value: RuntimeValue) -> Result<isize, RuntimeError>
     })
 }
 
+
+#[inline]
+pub fn resolve_uint(env: &VM, value: RuntimeValue) -> Result<usize, RuntimeError> {
+    Ok(match env.resolve_value(value)? {
+        RuntimeValue::Int(v) => v as usize,
+        RuntimeValue::Char(c) => c as usize,
+        RuntimeValue::UInt(v) => v,
+        RuntimeValue::Byte(v) => v as usize,
+        RuntimeValue::Float(v) => v as usize,
+        v => return Err(RuntimeError::ExpectedIntFound { found: Box::new(v) }),
+    })
+}
+
 #[inline]
 pub fn resolve_range(env: &VM, value: RuntimeValue) -> Result<Range<isize>, RuntimeError> {
     Ok(match env.resolve_value(value)? {
@@ -158,6 +179,27 @@ pub fn resolve_waitgroup(
             target_type: ParserInnerType::Struct(String::from("WaitGroup")),
         })
     }
+}
+
+#[inline]
+pub fn resolve_context(env: &VM, value: RuntimeValue) -> Result<Arc<ContextState>, RuntimeError> {
+    let value = env.resolve_value(value)?;
+
+    if let RuntimeValue::Host(ref host) = value {
+        let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+
+        if let Some(inner) = guard
+            .as_any()
+            .downcast_ref::<crate::value::context::ContextInner>()
+        {
+            return Ok(inner.state.clone());
+        }
+    }
+
+    Err(RuntimeError::UnexpectedTypeInConversion {
+        value: Box::new(value),
+        target_type: ParserInnerType::Host,
+    })
 }
 
 #[inline]

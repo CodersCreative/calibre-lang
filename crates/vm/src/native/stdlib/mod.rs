@@ -2,6 +2,7 @@ pub mod array;
 pub mod r#async;
 pub mod collections;
 pub mod console;
+pub mod context;
 pub mod crypto;
 pub mod env;
 pub mod json;

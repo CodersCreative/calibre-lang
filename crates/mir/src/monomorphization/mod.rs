@@ -1045,6 +1045,17 @@ impl FromStr for GenericNativeSpec {
                 MirDataType::option(generic("T")),
             ),
 
+            "context.raw_with_value" => function(
+                &["T"],
+                vec![MirDataType::Host, MirDataType::Str, generic("T")],
+                MirDataType::Host,
+            ),
+            "context.raw_value" => function(
+                &["T"],
+                vec![MirDataType::Host, MirDataType::Str],
+                MirDataType::option(generic("T")),
+            ),
+
             "collections.hashmap_new" => function(
                 &["T"],
                 vec![MirDataType::list(generic("T"))],

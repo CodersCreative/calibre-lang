@@ -29,6 +29,7 @@ use wasm_sync::Mutex;
 
 mod bridge;
 pub mod clone;
+pub mod context;
 pub mod conversion;
 mod display;
 pub mod embedded;

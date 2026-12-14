@@ -355,6 +355,41 @@ impl RuntimeValue {
                 ("async.mutex_set", Arc::new(stdlib::r#async::MutexSet)),
                 ("async.mutex_with", Arc::new(stdlib::r#async::MutexWith)),
                 ("async.mutex_write", Arc::new(stdlib::r#async::MutexWrite)),
+                (
+                    "context.raw_background",
+                    Arc::new(stdlib::context::ContextBackground),
+                ),
+                (
+                    "context.raw_with_cancel",
+                    Arc::new(stdlib::context::ContextWithCancel),
+                ),
+                (
+                    "context.raw_with_timeout",
+                    Arc::new(stdlib::context::ContextWithTimeout),
+                ),
+                (
+                    "context.raw_with_deadline",
+                    Arc::new(stdlib::context::ContextWithDeadline),
+                ),
+                (
+                    "context.raw_with_value",
+                    Arc::new(stdlib::context::ContextWithValue),
+                ),
+                (
+                    "context.raw_cancel",
+                    Arc::new(stdlib::context::ContextCancel),
+                ),
+                ("context.raw_done", Arc::new(stdlib::context::ContextDone)),
+                ("context.raw_err", Arc::new(stdlib::context::ContextErr)),
+                ("context.raw_value", Arc::new(stdlib::context::ContextValue)),
+                (
+                    "context.raw_deadline",
+                    Arc::new(stdlib::context::ContextDeadline),
+                ),
+                (
+                    "context.raw_has_deadline",
+                    Arc::new(stdlib::context::ContextHasDeadline),
+                ),
                 ("json.parse_value", Arc::new(stdlib::json::JsonParseValue)),
                 (
                     "json.stringify_value",

@@ -108,7 +108,7 @@ impl MirLowering for AstSelect {
 
                         let get_call = AstNode::call(
                             span,
-                            AstNode::member(span, right, "get"),
+                            AstNode::member(span, right, "get_ms"),
                             vec![CallArg::Value(AstNode::int(span, "10u"))],
                         );
 

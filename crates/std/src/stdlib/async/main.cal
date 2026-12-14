@@ -14,6 +14,9 @@ impl<T> Channel:<T> {
 		fn(self : Channel:<T>, timeout : Duration  = Duration.from_ms(100)) -> T? =>
 			return channel_get(self.inner, timeout.as_ms());
 
+	const get_ms := fn(self : Channel:<T>, timeout_ms : uint) -> T? =>
+		return channel_get(self.inner, timeout_ms);
+
 	const close := fn(self : Channel:<T>.mut) => channel_close(self.inner);
 
 	const closed :=

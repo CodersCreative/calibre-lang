@@ -232,6 +232,7 @@ impl MiddleEnvironment {
         add("libc", false);
         add("console", false);
         add("async", true);
+        add("context", true);
         add("random", false);
         add("fs", false);
         add("generators", true);

@@ -586,6 +586,61 @@ impl ParserDataType {
                     vec![ParserInnerType::Host],
                     ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::Dynamic))),
                 ),
+                ("context.raw_background", Vec::new(), ParserInnerType::Host),
+                (
+                    "context.raw_with_cancel",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Host,
+                ),
+                (
+                    "context.raw_with_timeout",
+                    vec![ParserInnerType::Host, ParserInnerType::UInt],
+                    ParserInnerType::Host,
+                ),
+                (
+                    "context.raw_with_deadline",
+                    vec![ParserInnerType::Host, ParserInnerType::UInt],
+                    ParserInnerType::Host,
+                ),
+                (
+                    "context.raw_with_value",
+                    vec![
+                        ParserInnerType::Host,
+                        ParserInnerType::Str,
+                        ParserInnerType::Dynamic,
+                    ],
+                    ParserInnerType::Host,
+                ),
+                (
+                    "context.raw_cancel",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Null,
+                ),
+                (
+                    "context.raw_done",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Host,
+                ),
+                (
+                    "context.raw_err",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Str))),
+                ),
+                (
+                    "context.raw_value",
+                    vec![ParserInnerType::Host, ParserInnerType::Str],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Dynamic))),
+                ),
+                (
+                    "context.raw_deadline",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::UInt))),
+                ),
+                (
+                    "context.raw_has_deadline",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Bool,
+                ),
                 ("crypto.sha256", Vec::new(), ParserInnerType::Str),
                 ("crypto.sha512", Vec::new(), ParserInnerType::Str),
                 ("crypto.blake3", Vec::new(), ParserInnerType::Str),

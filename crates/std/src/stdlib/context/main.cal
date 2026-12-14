@@ -1,0 +1,46 @@
+import Channel from std::async;
+import (DateTime, Duration) from std::time;
+
+type Context := struct { inner : host };
+
+impl Context {
+	const background := fn -> Context =>
+		return Context { inner : raw_background() };
+
+	const with_cancel := fn(parent : Context) -> Context =>
+		return Context { inner : raw_with_cancel(parent.inner) };
+
+	const with_timeout := fn(parent : Context, timeout : Duration) -> Context =>
+		return Context { inner : raw_with_timeout(parent.inner, timeout.as_ms()) };
+
+	const with_deadline :=
+		fn(
+			parent : Context,
+			deadline : DateTime
+		) -> Context =>
+			return Context { inner : raw_with_deadline(parent.inner, deadline.to_unix_ms()) };
+
+	const with_value := fn<V>(parent : Context, key : str, value : V) -> Context =>
+		return Context { inner : raw_with_value(parent.inner, key, value) };
+
+	const cancel := fn(self : Context) => raw_cancel(self.inner);
+
+	const done := fn(self : Context) -> Channel:<str> =>
+		return Channel:<str> { inner : raw_done(self.inner) };
+
+	const err := fn(self : Context) -> str? => return raw_err(self.inner);
+
+	const value :=
+		fn<V>(self : Context, key : str) -> V? => return raw_value(self.inner, key);
+
+	const deadline := fn(self : Context) -> DateTime? => {
+		let ms : uint? = raw_deadline(self.inner);
+
+		if let .Some : let value <- ms => return some(DateTime { ms : value });
+
+		return none;
+	};
+
+	const has_deadline :=
+		fn(self : Context) -> bool => return raw_has_deadline(self.inner);
+};
