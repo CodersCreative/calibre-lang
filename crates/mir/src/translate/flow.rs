@@ -443,11 +443,9 @@ impl MirLowering for AstTry {
         };
 
         let emit_call = |name: &str, args: Vec<CallArg>| {
-            AstNode::new_temp_scope(vec![AstNode::emit(AstNode::call(
-                span,
-                AstNode::identifier(span, name),
-                args,
-            ))])
+            AstNode::new_temp_scope(vec![
+                AstNode::call(span, AstNode::identifier(span, name), args).emit(),
+            ])
         };
 
         match self.try_type {
@@ -460,9 +458,9 @@ impl MirLowering for AstTry {
                         let ok_arm = enum_arm(
                             "Some",
                             Some(ParserText::from(ok_name.to_string()).into()),
-                            AstNode::new_temp_scope(vec![AstNode::emit(AstNode::identifier(
-                                span, ok_name,
-                            ))]),
+                            AstNode::new_temp_scope(vec![
+                                AstNode::identifier(span, ok_name).emit(),
+                            ]),
                         );
 
                         let err_arm = if let Some(catch) = self.catch {
@@ -485,9 +483,9 @@ impl MirLowering for AstTry {
                         let ok_arm = enum_arm(
                             "Ok",
                             Some(ParserText::from(ok_name.to_string()).into()),
-                            AstNode::new_temp_scope(vec![AstNode::emit(AstNode::identifier(
-                                span, ok_name,
-                            ))]),
+                            AstNode::new_temp_scope(vec![
+                                AstNode::identifier(span, ok_name).emit(),
+                            ]),
                         );
 
                         let err_arm = if let Some(catch) = self.catch {
@@ -541,9 +539,7 @@ impl MirLowering for AstTry {
                     let err_arm = enum_arm(
                         "Err",
                         None,
-                        AstNode::new_temp_scope(vec![AstNode::emit(AstNode::identifier(
-                            span, "none",
-                        ))]),
+                        AstNode::new_temp_scope(vec![AstNode::identifier(span, "none").emit()]),
                     );
 
                     AstNode {
@@ -634,17 +630,13 @@ impl MirLowering for AstTry {
                     enum_arm(
                         "Some",
                         Some(ParserText::from(ok_name.to_string()).into()),
-                        AstNode::new_temp_scope(vec![AstNode::emit(AstNode::identifier(
-                            span, ok_name,
-                        ))]),
+                        AstNode::new_temp_scope(vec![AstNode::identifier(span, ok_name).emit()]),
                     )
                 } else {
                     enum_arm(
                         "Ok",
                         Some(ParserText::from(ok_name.to_string()).into()),
-                        AstNode::new_temp_scope(vec![AstNode::emit(AstNode::identifier(
-                            span, ok_name,
-                        ))]),
+                        AstNode::new_temp_scope(vec![AstNode::identifier(span, ok_name).emit()]),
                     )
                 };
 

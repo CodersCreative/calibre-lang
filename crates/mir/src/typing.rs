@@ -1,6 +1,7 @@
 use crate::{
     ast::types::{MirDataType, unify::TypeImplKey},
     environment::MiddleEnvironment,
+    errors::MiddleErr,
     scoping::ScopeId,
     symbols::{TypeKey, VariableKey, resolve::ResolutionOptions},
 };
@@ -270,10 +271,17 @@ impl MiddleImpl {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ErrorVariant {
+    pub name: Ustr,
+    pub payload: Option<MirDataType>,
+    pub message: Option<Box<AstNode>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum MiddleTypeDefType {
     ErrorSet {
-        variants: Vec<(Ustr, Option<MirDataType>, Option<Box<AstNode>>)>,
-        members: Vec<MirDataType>,
+        variants: Vec<ErrorVariant>,
+        members: Vec<TypeKey>,
     },
     Enum {
         variants: Vec<(Ustr, Option<MirDataType>)>,
@@ -290,14 +298,14 @@ impl Display for MiddleTypeDefType {
             MiddleTypeDefType::ErrorSet { variants, members } => {
                 writeln!(f, "error {{")?;
 
-                for (name, payload, message) in variants {
-                    write!(f, "\t{}", name)?;
+                for variant in variants {
+                    write!(f, "\t{}", variant.name)?;
 
-                    if let Some(ty) = payload {
+                    if let Some(ty) = &variant.payload {
                         write!(f, " : {}", ty)?;
                     }
 
-                    if let Some(msg) = message {
+                    if let Some(msg) = &variant.message {
                         write!(f, " = {}", msg.node_type)?;
                     }
 
@@ -389,17 +397,46 @@ impl Display for MiddleTypeDefType {
 }
 
 impl MiddleTypeDefType {
+    pub fn find_variant(&self, name: &str) -> Option<(usize, Ustr, Option<MirDataType>)> {
+        match self {
+            MiddleTypeDefType::Enum { variants, .. } => variants
+                .iter()
+                .enumerate()
+                .find(|(_, (variant_name, _))| variant_name.eq_ignore_ascii_case(name))
+                .map(|(index, (variant_name, payload))| (index, *variant_name, payload.clone())),
+            MiddleTypeDefType::ErrorSet { variants, .. } => {
+                if let Some((index, variant)) = variants
+                    .iter()
+                    .enumerate()
+                    .find(|(_, variant)| variant.name.as_str() == name)
+                {
+                    return Some((index, variant.name, variant.payload.clone()));
+                }
+
+                let mut found = None;
+
+                for (index, variant) in variants.iter().enumerate() {
+                    if variant.name.as_str().rsplit('.').next() == Some(name) {
+                        if found.is_some() {
+                            return None;
+                        }
+
+                        found = Some((index, variant.name, variant.payload.clone()));
+                    }
+                }
+
+                found
+            }
+            _ => None,
+        }
+    }
+
     pub fn member_type(&self, member: &Ustr) -> Option<MirDataType> {
         match self {
             MiddleTypeDefType::Struct(fields) => fields.get(member).map(|(ty, _)| ty.clone()),
-            MiddleTypeDefType::ErrorSet { variants, .. } => variants
-                .iter()
-                .find(|(name, ..)| name == member)
-                .and_then(|(_, ty, _)| ty.clone()),
-            MiddleTypeDefType::Enum { variants, .. } => variants
-                .iter()
-                .find(|(name, _)| name == member)
-                .and_then(|(_, ty)| ty.clone()),
+            MiddleTypeDefType::ErrorSet { .. } | MiddleTypeDefType::Enum { .. } => self
+                .find_variant(member.as_str())
+                .and_then(|(_, _, payload)| payload),
             _ => None,
         }
     }
@@ -408,8 +445,8 @@ impl MiddleTypeDefType {
         env: &mut MiddleEnvironment,
         scope: ScopeId,
         value: TypeDefType,
-    ) -> Self {
-        match value {
+    ) -> Result<Self, MiddleErr> {
+        Ok(match value {
             TypeDefType::ErrorSet { parts } => {
                 let mut variants = Vec::new();
                 let mut members = Vec::new();
@@ -427,19 +464,75 @@ impl MiddleTypeDefType {
                                     Err(_) => Ustr::from(decl.name.text()),
                                 };
 
-                                let payload = decl.payload.map(|p| {
-                                    env.resolve_data_type(scope, &p, ResolutionOptions::typing())
-                                        .unwrap_or_else(|_| MirDataType::from(p))
-                                });
+                                let payload = decl
+                                    .payload
+                                    .map(|p| {
+                                        env.resolve_data_type(
+                                            scope,
+                                            &p,
+                                            ResolutionOptions::typing(),
+                                        )
+                                    })
+                                    .transpose()?;
 
-                                variants.push((name, payload, decl.message));
+                                variants.push(ErrorVariant {
+                                    name,
+                                    payload,
+                                    message: decl.message,
+                                });
                             }
                         }
                         ErrorSetPart::Member(ty) => {
-                            members.push(
-                                env.resolve_data_type(scope, &ty, ResolutionOptions::typing())
-                                    .unwrap_or_else(|_| MirDataType::from(ty)),
-                            );
+                            // TODO Create new errors to handle these
+                            let MirDataType::Struct { identifier, .. } =
+                                env.resolve_data_type(scope, &ty, ResolutionOptions::typing())?
+                            else {
+                                return Err(MiddleErr::Overload(format!(
+                                    "error set member `{ty}` did not resolve to a nominal error set"
+                                )));
+                            };
+
+                            let Some(obj) = env.typing.objects.get(&identifier) else {
+                                return Err(MiddleErr::Object(identifier.to_string()));
+                            };
+
+                            let MiddleTypeDefType::ErrorSet {
+                                variants: member_variants,
+                                ..
+                            } = &obj.object_type
+                            else {
+                                return Err(MiddleErr::Overload(format!(
+                                    "error set member `{ty}` is not an error set"
+                                )));
+                            };
+
+                            if !members.contains(&identifier) {
+                                members.push(identifier.clone());
+
+                                for member_variant in member_variants {
+                                    let name = if member_variant.name.contains('.') {
+                                        member_variant.name
+                                    } else {
+                                        Ustr::from(&format!(
+                                            "{}.{}",
+                                            identifier.name(),
+                                            member_variant.name
+                                        ))
+                                    };
+
+                                    if variants.iter().any(|v| v.name == name) {
+                                        return Err(MiddleErr::Overload(format!(
+                                            "duplicate error variant `{name}` in merged error set"
+                                        )));
+                                    }
+
+                                    variants.push(ErrorVariant {
+                                        name,
+                                        payload: member_variant.payload.clone(),
+                                        message: member_variant.message.clone(),
+                                    });
+                                }
+                            }
                         }
                     }
                 }
@@ -503,6 +596,6 @@ impl MiddleTypeDefType {
                 env.resolve_data_type(scope, x.as_ref(), ResolutionOptions::typing())
                     .unwrap_or_else(|_| MirDataType::from(*x)),
             ),
-        }
+        })
     }
 }

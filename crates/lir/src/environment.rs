@@ -26,6 +26,12 @@ impl<'a> From<&'a MiddleTypeDefType> for LirType {
     fn from(value: &'a MiddleTypeDefType) -> Self {
         match value {
             MiddleTypeDefType::Enum { variants, .. } => Self::Enum(variants.clone()),
+            MiddleTypeDefType::ErrorSet { variants, .. } => Self::Enum(
+                variants
+                    .iter()
+                    .map(|variant| (variant.name, variant.payload.clone()))
+                    .collect(),
+            ),
             MiddleTypeDefType::Struct(x) => {
                 Self::Struct(ObjectMap(x.iter().map(|x| (x.0, x.1.0.clone())).collect()))
             }

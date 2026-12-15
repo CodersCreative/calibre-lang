@@ -298,8 +298,8 @@ impl MirRenamable for MiddleTypeDefType {
     fn rename(&mut self, state: &mut MirRenameState) {
         match self {
             MiddleTypeDefType::ErrorSet { variants, members } => {
-                for (_, payload, _) in variants {
-                    if let Some(dt) = payload {
+                for variant in variants {
+                    if let Some(dt) = &mut variant.payload {
                         dt.rename(state);
                     }
                 }

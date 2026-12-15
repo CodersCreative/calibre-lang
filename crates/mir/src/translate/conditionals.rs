@@ -251,10 +251,8 @@ impl MirLowering for AstTernary {
                 AstNode {
                     node_type: AstNodeType::IfStatement(AstIf {
                         comparison: Box::new(IfComparisonType::If(*self.comparison)),
-                        then: Box::new(AstNode::new_temp_scope(vec![AstNode::emit(*self.then)])),
-                        otherwise: Some(Box::new(AstNode::new_temp_scope(vec![AstNode::emit(
-                            *otherwise,
-                        )]))),
+                        then: Box::new(AstNode::new_temp_scope(vec![self.then.emit()])),
+                        otherwise: Some(Box::new(AstNode::new_temp_scope(vec![otherwise.emit()]))),
                     }),
                     span,
                 }
@@ -263,14 +261,17 @@ impl MirLowering for AstTernary {
             TernaryType::Option => AstNode {
                 node_type: AstNodeType::IfStatement(AstIf {
                     comparison: Box::new(IfComparisonType::If(*self.comparison)),
-                    then: Box::new(AstNode::new_temp_scope(vec![AstNode::emit(AstNode::call(
-                        span,
-                        AstNode::identifier(span, "some"),
-                        vec![CallArg::Value(*self.then)],
-                    ))])),
-                    otherwise: Some(Box::new(AstNode::new_temp_scope(vec![AstNode::emit(
-                        AstNode::identifier(span, "none"),
-                    )]))),
+                    then: Box::new(AstNode::new_temp_scope(vec![
+                        AstNode::call(
+                            span,
+                            AstNode::identifier(span, "some"),
+                            vec![CallArg::Value(*self.then)],
+                        )
+                        .emit(),
+                    ])),
+                    otherwise: Some(Box::new(AstNode::new_temp_scope(vec![
+                        AstNode::identifier(span, "none").emit(),
+                    ]))),
                 }),
                 span,
             }
@@ -283,20 +284,22 @@ impl MirLowering for AstTernary {
                 AstNode {
                     node_type: AstNodeType::IfStatement(AstIf {
                         comparison: Box::new(IfComparisonType::If(*self.comparison)),
-                        then: Box::new(AstNode::new_temp_scope(vec![AstNode::emit(
+                        then: Box::new(AstNode::new_temp_scope(vec![
                             AstNode::call(
                                 span,
                                 AstNode::identifier(span, "ok"),
                                 vec![CallArg::Value(*self.then)],
-                            ),
-                        )])),
-                        otherwise: Some(Box::new(AstNode::new_temp_scope(vec![AstNode::emit(
+                            )
+                            .emit(),
+                        ])),
+                        otherwise: Some(Box::new(AstNode::new_temp_scope(vec![
                             AstNode::call(
                                 span,
                                 AstNode::identifier(span, "err"),
                                 vec![CallArg::Value(*otherwise)],
-                            ),
-                        )]))),
+                            )
+                            .emit(),
+                        ]))),
                     }),
                     span,
                 }

@@ -32,6 +32,7 @@ use calibre_parser::{
 use rustc_hash::FxHashMap;
 use tracing::instrument;
 use ustr::{Ustr, UstrMap};
+pub mod errors;
 
 fn function_from_member(node: &AstNode) -> Option<&AstFunction> {
     match &node.node_type {
@@ -173,7 +174,7 @@ impl MirLowering for AstType {
             env.scoping.push_generic_params(generic_params.clone());
         }
 
-        let object = MiddleTypeDefType::from_type_def_type(env, scope, self.object.clone());
+        let object = MiddleTypeDefType::from_type_def_type(env, scope, self.object.clone())?;
 
         if !generic_params.is_empty() {
             env.scoping.pop_generic_params();
@@ -211,6 +212,12 @@ impl MirLowering for AstType {
                     scope,
                 },
             );
+        }
+
+        if generic_params.is_empty()
+            && let MiddleTypeDefType::ErrorSet { .. } = &object
+        {
+            env.synthesize_error_set_overloads(scope, span, ident_ustr.as_str(), &object)?;
         }
 
         if let Some(x) = env.context.in_stdlib

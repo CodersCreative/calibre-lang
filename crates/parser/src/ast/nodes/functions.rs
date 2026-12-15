@@ -27,6 +27,19 @@ impl FunctionParam {
             default: self.default.map(|x| Box::new(x.substitute(subst))),
         }
     }
+
+    pub fn self_param(span: Span, is_mut: bool, data_type: ParserDataType) -> FunctionParam {
+        FunctionParam {
+            var_type: if is_mut {
+                VarType::Mutable
+            } else {
+                VarType::Immutable
+            },
+            identifier: PotentialDollarIdentifier::new(span, "self"),
+            data_type: Some(data_type),
+            default: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]

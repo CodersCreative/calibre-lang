@@ -75,10 +75,14 @@ impl PatternTranslator for EnumPatternTranslator {
             })
             .collect::<Result<Vec<_>, MiddleErr>>()?;
 
-        let payload_type =
-            value_type.and_then(|x| env.resolve_member_field_type(x, &resolved_variant));
+        let canonical_variant = value_type
+            .and_then(|x| env.enum_variant_name_from_data_type(x, &resolved_variant))
+            .unwrap_or(resolved_variant);
 
-        let payload_value = AstNode::member(span, value.clone(), resolved_variant);
+        let payload_type =
+            value_type.and_then(|x| env.resolve_member_field_type(x, &canonical_variant));
+
+        let payload_value = AstNode::member(span, value.clone(), canonical_variant);
 
         if let Some(pattern) = pattern {
             let inner_translation = PatternTranslatorDispatcher::translate(

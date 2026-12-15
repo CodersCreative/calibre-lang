@@ -39,8 +39,13 @@ impl ExhaustivenessChecker for EnumExhaustivenessChecker {
             }
         };
 
-        let variants = match &enum_def.object_type {
-            MiddleTypeDefType::Enum { variants, .. } => variants.clone(),
+        let variants: Vec<Ustr> = match &enum_def.object_type {
+            MiddleTypeDefType::Enum { variants, .. } => {
+                variants.iter().map(|(name, _)| *name).collect()
+            }
+            MiddleTypeDefType::ErrorSet { variants, .. } => {
+                variants.iter().map(|variant| variant.name).collect()
+            }
             _ => {
                 return Ok(ExhaustivenessReport::exhaustive());
             }
@@ -58,10 +63,17 @@ impl ExhaustivenessChecker for EnumExhaustivenessChecker {
 
             match inner_pattern {
                 MatchArmType::Enum { value, .. } => {
-                    covered_variants.insert(
-                        env.resolve(scope, &value, ResolutionOptions::default().with_dollar())?
-                            .unwrap_dollar(),
-                    );
+                    let resolved = env
+                        .resolve(scope, &value, ResolutionOptions::default().with_dollar())?
+                        .unwrap_dollar();
+
+                    if let Some((_, canonical, _)) =
+                        enum_def.object_type.find_variant(resolved.as_str())
+                    {
+                        covered_variants.insert(canonical);
+                    } else {
+                        covered_variants.insert(resolved);
+                    }
                 }
                 _ => {
                     has_guards = true;
@@ -71,8 +83,8 @@ impl ExhaustivenessChecker for EnumExhaustivenessChecker {
 
         let missing_variants: Vec<String> = variants
             .iter()
-            .filter(|(name, _)| !covered_variants.contains(name))
-            .map(|(name, _)| format!(".{}", name))
+            .filter(|name| !covered_variants.contains(*name))
+            .map(|name| format!(".{}", name.as_str().rsplit('.').next().unwrap_or(name)))
             .collect();
 
         if has_guards && !missing_variants.is_empty() {

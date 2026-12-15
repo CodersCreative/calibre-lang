@@ -633,8 +633,8 @@ impl MirLowering for AstIs {
                         .typing
                         .find_object_from_type_key(identifier)
                         .and_then(|obj| match &obj.object_type {
-                            MiddleTypeDefType::Enum { variants, .. } => {
-                                variants.iter().position(|x| x.0 == variant)
+                            MiddleTypeDefType::Enum { .. } | MiddleTypeDefType::ErrorSet { .. } => {
+                                obj.object_type.find_variant(variant).map(|x| x.0)
                             }
                             _ => None,
                         })

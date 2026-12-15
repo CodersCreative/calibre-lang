@@ -65,10 +65,14 @@ impl MirLowering for AstField {
             }
 
             if let MirDataType::Struct { identifier, .. } = ty
-                && let Some(MiddleTypeDefType::Enum { .. }) = env
+                && let Some(object_type) = env
                     .typing
                     .find_object_from_type_key(&identifier)
                     .map(|x| &x.object_type)
+                && matches!(
+                    object_type,
+                    MiddleTypeDefType::Enum { .. } | MiddleTypeDefType::ErrorSet { .. }
+                )
             {
                 let type_name = identifier.name().to_string();
                 let ident = PotentialGenericTypeIdentifier::Identifier(
@@ -316,7 +320,10 @@ fn lower_type_member(
 
     if let MirDataType::Struct { identifier, .. } = ty.unwrap_all_muts()
         && let Some(obj) = env.typing.objects.get(identifier)
-        && let MiddleTypeDefType::Enum { .. } = &obj.object_type
+        && matches!(
+            obj.object_type,
+            MiddleTypeDefType::Enum { .. } | MiddleTypeDefType::ErrorSet { .. }
+        )
     {
         let type_name = identifier.name().to_string();
         let ident = PotentialGenericTypeIdentifier::Identifier(

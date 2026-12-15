@@ -11,10 +11,7 @@ use crate::{
     environment::LirEnvironment,
     translate::LirLowering,
 };
-use calibre_mir::{
-    ast::{MirAggregate, MirAssignment, MirEnum},
-    typing::MiddleTypeDefType,
-};
+use calibre_mir::ast::{MirAggregate, MirAssignment, MirEnum};
 use calibre_parser::{Span, ast::ObjectMap};
 
 impl LirLowering for MirAssignment {
@@ -58,12 +55,11 @@ impl LirLowering for MirEnum {
         LirNodeType::Enum(LirEnum {
             variant: if let Some(ident) = &self.identifier
                 && let Some(obj) = env.env.typing.objects.get(ident)
-                && let MiddleTypeDefType::Enum { variants, .. } = &obj.object_type
             {
-                variants
-                    .iter()
-                    .position(|(name, _)| name == &self.value)
-                    .unwrap_or(0) as u32
+                obj.object_type
+                    .find_variant(self.value.as_str())
+                    .map(|x| x.0 as u32)
+                    .unwrap_or(0)
             } else {
                 0
             },

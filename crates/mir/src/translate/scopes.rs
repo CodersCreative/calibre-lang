@@ -250,7 +250,8 @@ impl MirLowering for AstScopeDef {
         let result_target = env.scoping.scope_stack.pop().and_then(|x| x.result_target);
 
         let result_target = result_target.map(|x| {
-            AstNode::emit(AstNode::member(span, AstNode::identifier(span, x), "Some"))
+            AstNode::member(span, AstNode::identifier(span, x), "Some")
+                .emit()
                 .lower_or_empty(env, scope, span, data_type)
         });
 

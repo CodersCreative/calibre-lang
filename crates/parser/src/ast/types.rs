@@ -378,6 +378,16 @@ impl ParserDataType {
         )
     }
 
+    pub fn ok(self) -> ParserDataType {
+        ParserDataType::new(
+            self.span,
+            ParserInnerType::Result {
+                err: Box::new(ParserDataType::new(self.span, ParserInnerType::Dynamic)),
+                ok: Box::new(self),
+            },
+        )
+    }
+
     pub fn unwrap_all_muts(self) -> Self {
         Self {
             data_type: self.data_type.unwrap_all_muts().clone(),

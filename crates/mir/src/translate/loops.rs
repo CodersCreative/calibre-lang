@@ -510,28 +510,31 @@ impl MirLowering for AstLoop {
                         }),
                     ));
 
-                    scope_block.push(AstNode::emit(AstNode::new(
-                        span,
-                        AstNodeType::IfStatement(AstIf {
-                            comparison: Box::new(IfComparisonType::If(AstNode::call(
-                                span,
-                                AstNode::member(
+                    scope_block.push(
+                        AstNode::new(
+                            span,
+                            AstNodeType::IfStatement(AstIf {
+                                comparison: Box::new(IfComparisonType::If(AstNode::call(
                                     span,
-                                    AstNode::identifier(span, result_ident.clone()),
-                                    AstNode::identifier(span, "is_some"),
-                                ),
-                                Vec::new(),
-                            ))),
-                            then: Box::new(AstNode::new_temp_scope(vec![AstNode::emit(
-                                AstNode::member(
-                                    span,
-                                    AstNode::identifier(span, result_ident),
-                                    "Some",
-                                ),
-                            )])),
-                            otherwise: Some(else_body),
-                        }),
-                    )));
+                                    AstNode::member(
+                                        span,
+                                        AstNode::identifier(span, result_ident.clone()),
+                                        AstNode::identifier(span, "is_some"),
+                                    ),
+                                    Vec::new(),
+                                ))),
+                                then: Box::new(AstNode::new_temp_scope(vec![AstNode::emit(
+                                    AstNode::member(
+                                        span,
+                                        AstNode::identifier(span, result_ident),
+                                        "Some",
+                                    ),
+                                )])),
+                                otherwise: Some(else_body),
+                            }),
+                        )
+                        .emit(),
+                    );
 
                     let scope_block = AstNode::new_temp_scope(scope_block);
 
@@ -650,28 +653,31 @@ impl MirLowering for AstLoop {
                     let mut scope_block = vec![result_decl];
                     scope_block.push(AstNode::new(span, AstNodeType::LoopDeclaration(self)));
 
-                    scope_block.push(AstNode::emit(AstNode::new(
-                        span,
-                        AstNodeType::IfStatement(AstIf {
-                            comparison: Box::new(IfComparisonType::If(AstNode::call(
-                                span,
-                                AstNode::member(
+                    scope_block.push(
+                        AstNode::new(
+                            span,
+                            AstNodeType::IfStatement(AstIf {
+                                comparison: Box::new(IfComparisonType::If(AstNode::call(
                                     span,
-                                    AstNode::identifier(span, result_ident.clone()),
-                                    AstNode::identifier(span, "is_some"),
-                                ),
-                                Vec::new(),
-                            ))),
-                            then: Box::new(AstNode::new_temp_scope(vec![AstNode::emit(
-                                AstNode::member(
-                                    span,
-                                    AstNode::identifier(span, result_ident),
-                                    "Some",
-                                ),
-                            )])),
-                            otherwise: Some(else_body),
-                        }),
-                    )));
+                                    AstNode::member(
+                                        span,
+                                        AstNode::identifier(span, result_ident.clone()),
+                                        AstNode::identifier(span, "is_some"),
+                                    ),
+                                    Vec::new(),
+                                ))),
+                                then: Box::new(AstNode::new_temp_scope(vec![AstNode::emit(
+                                    AstNode::member(
+                                        span,
+                                        AstNode::identifier(span, result_ident),
+                                        "Some",
+                                    ),
+                                )])),
+                                otherwise: Some(else_body),
+                            }),
+                        )
+                        .emit(),
+                    );
 
                     let temp_scope = AstNode::new_temp_scope(scope_block);
 

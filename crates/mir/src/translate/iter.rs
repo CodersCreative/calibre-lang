@@ -400,7 +400,7 @@ impl MirLowering for AstIter {
                 }),
             ),
             loop_node,
-            AstNode::emit(AstNode::identifier(span, list_ident)),
+            AstNode::identifier(span, list_ident).emit(),
         ])
         .lower(env, scope, span, Some(resolved_data_type))
     }

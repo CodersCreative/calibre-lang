@@ -314,7 +314,7 @@ impl MirLowering for AstStruct {
 
         if let Some(template) = template
             && let MiddleTypeDefType::Struct(fields) =
-                MiddleTypeDefType::from_type_def_type(env, scope, template.type_def.clone())
+                MiddleTypeDefType::from_type_def_type(env, scope, template.type_def.clone())?
         {
             let mut subst = FxHashMap::default();
 
@@ -546,16 +546,14 @@ impl MirLowering for AstEnum {
         let obj = env.typing.objects.get(&identifier);
 
         let (value, variant_data_type) = if let Some(obj) = obj
-            && let MiddleTypeDefType::Enum { variants, .. } = &obj.object_type
+            && matches!(
+                obj.object_type,
+                MiddleTypeDefType::Enum { .. } | MiddleTypeDefType::ErrorSet { .. }
+            )
+            && let Some((_, canonical_name, payload)) =
+                obj.object_type.find_variant(variant.as_str())
         {
-            variants
-                .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case(&variant))
-                .map(|(name, x)| (name, x.clone()))
-                .ok_or(MiddleErr::At(
-                    span,
-                    Box::new(MiddleErr::EnumVariant(variant.to_string())),
-                ))?
+            (canonical_name, payload)
         } else {
             return Err(MiddleErr::At(
                 span,
@@ -566,7 +564,7 @@ impl MirLowering for AstEnum {
         Ok(MiddleNode {
             node_type: MiddleNodeType::EnumExpression(MirEnum {
                 identifier: Some(identifier),
-                value: *value,
+                value,
                 data: if let Some(data) = self.data {
                     let data_span = data.span;
 

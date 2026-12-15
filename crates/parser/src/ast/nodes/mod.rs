@@ -3,6 +3,7 @@ use crate::{
     ast::{
         ObjectType, Substitutable,
         binary::BinaryOperator,
+        comparison::ComparisonOperator,
         idents::{
             ParsedIntLiteral, ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier,
         },
@@ -255,12 +256,12 @@ impl AstNode {
         )
     }
 
-    pub fn emit(node: AstNode) -> Self {
+    pub fn emit(self) -> Self {
         Self::new(
-            node.span,
+            self.span,
             AstNodeType::Emit(AstEmit::Scope {
                 label: None,
-                value: Box::new(node),
+                value: Box::new(self),
             }),
         )
     }
@@ -271,6 +272,41 @@ impl AstNode {
 
     pub fn bool(span: Span, value: bool) -> Self {
         Self::identifier(span, if value { "true" } else { "false" })
+    }
+
+    pub fn ok(self) -> AstNode {
+        AstNode::call(
+            self.span,
+            AstNode::identifier(self.span, "ok"),
+            vec![CallArg::Value(self)],
+        )
+    }
+
+    pub fn err(self) -> AstNode {
+        AstNode::call(
+            self.span,
+            AstNode::identifier(self.span, "err"),
+            vec![CallArg::Value(self)],
+        )
+    }
+
+    pub fn discriminant_eq(self, index: usize) -> AstNode {
+        AstNode::new(
+            self.span,
+            AstNodeType::ComparisonExpression(AstComparison {
+                right: Box::new(AstNode::int(self.span, format!("{index}u"))),
+                left: Box::new(self.discriminant()),
+                operator: ComparisonOperator::Equal,
+            }),
+        )
+    }
+
+    pub fn discriminant(self) -> AstNode {
+        AstNode::call(
+            self.span,
+            AstNode::identifier(self.span, "discriminant"),
+            vec![CallArg::Value(self)],
+        )
     }
 
     pub fn string(span: Span, value: impl ToString) -> AstNode {

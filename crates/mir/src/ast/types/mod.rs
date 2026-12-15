@@ -377,6 +377,7 @@ impl From<ParserInnerType> for MirDataType {
                 .next()
                 .map_or(MirDataType::Null, |t| t.into()),
             ParserInnerType::FfiType(x) => MirDataType::FfiType(x),
+            ParserInnerType::InferredError => MirDataType::Dynamic,
             _ => MirDataType::Null,
         }
     }

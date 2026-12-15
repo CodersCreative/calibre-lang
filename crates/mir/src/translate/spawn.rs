@@ -490,7 +490,7 @@ impl MirLowering for AstSpawn {
                     return AstNode::new_temp_scope(vec![
                         decl,
                         loop_node,
-                        AstNode::emit(AstNode::identifier(span, ident)),
+                        AstNode::identifier(span, ident).emit(),
                     ])
                     .lower(env, scope, span, None);
                 }
@@ -566,7 +566,7 @@ impl MirLowering for AstSpawn {
                 body.push(join_call);
             }
 
-            body.push(AstNode::emit(AstNode::identifier(span, ident)));
+            body.push(AstNode::identifier(span, ident).emit());
 
             AstScopeDef {
                 body,

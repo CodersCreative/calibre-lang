@@ -1,0 +1,37 @@
+type FileOpenError := error { AccessDenied, OutOfMemory : int = "out of memory" };
+
+type PathError := error { NotFound, AccessDenied };
+
+type IoError := FileOpenError || PathError || error { Timeout };
+
+const readfile := fn(path : str) -> FileOpenError!str => {
+	if path = "denied" => return err(FileOpenError.AccessDenied);
+
+	if path = "oom" =>
+		return err(FileOpenError.OutOfMemory : 42);
+
+	return ok("contents of " & path);
+};
+
+const main := fn => {
+	let e1 : FileOpenError = .AccessDenied;
+	print(e1 as! str);
+
+	let e2 := FileOpenError.OutOfMemory : 7;
+	print(e2 as! str);
+
+	let e3 := e1 as! IoError;
+	print(e3 as! str);
+
+	let e4 : IoError = .Timeout;
+	print(e4 as! str);
+
+	let e5 : IoError = .NotFound;
+	print(e5 as! str);
+
+	match readfile("oom") {
+		.Ok : let content => print("ok: " & content),
+		.Err : .AccessDenied => print("denied!"),
+		.Err : .OutOfMemory : let x => print("oom " & x)
+	};
+};

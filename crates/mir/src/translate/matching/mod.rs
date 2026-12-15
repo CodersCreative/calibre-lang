@@ -72,12 +72,33 @@ impl MiddleEnvironment {
     ) -> Option<usize> {
         if let Some(key) = Self::enum_key_from_data_type(data_type)
             && let Some(obj) = self.typing.objects.get(&key)
-            && let MiddleTypeDefType::Enum { variants, .. } = &obj.object_type
-            && let Some(index) = variants.iter().position(|x| &x.0 == variant_name)
+            && matches!(
+                obj.object_type,
+                MiddleTypeDefType::Enum { .. } | MiddleTypeDefType::ErrorSet { .. }
+            )
+            && let Some((index, _, _)) = obj.object_type.find_variant(variant_name.as_str())
         {
             return Some(index);
         }
         Self::builtin_enum_variant_index(variant_name)
+    }
+
+    fn enum_variant_name_from_data_type(
+        &self,
+        data_type: &MirDataType,
+        variant_name: &Ustr,
+    ) -> Option<Ustr> {
+        if let Some(key) = Self::enum_key_from_data_type(data_type)
+            && let Some(obj) = self.typing.objects.get(&key)
+            && matches!(
+                obj.object_type,
+                MiddleTypeDefType::Enum { .. } | MiddleTypeDefType::ErrorSet { .. }
+            )
+            && let Some((_, canonical, _)) = obj.object_type.find_variant(variant_name.as_str())
+        {
+            return Some(canonical);
+        }
+        None
     }
 
     pub fn bool_and_nodes(&self, left: AstNode, right: AstNode) -> AstNode {
@@ -252,7 +273,7 @@ impl MirLowering for AstMatch {
         };
 
         if let Some(decl) = decl {
-            AstNode::new_temp_scope(vec![decl, AstNode::emit(ifs)])
+            AstNode::new_temp_scope(vec![decl, ifs.emit()])
         } else {
             ifs
         }
