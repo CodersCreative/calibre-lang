@@ -118,7 +118,7 @@ impl FunctionParamDefault {
                         ))
                     })
                     .map(|x| *x),
-                implicit_none: param.data_type.is_none()
+                implicit_none: param.default.is_none()
                     && param.data_type.as_ref().is_some_and(|x| x.is_option()),
             })
             .collect()

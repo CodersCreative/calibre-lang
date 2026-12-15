@@ -13,6 +13,7 @@ use calibre_parser::{
         nodes::{AstNode, AstNodeType, memory::AstMut},
     },
 };
+use rustc_hash::FxHashMap;
 use tracing::instrument;
 
 impl MiddleEnvironment {
@@ -232,6 +233,10 @@ impl MiddleEnvironment {
                 overload.return_type = ok;
             }
 
+            if !self.as_overload_return_matches(scope, &overload, &arg_types, target)? {
+                return Ok(None);
+            }
+
             let key = self.monomorphize_overload(scope, &overload, arg_types, Some(target))?;
 
             return Ok(Some(MiddleNode {
@@ -282,9 +287,53 @@ impl MiddleEnvironment {
                 } else {
                     false
                 }
-            });
+            })
+            .cloned();
 
-        Ok(overload.is_some())
+        let Some(overload) = overload else {
+            return Ok(false);
+        };
+
+        if overload.generic_params.is_empty() {
+            return Ok(true);
+        }
+
+        self.as_overload_return_matches(scope, &overload, &[left_ty], target)
+    }
+
+    fn as_overload_return_matches(
+        &mut self,
+        scope: ScopeId,
+        overload: &MiddleOverload,
+        arg_types: &[MirDataType],
+        target: &MirDataType,
+    ) -> Result<bool, MiddleErr> {
+        let mut return_type = overload.return_type.clone();
+        if let Some(ok) = return_type.unwrap_one_result().cloned() {
+            return_type = ok;
+        }
+
+        let concrete_args = self.infer_concrete_type_args(
+            scope,
+            &overload.generic_params,
+            &overload.parameters,
+            &return_type,
+            arg_types,
+            Some(target),
+        )?;
+
+        if concrete_args.iter().any(|x| x.is_dyn()) {
+            return Ok(true);
+        }
+
+        let subst: FxHashMap<String, MirDataType> = overload
+            .generic_params
+            .iter()
+            .map(|p| p.as_str().to_string())
+            .zip(concrete_args)
+            .collect();
+
+        Ok(return_type.substitute(&subst).matches(target, &[]))
     }
 
     #[instrument(skip_all)]

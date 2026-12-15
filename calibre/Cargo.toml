@@ -41,7 +41,7 @@ rustflags = [
 [features]
 default = ["cli", "cranelift"]
 native = ["calibre-frontend/native", "calibre-vm/native", "calibre-mir/native", "calibre-lir/native", "calibre-bytecode/native", "calibre-parser/native"]
-cli = ["clap", "rustyline", "smol", "tracing-flame", "tracing-appender", "tracing-subscriber", "native"]
+cli = ["clap", "rustyline", "smol", "tracing-flame", "tracing-appender", "tracing-subscriber", "native", "notify"]
 wasm = ["wasm-bindgen", "js-sys", "getrandom/js", "calibre-parser/wasm", "calibre-mir/wasm", "calibre-lir/native", "calibre-bytecode/native", "calibre-vm/wasm", "calibre-frontend/wasm"]
 python = ["pyo3", "native"]
 cranelift = ["calibre-cranelift"]
@@ -75,6 +75,7 @@ blake3 = "1.6"
 ustr = { workspace = true }
 include_dir = "0.7"
 toml_edit = "0.25"
+notify = { version = "8", optional = true }
 
 wasm-bindgen = { version = "0.2", optional = true }
 js-sys = { version = "0.3", optional = true }

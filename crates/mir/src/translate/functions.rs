@@ -920,7 +920,6 @@ impl MiddleEnvironment {
             .enumerate()
             .map(|(i, slot)| {
                 let meta = defaults.get(i)?;
-                let mut wrap_some = false;
 
                 let node = match slot {
                     None => {
@@ -935,12 +934,9 @@ impl MiddleEnvironment {
                     Some(current) => {
                         if current.is_none() {
                             meta.explicit_default.as_ref()?.clone().into()
-                        } else if meta.implicit_none {
-                            if !current.is_raw_option_value() && !is_option_type(self, &current) {
-                                wrap_some = true;
-                            }
-                            current
-                        } else if let Some(default) = &meta.explicit_default {
+                        } else if let Some(default) = &meta.explicit_default
+                            && !meta.implicit_none
+                        {
                             if is_option_type(self, &current) {
                                 AstNode::unwrap_or(span, current, default.clone().into())
                             } else {
@@ -957,18 +953,7 @@ impl MiddleEnvironment {
                         .ok()
                 });
 
-                if wrap_some {
-                    Some(
-                        AstNode::call(
-                            span,
-                            AstNode::identifier(span, "some"),
-                            vec![CallArg::Value(node)],
-                        )
-                        .lower_or_empty(self, scope, span, param_ty),
-                    )
-                } else {
-                    Some(node.lower_or_empty(self, scope, span, param_ty))
-                }
+                Some(node.lower_or_empty(self, scope, span, param_ty))
             })
             .collect::<Option<Box<[_]>>>()
     }

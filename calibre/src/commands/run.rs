@@ -2,6 +2,7 @@ use crate::cli::{Backend, Verbosity};
 use crate::commands::output_debug_info;
 use crate::commands::repl::{Repl, ReplBuilder};
 use crate::commands::utils::{is_repl_file, package_metadata_from_project};
+use crate::commands::watch::WatchConfig;
 use calibre::CalibreEngine;
 use calibre::{CalibreArtifacts, PackagedProgramBlob};
 use calibre_bytecode::VMRegistry;
@@ -30,6 +31,7 @@ pub struct Run {
     cache_enabled: bool,
     type_check: bool,
     readable: bool,
+    watch: bool,
     time: bool,
     profiling: bool,
     profiling_output: Option<PathBuf>,
@@ -47,6 +49,35 @@ impl Run {
 
         if targets.is_empty() {
             return Repl::default().execute().await;
+        }
+
+        if self.watch {
+            if targets.len() != 1 {
+                // TODO Eventually allow it to watch many targets at once
+                return Err("--watch requires exactly one target file".into());
+            }
+
+            let path = targets.into_iter().next().unwrap();
+            let contents = fs::read_to_string(&path).await?;
+            let project = ProjectContext::load(&path).map_err(|e| format!("config error: {e}"))?;
+
+            return WatchConfig {
+                path,
+                contents,
+                project,
+                cache_enabled: self.cache_enabled,
+                no_std: self.no_std,
+                type_check: self.type_check,
+                readable: self.readable,
+                backend: self.backend.clone(),
+                verbosity: self.verbosity.clone(),
+                program_args: self.program_args.clone(),
+                time: self.time,
+                profiling: self.profiling,
+                profiling_output: self.profiling_output.clone(),
+                backtrace: self.backtrace,
+            }
+            .supervise();
         }
 
         let mut handles = Vec::new();

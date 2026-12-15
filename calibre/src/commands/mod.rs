@@ -9,6 +9,7 @@ pub mod repl;
 pub mod run;
 pub mod test;
 pub mod utils;
+pub mod watch;
 
 use crate::{cli::Verbosity, commands::utils::package_metadata_from_project};
 use calibre::{

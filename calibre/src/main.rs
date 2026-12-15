@@ -115,6 +115,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 sequential,
                 no_type_check,
                 readable,
+                watch,
                 time,
                 profile,
                 profile_output,
@@ -130,6 +131,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     .parallel(!sequential)
                     .type_check(!no_type_check)
                     .readable(readable)
+                    .watch(watch)
                     .time(time)
                     .backend(backend)
                     .profiling(profile)

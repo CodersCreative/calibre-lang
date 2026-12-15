@@ -1,4 +1,3 @@
-// TODO Fix - FAILING - expected type `uint?` but found `uint`
 const maybe_none := fn -> int? => return none;
 const maybe_config := fn(value : int?) -> int? => value;
 
@@ -15,8 +14,9 @@ const s := fn -> uint => return 5u;
 const main := fn => {
 	setup(num : 2);
 	setup(none, 3);
+	setup(num : 10, size : 100);
 	let config := maybe_config(maybe_none());
 	setup(config, 4);
 	show_uint();
-	show_uint(s());
+	show_uint(.Some : s());
 };

@@ -27,6 +27,7 @@ pub struct CachedProgramBlob {
     init_functions: Option<Vec<(i32, VariableKey)>>,
     fin_functions: Option<Vec<(i32, VariableKey)>>,
     testing: Option<Testing>,
+    dep_hashes: Option<Vec<(PathBuf, String)>>,
 }
 
 pub trait CalibreStandalone {
@@ -346,6 +347,17 @@ impl CalibreStandalone for CalibreEngine {
         let file = File::create(path)?;
 
         let mut writer = std::io::BufWriter::new(file);
+
+        let dep_hashes = artifacts
+            .deps
+            .iter()
+            .filter_map(|path| {
+                fs::read(path)
+                    .ok()
+                    .map(|contents| (path.clone(), blake3::hash(&contents).to_hex().to_string()))
+            })
+            .collect();
+
         let cache = CachedProgramBlob {
             entry_name: artifacts.entry_name.clone(),
             mappings: artifacts.mappings.clone(),
@@ -354,6 +366,7 @@ impl CalibreStandalone for CalibreEngine {
             init_functions: Some(artifacts.init_functions.clone()),
             fin_functions: Some(artifacts.fin_functions.clone()),
             testing: Some(artifacts.testing.clone()),
+            dep_hashes: Some(dep_hashes),
         };
 
         if readable {
@@ -396,6 +409,7 @@ impl CalibreStandalone for CalibreEngine {
 
         if self.cache_enabled
             && let Some(mut cached) = self.try_load_cached_program(&full_source, readable)?
+            && self.deps_unchanged(&cached)
         {
             if !include_tests {
                 cached.lir_registry = cached.lir_registry.eliminate_dead_code(
@@ -429,6 +443,12 @@ impl CalibreStandalone for CalibreEngine {
                 init_functions: cached.init_functions.unwrap_or_default(),
                 fin_functions: cached.fin_functions.unwrap_or_default(),
                 testing: cached.testing.unwrap_or_default(),
+                deps: cached
+                    .dep_hashes
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(path, _)| path)
+                    .collect(),
             });
         }
 
@@ -563,6 +583,8 @@ impl CalibreStandalone for CalibreEngine {
 
         let lir_elapsed = start.elapsed() - mir_elapsed;
 
+        let deps = self.collect_deps(&env, &path);
+
         Ok(CalibreArtifacts {
             cache_elapsed: None,
             ast: Some(Timed {
@@ -582,6 +604,51 @@ impl CalibreStandalone for CalibreEngine {
             init_functions,
             fin_functions,
             testing,
+            deps,
         })
+    }
+}
+
+impl CalibreEngine {
+    #[cfg(feature = "cli")]
+    fn deps_unchanged(&self, cached: &CachedProgramBlob) -> bool {
+        let Some(dep_hashes) = &cached.dep_hashes else {
+            return true;
+        };
+
+        dep_hashes.iter().all(|(path, expected)| {
+            fs::read(path)
+                .map(|contents| blake3::hash(&contents).to_hex().to_string() == *expected)
+                .unwrap_or(false)
+        })
+    }
+
+    #[cfg(not(feature = "cli"))]
+    fn deps_unchanged(&self, _cached: &CachedProgramBlob) -> bool {
+        true
+    }
+
+    #[cfg(feature = "cli")]
+    fn collect_deps(&self, env: &MiddleEnvironment, entry: &Path) -> Vec<PathBuf> {
+        let mut deps: Vec<PathBuf> = env
+            .scoping
+            .scopes
+            .iter()
+            .map(|scope| scope.get().path.clone())
+            .filter(|path| path.is_file())
+            .collect();
+
+        if entry.is_file() {
+            deps.push(entry.to_path_buf());
+        }
+
+        deps.sort();
+        deps.dedup();
+        deps
+    }
+
+    #[cfg(not(feature = "cli"))]
+    fn collect_deps(&self, _env: &MiddleEnvironment, _entry: &Path) -> Vec<PathBuf> {
+        Vec::new()
     }
 }

@@ -99,6 +99,8 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         readable: bool,
         #[arg(long, default_value_t = false)]
+        watch: bool,
+        #[arg(long, default_value_t = false)]
         profile: bool,
         #[arg(long)]
         profile_output: Option<PathBuf>,

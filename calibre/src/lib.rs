@@ -128,6 +128,7 @@ pub struct CalibreArtifacts {
     pub init_functions: Vec<(i32, VariableKey)>,
     pub fin_functions: Vec<(i32, VariableKey)>,
     pub testing: Testing,
+    pub deps: Vec<PathBuf>,
 }
 
 impl CalibreArtifacts {

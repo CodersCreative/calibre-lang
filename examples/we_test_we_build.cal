@@ -1,0 +1,13 @@
+type Song := struct { artist title : str };
+
+const main := fn => {
+	let songs := list:<Song>[
+		.{ artist : "Jurassic 5", title : "Swing set" },
+		.{ artist : "xyce", title : "mosik" },
+		.{ artist : "The Rubber Bandits", title : "Dad's best friend" }
+	];
+
+	songs as! gen:<Song>.map(
+		fn(song : Song) -> str => return fmt"Performed by {song.artist}"
+	) |> $.join("\n") |> print;
+};
