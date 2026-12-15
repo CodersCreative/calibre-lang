@@ -246,6 +246,7 @@ pub enum ParserInnerType {
         ok: Box<ParserDataType>,
         err: Box<ParserDataType>,
     },
+    InferredError,
     Function {
         return_type: Box<ParserDataType>,
         parameters: Vec<ParserDataType>,
@@ -278,6 +279,7 @@ impl AlphaRenamable for ParserInnerType {
             | ParserInnerType::Float
             | ParserInnerType::Host
             | ParserInnerType::Int
+            | ParserInnerType::InferredError
             | ParserInnerType::Null
             | ParserInnerType::Range
             | ParserInnerType::UInt
@@ -675,7 +677,14 @@ impl Display for ParserInnerType {
             Self::Mut(x) => {
                 write!(f, "{}.mut", x)
             }
-            Self::Result { err, ok } => write!(f, "{}!{}", err, ok),
+            Self::Result { err, ok } => {
+                if matches!(&err.data_type, Self::InferredError) {
+                    write!(f, "!{}", ok)
+                } else {
+                    write!(f, "{}!{}", err, ok)
+                }
+            }
+            Self::InferredError => write!(f, "!"),
             Self::Paren(x) => write!(f, "<{}>", x),
             Self::Option(x) => write!(f, "{}?", x),
             Self::Ptr(x) => write!(f, "ptr:<{}>", x),

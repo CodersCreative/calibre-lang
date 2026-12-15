@@ -464,7 +464,8 @@ impl CalibreLanguageServer {
                             object.object_type.to_string(),
                             match &object.object_type {
                                 MiddleTypeDefType::Struct(_) => CompletionItemKind::STRUCT,
-                                MiddleTypeDefType::Enum { .. } => CompletionItemKind::ENUM,
+                                MiddleTypeDefType::Enum { .. }
+                                | MiddleTypeDefType::ErrorSet { .. } => CompletionItemKind::ENUM,
                                 MiddleTypeDefType::NewType(_) => CompletionItemKind::TYPE_PARAMETER,
                             },
                         )
@@ -557,7 +558,9 @@ impl CalibreLanguageServer {
 
             let kind = match &object.object_type {
                 MiddleTypeDefType::Struct(_) => CompletionItemKind::STRUCT,
-                MiddleTypeDefType::Enum { .. } => CompletionItemKind::ENUM,
+                MiddleTypeDefType::Enum { .. } | MiddleTypeDefType::ErrorSet { .. } => {
+                    CompletionItemKind::ENUM
+                }
                 MiddleTypeDefType::NewType(_) => CompletionItemKind::TYPE_PARAMETER,
             };
 

@@ -1,7 +1,7 @@
 use crate::ast::ObjectType;
 use crate::ast::nodes::binary::IsType;
 use crate::ast::nodes::misc::StandaloneTag;
-use crate::ast::nodes::types::{AstImpl, AstType, TypeDefType};
+use crate::ast::nodes::types::{AstImpl, AstType, ErrorSetPart, ErrorVariantDef, TypeDefType};
 use crate::ast::types::GenericTypes;
 use crate::ast::types::ParserInnerType;
 use crate::parse::potential_new_line;
@@ -131,6 +131,76 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                 }
             });
 
+        let error_variant = StandaloneTag::parser(data.clone())
+            .padded_by(potential_new_line())
+            .repeated()
+            .collect::<Vec<_>>()
+            .then(data.dollar_ident.clone())
+            .then(
+                just(Token::Colon)
+                    .padded_by(potential_new_line())
+                    .ignore_then(data.data_type.clone())
+                    .or_not(),
+            )
+            .then(
+                choice((just(Token::Walrus), just(Token::Eq)))
+                    .padded_by(potential_new_line())
+                    .ignore_then(data.node.clone())
+                    .or_not(),
+            )
+            .map(|(((tags, name), payload), message)| ErrorVariantDef {
+                tags,
+                name,
+                payload,
+                message: message.map(Box::new),
+            });
+
+        let error_block = select! { Token::Identifier(x) if x == "error" => () }
+            .ignore_then(
+                error_variant
+                    .padded_by(potential_new_line())
+                    .separated_by(just(Token::Comma).padded_by(potential_new_line()))
+                    .allow_trailing()
+                    .collect::<Vec<_>>()
+                    .padded_by(potential_new_line())
+                    .delimited_by(just(Token::LeftBracket), just(Token::RightBracket)),
+            )
+            .map(ErrorSetPart::Variants);
+
+        let error_set_part = choice((
+            error_block,
+            data.data_type.clone().map(ErrorSetPart::Member),
+        ))
+        .boxed();
+
+        let error_set_parser = error_set_part
+            .clone()
+            .then(
+                just(Token::Or)
+                    .padded_by(potential_new_line())
+                    .ignore_then(error_set_part.clone())
+                    .repeated()
+                    .collect::<Vec<_>>(),
+            )
+            .map(|(first, rest)| {
+                let mut parts = vec![first];
+                parts.extend(rest);
+                parts
+            })
+            .try_map(|parts, span| {
+                let has_variants = parts.iter().any(|p| matches!(p, ErrorSetPart::Variants(_)));
+                let merged = parts.len() > 1;
+
+                if has_variants || merged {
+                    Ok(TypeDefType::ErrorSet { parts })
+                } else {
+                    Err(Rich::custom(
+                        span,
+                        "expected `error { ... }` or error sets merged with `||`",
+                    ))
+                }
+            });
+
         let newtype_parser = data.data_type.clone().try_map(|typ, sp| {
             if typ.data_type == ParserInnerType::Dynamic
                 || typ.data_type == ParserInnerType::Auto(None)
@@ -145,6 +215,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
         });
 
         choice((
+            error_set_parser,
             select! { Token::Struct => () }.ignore_then(choice((
                 struct_named_fields,
                 struct_tuple_fields,

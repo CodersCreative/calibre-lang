@@ -16,7 +16,24 @@ use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ErrorVariantDef {
+    pub tags: Vec<StandaloneTag>,
+    pub name: PotentialDollarIdentifier,
+    pub payload: Option<ParserDataType>,
+    pub message: Option<Box<AstNode>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum ErrorSetPart {
+    Variants(Vec<ErrorVariantDef>),
+    Member(ParserDataType),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TypeDefType {
+    ErrorSet {
+        parts: Vec<ErrorSetPart>,
+    },
     Enum {
         variants: Vec<(
             Vec<StandaloneTag>,
@@ -35,6 +52,24 @@ pub enum TypeDefType {
 impl TypeDefType {
     pub fn substitute(self, subst: &FxHashMap<String, ParserDataType>) -> TypeDefType {
         match self {
+            TypeDefType::ErrorSet { parts } => TypeDefType::ErrorSet {
+                parts: parts
+                    .iter()
+                    .cloned()
+                    .map(|part| match part {
+                        ErrorSetPart::Variants(variants) => ErrorSetPart::Variants(
+                            variants
+                                .into_iter()
+                                .map(|v| ErrorVariantDef {
+                                    payload: v.payload.map(|p| p.substitute(subst)),
+                                    ..v
+                                })
+                                .collect(),
+                        ),
+                        ErrorSetPart::Member(ty) => ErrorSetPart::Member(ty.substitute(subst)),
+                    })
+                    .collect(),
+            },
             TypeDefType::Struct { fields } => TypeDefType::Struct {
                 fields: match fields {
                     ObjectType::Map(xs) => ObjectType::Map(
@@ -70,6 +105,26 @@ impl IdentifiersUsed for TypeDefType {
     fn identifiers_used(&self) -> Vec<&String> {
         let mut names = Vec::new();
         match self {
+            TypeDefType::ErrorSet { parts } => {
+                for part in parts {
+                    match part {
+                        ErrorSetPart::Variants(variants) => {
+                            for v in variants {
+                                if let Some(payload) = &v.payload {
+                                    names.extend(payload.identifiers_used());
+                                }
+
+                                if let Some(message) = &v.message {
+                                    names.extend(message.identifiers_used());
+                                }
+                            }
+                        }
+                        ErrorSetPart::Member(ty) => {
+                            names.extend(ty.identifiers_used());
+                        }
+                    }
+                }
+            }
             TypeDefType::Enum { variants, .. } => {
                 for (_, _, potential_type) in variants {
                     if let Some(potential) = potential_type {

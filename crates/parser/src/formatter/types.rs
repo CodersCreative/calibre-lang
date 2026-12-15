@@ -6,7 +6,7 @@ use crate::{
         nodes::{
             AstNode,
             misc::StandaloneTag,
-            types::{AstImpl, AstType, TypeDefType},
+            types::{AstImpl, AstType, ErrorSetPart, TypeDefType},
         },
         types::{GenericTypes, ParserDataType},
     },
@@ -252,6 +252,36 @@ impl TypeDefPreFormat {
                     force_multi,
                 }
             }
+            TypeDefType::ErrorSet { parts } => TypeDefKind::NewType(
+                parts
+                    .iter()
+                    .map(|part: &ErrorSetPart| match part {
+                        ErrorSetPart::Member(ty) => ty.to_string(),
+                        ErrorSetPart::Variants(variants) => {
+                            let inner = variants
+                                .iter()
+                                .map(|v| {
+                                    let mut s = v.name.text().to_string();
+
+                                    if let Some(payload) = &v.payload {
+                                        s.push_str(&format!(" : {}", payload));
+                                    }
+
+                                    if let Some(message) = &v.message {
+                                        s.push_str(&format!(" = {}", message));
+                                    }
+
+                                    s
+                                })
+                                .collect::<Vec<_>>()
+                                .join(", ");
+
+                            format!("error {{ {} }}", inner)
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" || "),
+            ),
             TypeDefType::NewType(inner) => TypeDefKind::NewType(inner.to_string()),
         };
 

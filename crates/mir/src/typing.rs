@@ -8,7 +8,10 @@ use calibre_parser::{
     Location,
     ast::{
         ObjectMap, ObjectType,
-        nodes::{AstNode, types::TypeDefType},
+        nodes::{
+            AstNode,
+            types::{ErrorSetPart, TypeDefType},
+        },
     },
 };
 use rustc_hash::FxHashMap;
@@ -268,6 +271,10 @@ impl MiddleImpl {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum MiddleTypeDefType {
+    ErrorSet {
+        variants: Vec<(Ustr, Option<MirDataType>, Option<Box<AstNode>>)>,
+        members: Vec<MirDataType>,
+    },
     Enum {
         variants: Vec<(Ustr, Option<MirDataType>)>,
         default_variant: Option<usize>,
@@ -280,6 +287,29 @@ pub enum MiddleTypeDefType {
 impl Display for MiddleTypeDefType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            MiddleTypeDefType::ErrorSet { variants, members } => {
+                writeln!(f, "error {{")?;
+
+                for (name, payload, message) in variants {
+                    write!(f, "\t{}", name)?;
+
+                    if let Some(ty) = payload {
+                        write!(f, " : {}", ty)?;
+                    }
+
+                    if let Some(msg) = message {
+                        write!(f, " = {}", msg.node_type)?;
+                    }
+
+                    writeln!(f, ",")?;
+                }
+
+                for member in members {
+                    writeln!(f, "\t|| {}", member)?;
+                }
+
+                write!(f, "}}")
+            }
             MiddleTypeDefType::Enum {
                 variants,
                 default_variant,
@@ -293,7 +323,9 @@ impl Display for MiddleTypeDefType {
                     {
                         writeln!(f, "\t@default")?;
                     }
+
                     write!(f, "\t{}", name)?;
+
                     if let Some(dt) = data_type {
                         write!(f, " : {}", dt)?;
                     }
@@ -304,6 +336,7 @@ impl Display for MiddleTypeDefType {
                     {
                         write!(f, " = {}", v)?;
                     }
+
                     writeln!(f, ",")?;
                 }
                 write!(f, "}}")
@@ -318,25 +351,33 @@ impl Display for MiddleTypeDefType {
                     write!(f, "struct")
                 } else if is_tuple {
                     write!(f, "(")?;
+
                     for (i, (_, (data_type, default_val))) in fields.0.iter().enumerate() {
                         if i > 0 {
                             write!(f, ", ")?;
                         }
+
                         write!(f, "{}", data_type)?;
+
                         if let Some(val) = default_val {
                             write!(f, " = {:?}", val)?;
                         }
                     }
+
                     write!(f, ")")
                 } else {
                     writeln!(f, "struct {{")?;
+
                     for (name, (data_type, default_val)) in fields.0.iter() {
                         write!(f, "\t{} : {}", name, data_type)?;
+
                         if let Some(val) = default_val {
                             write!(f, " = {:?}", val)?;
                         }
+
                         writeln!(f, ",")?;
                     }
+
                     write!(f, "}}")
                 }
             }
@@ -351,6 +392,10 @@ impl MiddleTypeDefType {
     pub fn member_type(&self, member: &Ustr) -> Option<MirDataType> {
         match self {
             MiddleTypeDefType::Struct(fields) => fields.get(member).map(|(ty, _)| ty.clone()),
+            MiddleTypeDefType::ErrorSet { variants, .. } => variants
+                .iter()
+                .find(|(name, ..)| name == member)
+                .and_then(|(_, ty, _)| ty.clone()),
             MiddleTypeDefType::Enum { variants, .. } => variants
                 .iter()
                 .find(|(name, _)| name == member)
@@ -365,6 +410,42 @@ impl MiddleTypeDefType {
         value: TypeDefType,
     ) -> Self {
         match value {
+            TypeDefType::ErrorSet { parts } => {
+                let mut variants = Vec::new();
+                let mut members = Vec::new();
+
+                for part in parts {
+                    match part {
+                        ErrorSetPart::Variants(decls) => {
+                            for decl in decls {
+                                let name = match env.resolve(
+                                    scope,
+                                    &decl.name,
+                                    ResolutionOptions::default().with_dollar(),
+                                ) {
+                                    Ok(key) => key.unwrap_dollar(),
+                                    Err(_) => Ustr::from(decl.name.text()),
+                                };
+
+                                let payload = decl.payload.map(|p| {
+                                    env.resolve_data_type(scope, &p, ResolutionOptions::typing())
+                                        .unwrap_or_else(|_| MirDataType::from(p))
+                                });
+
+                                variants.push((name, payload, decl.message));
+                            }
+                        }
+                        ErrorSetPart::Member(ty) => {
+                            members.push(
+                                env.resolve_data_type(scope, &ty, ResolutionOptions::typing())
+                                    .unwrap_or_else(|_| MirDataType::from(ty)),
+                            );
+                        }
+                    }
+                }
+
+                MiddleTypeDefType::ErrorSet { variants, members }
+            }
             TypeDefType::Enum {
                 variants,
                 default_variant,

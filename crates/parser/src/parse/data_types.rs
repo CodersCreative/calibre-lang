@@ -7,7 +7,7 @@ use crate::{
     lexer::Token,
     parse::{AstParser, AstParserErr, MapWithSpanExt, StatementData, potential_new_line},
 };
-use chumsky::pratt::{infix, left, postfix};
+use chumsky::pratt::{infix, left, postfix, prefix};
 use chumsky::prelude::*;
 use chumsky::{Parser, select};
 use chumsky::{error::Rich, input::ValueInput};
@@ -272,6 +272,18 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
 
                 choice((
                 atom.clone().pratt((
+                    prefix(90, select! { Token::Not => () }, |_, inner: ParserDataType, _| {
+                        ParserDataType::new(
+                            inner.span,
+                            ParserInnerType::Result {
+                                ok: Box::new(inner.clone()),
+                                err: Box::new(ParserDataType::new(
+                                    inner.span,
+                                    ParserInnerType::InferredError,
+                                )),
+                            },
+                        )
+                    }),
                     infix(left(30), select! { Token::Not => () }, |err: ParserDataType, _, ok: ParserDataType, _| {
                         ParserDataType::new(
                             Span::new_from_spans(err.span, ok.span),

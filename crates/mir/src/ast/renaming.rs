@@ -297,6 +297,17 @@ impl MirRenamable for MiddleImpl {
 impl MirRenamable for MiddleTypeDefType {
     fn rename(&mut self, state: &mut MirRenameState) {
         match self {
+            MiddleTypeDefType::ErrorSet { variants, members } => {
+                for (_, payload, _) in variants {
+                    if let Some(dt) = payload {
+                        dt.rename(state);
+                    }
+                }
+
+                for member in members {
+                    member.rename(state);
+                }
+            }
             MiddleTypeDefType::Enum { variants, .. } => {
                 for (_, data_type) in variants {
                     if let Some(dt) = data_type {
