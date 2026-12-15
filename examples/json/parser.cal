@@ -51,16 +51,7 @@ const main := fn => {
 
 	let text : str = try file.read_all() => panic("Failed to read file.");
 	let value : JsonValue = try JsonValue.parse(text) : e => panic(e);
+	let value := value as! list:<Prompt>;
 
-	if value.is_array() => match value.values() {
-		.Some : let items => {
-			for item in items => {
-				let prompt : Prompt = item as! Prompt;
-				print(prompt.id);
-				print(prompt.command);
-				print(prompt.public);
-			};
-		},
-		.None => {}
-	};
+	print(value as! str);
 };

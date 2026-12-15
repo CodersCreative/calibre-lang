@@ -132,3 +132,10 @@ const to_json := fn<T>(value : T) -> str!JsonValue => {
 	.None =>
 		return err("json value is not a string")
 };
+
+@overload("as") fn<T>(self : JsonValue) -> str!list:<T> => {
+	let values := try self.values() => return err("json value is not a list");
+	let mut result := list:<T>[];
+	for value in values => result.push_back(try (value as T));
+	return ok(result);
+};

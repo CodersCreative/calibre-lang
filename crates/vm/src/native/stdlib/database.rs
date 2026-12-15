@@ -363,7 +363,6 @@ impl NativeFunction for SqliteQuery {
 
             let columns: Vec<(String, String)> = stmt
                 .columns()
-                .iter()
                 .map(|col| {
                     (
                         col.name().to_string(),

@@ -248,7 +248,6 @@ pub extern "C" fn calibre_database_sqlite_query(
 
     let columns: Vec<(String, String)> = stmt
         .columns()
-        .iter()
         .map(|col| {
             (
                 col.name().to_string(),

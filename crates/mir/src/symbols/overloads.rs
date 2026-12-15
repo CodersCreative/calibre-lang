@@ -226,6 +226,12 @@ impl MiddleEnvironment {
             }
 
             let arg_types = vec![left_ty.clone()];
+
+            let mut overload = overload;
+            if let Some(ok) = overload.return_type.unwrap_one_result().cloned() {
+                overload.return_type = ok;
+            }
+
             let key = self.monomorphize_overload(scope, &overload, arg_types, Some(target))?;
 
             return Ok(Some(MiddleNode {
