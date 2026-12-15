@@ -21,7 +21,7 @@ type CompressionFormat := enum {
 	.Deflate => return ok("deflate")
 };
 
-type CompressionError := StrError || error { Compress : str, Decompress : str };
+type CompressionError := StrError || error { Compress Decompress : str };
 
 type Compression := struct;
 

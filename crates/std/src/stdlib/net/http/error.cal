@@ -4,4 +4,11 @@ import StrError from std::str;
 import CompressionError from std::compression;
 import FsError from std::fs;
 
-type HttpError := TcpError || UriError || StrError || CompressionError || FsError || error { Io : str, Cancelled : str, Protocol : str, InvalidType : str, NotFound : str };
+type HttpError := TcpError
+|| UriError
+|| StrError
+|| CompressionError
+|| FsError
+|| error {
+	Io Cancelled Protocol InvalidType NotFound : str
+};

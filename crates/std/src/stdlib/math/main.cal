@@ -10,6 +10,21 @@ const BINARY_DIGITS := "01";
 const OCTAL_DIGITS := "01234567";
 
 @pure
+@overload("as") fn(self : int) -> gen:<int> => {
+	for i in self => return i;
+};
+
+@pure
+@overload("as") fn(self : uint) -> gen:<uint> => {
+	for i in self => return i;
+};
+
+@pure
+@overload("as") fn(self : byte) -> gen:<byte> => {
+	for i in self => return i;
+};
+
+@pure
 const digit_value := fn(c : char, digits : str) -> uint? => {
 	for i in len(digits) => {
 		if digits[i]! = c => return some(i as! uint);

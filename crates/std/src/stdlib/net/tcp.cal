@@ -3,7 +3,7 @@ import Duration from std::time;
 import Context from std::context;
 import Channel from std::async;
 
-type TcpError := error { Io : str, Cancelled : str, Protocol : str };
+type TcpError := error { Io Cancelled Protocol : str };
 
 const tcp_result := fn<T>(result : str!T) -> TcpError!T => match result {
 	.Ok : let x => return ok(x),

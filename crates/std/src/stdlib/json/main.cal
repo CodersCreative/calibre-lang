@@ -1,4 +1,6 @@
-type JsonError := error { Parse : str, Serialize : str, InvalidType : str, NotRepresentable : str };
+type JsonError := error {
+	Parse Serialize InvalidType NotRepresentable : str
+};
 
 type JsonValue := struct { inner : host };
 

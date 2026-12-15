@@ -11,7 +11,9 @@ type SqlValue := enum {
 
 type SqlParams := list:<SqlValue>;
 
-type SqlError := error { InvalidType : str, Query : str, Connect : str, Close : str };
+type SqlError := error {
+	InvalidType Query Connect Close : str
+};
 
 type SqlColumn := struct { name type_name : str };
 

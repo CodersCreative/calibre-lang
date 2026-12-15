@@ -135,7 +135,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
             .padded_by(potential_new_line())
             .repeated()
             .collect::<Vec<_>>()
-            .then(data.dollar_ident.clone())
+            .then(data.dollar_ident.clone().repeated().collect::<Vec<_>>())
             .then(
                 just(Token::Colon)
                     .padded_by(potential_new_line())
@@ -148,11 +148,16 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                     .ignore_then(data.node.clone())
                     .or_not(),
             )
-            .map(|(((tags, name), payload), message)| ErrorVariantDef {
-                tags,
-                name,
-                payload,
-                message: message.map(Box::new),
+            .map(|(((tags, names), payload), message)| {
+                names
+                    .into_iter()
+                    .map(|name| ErrorVariantDef {
+                        tags: tags.clone(),
+                        name,
+                        payload: payload.clone(),
+                        message: message.clone().map(Box::new),
+                    })
+                    .collect::<Vec<_>>()
             });
 
         let error_block = select! { Token::Identifier(x) if x == "error" => () }
@@ -165,7 +170,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                     .padded_by(potential_new_line())
                     .delimited_by(just(Token::LeftBracket), just(Token::RightBracket)),
             )
-            .map(ErrorSetPart::Variants);
+            .map(|groups| ErrorSetPart::Variants(groups.into_iter().flatten().collect()));
 
         let error_set_part = choice((
             error_block,

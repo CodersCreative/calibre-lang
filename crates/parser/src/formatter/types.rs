@@ -137,6 +137,18 @@ impl AstFormatting for TypeDefType {
                     single.clone()
                 }
             }
+            TypeDefKind::ErrorSet {
+                single,
+                multi,
+                has_comments,
+                force_multi,
+            } => {
+                if has_comments || force_multi {
+                    multi.clone()
+                } else {
+                    single.clone()
+                }
+            }
             TypeDefKind::NewType(inner) => inner.clone(),
         }
     }
@@ -145,6 +157,16 @@ impl AstFormatting for TypeDefType {
         match self {
             TypeDefType::Struct { fields } => fields.len() > formatter.max_values,
             TypeDefType::Enum { variants, .. } => variants.len() > formatter.max_values,
+            TypeDefType::ErrorSet { parts } => {
+                parts
+                    .iter()
+                    .map(|part| match part {
+                        ErrorSetPart::Variants(variants) => variants.len(),
+                        ErrorSetPart::Member(_) => 1,
+                    })
+                    .sum::<usize>()
+                    > formatter.max_values
+            }
             _ => false,
         }
     }
@@ -155,6 +177,7 @@ impl AstFormatting for TypeDefType {
         Some(match preformat.kind {
             TypeDefKind::Enum { multi, .. } => multi,
             TypeDefKind::Struct { multi, .. } => multi,
+            TypeDefKind::ErrorSet { multi, .. } => multi,
             TypeDefKind::NewType(inner) => inner,
         })
     }
@@ -172,6 +195,12 @@ enum TypeDefKind {
         force_multi: bool,
     },
     Struct {
+        single: String,
+        multi: String,
+        has_comments: bool,
+        force_multi: bool,
+    },
+    ErrorSet {
         single: String,
         multi: String,
         has_comments: bool,
@@ -252,36 +281,17 @@ impl TypeDefPreFormat {
                     force_multi,
                 }
             }
-            TypeDefType::ErrorSet { parts } => TypeDefKind::NewType(
-                parts
-                    .iter()
-                    .map(|part: &ErrorSetPart| match part {
-                        ErrorSetPart::Member(ty) => ty.to_string(),
-                        ErrorSetPart::Variants(variants) => {
-                            let inner = variants
-                                .iter()
-                                .map(|v| {
-                                    let mut s = v.name.text().to_string();
+            TypeDefType::ErrorSet { parts } => {
+                let (single, multi, has_comments, force_multi) =
+                    Self::format_error_set(parts, formatter);
 
-                                    if let Some(payload) = &v.payload {
-                                        s.push_str(&format!(" : {}", payload));
-                                    }
-
-                                    if let Some(message) = &v.message {
-                                        s.push_str(&format!(" = {}", message));
-                                    }
-
-                                    s
-                                })
-                                .collect::<Vec<_>>()
-                                .join(", ");
-
-                            format!("error {{ {} }}", inner)
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" || "),
-            ),
+                TypeDefKind::ErrorSet {
+                    single,
+                    multi,
+                    has_comments,
+                    force_multi,
+                }
+            }
             TypeDefType::NewType(inner) => TypeDefKind::NewType(inner.to_string()),
         };
 
@@ -475,6 +485,241 @@ impl TypeDefPreFormat {
         );
 
         (single, multi)
+    }
+
+    fn format_error_set(
+        parts: &[ErrorSetPart],
+        formatter: &mut Formatter,
+    ) -> (String, String, bool, bool) {
+        #[derive(Clone)]
+        struct VariantEntry {
+            tags: Vec<StandaloneTag>,
+            name: String,
+            payload: Option<String>,
+            message: Option<String>,
+            leading: Option<String>,
+            trailing: Option<String>,
+        }
+
+        let mut has_comments = false;
+        let mut has_tags = false;
+        let mut entry_count = 0usize;
+
+        let variant_entries: Vec<Option<Vec<VariantEntry>>> = parts
+            .iter()
+            .map(|part| match part {
+                ErrorSetPart::Member(_) => {
+                    entry_count += 1;
+                    None
+                }
+                ErrorSetPart::Variants(variants) => {
+                    entry_count += 1;
+
+                    Some(
+                        variants
+                            .iter()
+                            .map(|v| {
+                                let span = member_span(
+                                    &v.tags,
+                                    Some(v.name.span()),
+                                    v.payload.as_ref(),
+                                    v.message.as_deref(),
+                                );
+
+                                let leading = formatter.get_potential_comment(&span);
+                                let trailing = formatter.get_trailing_comment(&span);
+
+                                if leading.is_some() || trailing.is_some() {
+                                    has_comments = true;
+                                }
+
+                                if !v.tags.is_empty() {
+                                    has_tags = true;
+                                }
+
+                                VariantEntry {
+                                    tags: v.tags.clone(),
+                                    name: v.name.text().to_string(),
+                                    payload: v.payload.as_ref().map(|x| x.to_string()),
+                                    message: v.message.as_ref().map(|x| x.to_string()),
+                                    leading,
+                                    trailing,
+                                }
+                            })
+                            .collect(),
+                    )
+                }
+            })
+            .collect();
+
+        let grouped = !has_comments && !has_tags;
+
+        let render_group =
+            |names: &[String], payload: &Option<String>, message: &Option<String>| {
+                let joiner = if payload.is_some() || message.is_some() {
+                    " "
+                } else {
+                    ", "
+                };
+
+                let mut txt = names.join(joiner);
+
+                if let Some(payload) = payload {
+                    txt.push_str(&format!(" : {}", payload));
+                }
+
+                if let Some(message) = message {
+                    txt.push_str(&format!(" = {}", message));
+                }
+
+                txt
+            };
+
+        let mut render_variants = |entries: &[VariantEntry], single_line: bool| {
+            if entries.is_empty() {
+                return "error {  }".to_string();
+            }
+
+            if grouped {
+                let mut groups: Vec<(Vec<String>, Option<String>, Option<String>)> = Vec::new();
+
+                for entry in entries {
+                    let key = (entry.payload.clone(), entry.message.clone());
+
+                    if let Some((names, payload, message)) = groups.last_mut()
+                        && *payload == key.0
+                        && *message == key.1
+                    {
+                        names.push(entry.name.clone());
+                        continue;
+                    }
+
+                    groups.push((vec![entry.name.clone()], key.0, key.1));
+                }
+
+                if single_line {
+                    let inner = groups
+                        .iter()
+                        .map(|(names, payload, message)| render_group(names, payload, message))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+
+                    return format!("error {{ {} }}", inner);
+                }
+
+                let last = groups.len().saturating_sub(1);
+
+                let inner = groups
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (names, payload, message))| {
+                        let mut line = render_group(names, payload, message);
+
+                        if i != last {
+                            line.push(',');
+                        }
+
+                        line
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+
+                return format!(
+                    "error {{\n{}\n}}",
+                    formatter.fmt_txt_with_tab(inner.trim(), 1, true)
+                );
+            }
+
+            if single_line {
+                let inner = entries
+                    .iter()
+                    .map(|entry| {
+                        let mut s = entry.name.clone();
+
+                        if let Some(payload) = &entry.payload {
+                            s.push_str(&format!(" : {}", payload));
+                        }
+
+                        if let Some(message) = &entry.message {
+                            s.push_str(&format!(" = {}", message));
+                        }
+
+                        s
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+
+                return format!("error {{ {} }}", inner);
+            }
+
+            let last = entries.len().saturating_sub(1);
+
+            let inner = entries
+                .iter()
+                .enumerate()
+                .map(|(i, entry)| {
+                    let tags_txt = fmt_tags(&entry.tags, formatter);
+                    let mut body = format!("{}{}", tags_txt, entry.name);
+
+                    if let Some(payload) = &entry.payload {
+                        body.push_str(&format!(" : {}", payload));
+                    }
+
+                    if let Some(message) = &entry.message {
+                        body.push_str(&format!(" = {}", message));
+                    }
+
+                    let mut line = handle_comment!(entry.leading.clone(), body);
+
+                    if i != last {
+                        line.push(',');
+                    }
+
+                    if let Some(trailing) = &entry.trailing {
+                        line.push(' ');
+                        line.push_str(trailing);
+                    }
+
+                    line
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+
+            format!(
+                "error {{\n{}\n}}",
+                formatter.fmt_txt_with_tab(inner.trim(), 1, true)
+            )
+        };
+
+        let mut render_part = |idx: usize, single_line: bool| {
+            let prefix = if idx == 0 || single_line { "" } else { "|| " };
+
+            match &parts[idx] {
+                ErrorSetPart::Member(ty) => format!("{}{}", prefix, ty),
+                ErrorSetPart::Variants(_) => format!(
+                    "{}{}",
+                    prefix,
+                    render_variants(variant_entries[idx].as_deref().unwrap_or(&[]), single_line)
+                ),
+            }
+        };
+
+        let single = (0..parts.len())
+            .map(|idx| render_part(idx, true))
+            .collect::<Vec<_>>()
+            .join(" || ");
+
+        let multi = (0..parts.len())
+            .map(|idx| render_part(idx, false))
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        (
+            single,
+            multi,
+            has_comments,
+            entry_count > formatter.max_values || has_tags,
+        )
     }
 
     #[allow(clippy::type_complexity)]

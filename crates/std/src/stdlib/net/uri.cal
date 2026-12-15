@@ -1,6 +1,8 @@
 import * from std::str;
 
-type UriError := error { Invalid : str, UnsupportedScheme : str, MissingHost : str, CredentialsNotSupported : str };
+type UriError := error {
+	Invalid UnsupportedScheme MissingHost CredentialsNotSupported : str
+};
 
 type Uri := struct {
 	scheme : str,
