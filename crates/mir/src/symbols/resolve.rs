@@ -415,6 +415,21 @@ impl MiddleEnvironment {
     }
 
     #[instrument(skip_all)]
+    pub fn resolve_type_key<'a>(
+        &'a self,
+        scope: ScopeId,
+        ident: impl Into<IdentifierType<'a>>,
+    ) -> Option<TypeKey> {
+        match self
+            .resolve(scope, ident, ResolutionOptions::typing())
+            .ok()?
+        {
+            Key::TypeKey(key) => Some(key),
+            _ => None,
+        }
+    }
+
+    #[instrument(skip_all)]
     pub fn resolve<'a>(
         &'a self,
         scope: ScopeId,

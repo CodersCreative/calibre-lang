@@ -342,6 +342,20 @@ impl AstNode {
         )
     }
 
+    pub fn is_identifier(&self, name: &str) -> bool {
+        matches!(
+            &self.node_type,
+            AstNodeType::Identifier(id) if id.value.get_ident().text() == name
+        )
+    }
+
+    pub fn is_named_call(&self, name: &str) -> bool {
+        matches!(
+            &self.node_type,
+            AstNodeType::CallExpression(call) if call.caller.is_identifier(name)
+        )
+    }
+
     pub fn is_callable(&self) -> bool {
         match &self.node_type {
             AstNodeType::FunctionDeclaration(_)

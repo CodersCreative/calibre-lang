@@ -13,6 +13,32 @@ const readfile := fn(path : str) -> FileOpenError!str => {
 	return ok("contents of " & path);
 };
 
+const infer_file_open := fn(path : str) -> !str => {
+	if path = "denied" => return err(FileOpenError.AccessDenied);
+
+	if path = "oom" =>
+		return err(FileOpenError.OutOfMemory : 42);
+
+	return ok("contents of " & path);
+};
+
+const infer_all_the_types := fn(path : str) -> !str => {
+	if path = "denied" => return err(FileOpenError.AccessDenied);
+
+	if path = "oom" =>
+		return err(FileOpenError.OutOfMemory : 42);
+
+	if path = "path" =>
+		return err(PathError.NotFound);
+
+	return ok("contents of " & path);
+};
+
+const read_with_try := fn(path : str) -> !str => {
+	let contents = try infer_file_open(path);
+	return ok("wrapped: " & contents);
+};
+
 const main := fn => {
 	let e1 : FileOpenError = .AccessDenied;
 	print(e1 as! str);
@@ -33,5 +59,31 @@ const main := fn => {
 		.Ok : let content => print("ok: " & content),
 		.Err : .AccessDenied => print("denied!"),
 		.Err : .OutOfMemory : let x => print("oom " & x)
+	};
+
+	match infer_file_open("oom") {
+		.Ok : let content => print("ok: " & content),
+		.Err : .AccessDenied => print("denied!"),
+		.Err : .OutOfMemory : let x => print("oom " & x)
+	};
+
+	match read_with_try("denied") {
+		.Ok : let content => print("ok: " & content),
+		.Err : .AccessDenied => print("try denied!"),
+		.Err : .OutOfMemory : let x => print("try oom " & x)
+	};
+
+	match infer_all_the_types("oom") {
+		.Ok : let content => print("ok: " & content),
+		.Err : .NotFound => print("it was not found..."),
+		.Err : .OutOfMemory : let x => print("oom " & x),
+		.Err : let e => print("inferred: " & (e as! str))
+	};
+
+	match infer_all_the_types("path") {
+		.Ok : let content => print("ok: " & content),
+		.Err : .NotFound => print("it was not found..."),
+		.Err : .OutOfMemory : let x => print("oom " & x),
+		.Err : let e => print("inferred: " & (e as! str))
 	};
 };

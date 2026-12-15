@@ -3,7 +3,7 @@ use crate::{
         MiddleNode, MiddleNodeType, MirAggregate, MirCall, MirDiscriminant, MirExtern, MirFunction,
         MirFunctionParam, MirScopeDecl, MirVarDecl, types::MirDataType, typing::MirTypable,
     },
-    environment::MiddleEnvironment,
+    environment::{InferredErrorFrame, MiddleEnvironment},
     errors::MiddleErr,
     scoping::{FullyQualifiedPath, ScopeId},
     symbols::{
@@ -353,6 +353,8 @@ impl MirLowering for AstFunction {
         let mut old_func_defers = std::mem::take(&mut env.symbols.function_defers);
         let new_scope = env.scoping.new_scope_from_parent_shallow(scope);
 
+        let inferred_err_return = self.header.has_inferred_error();
+
         let generic_params: Vec<Ustr> = self
             .header
             .generics
@@ -450,7 +452,7 @@ impl MirLowering for AstFunction {
             });
         }
 
-        let return_type = if self.header.return_type.is_null()
+        let mut return_type = if self.header.return_type.is_null()
             && let Some(MirDataType::Function { return_type, .. }) = &data_type
         {
             *return_type.clone()
@@ -461,8 +463,6 @@ impl MirLowering for AstFunction {
                 ResolutionOptions::typing(),
             )?
         };
-
-        env.scoping.return_type_stack.push(return_type.key());
 
         let mut body = self.body.rewrite_main_emits_to_returns();
 
@@ -515,49 +515,109 @@ impl MirLowering for AstFunction {
             env.context.in_generator = true;
         }
 
-        let body = body.lower(env, new_scope, span, None)?;
+        let lower_body = |env: &mut MiddleEnvironment,
+                          return_type: &MirDataType,
+                          body: AstNode|
+         -> Result<MiddleNode, MiddleErr> {
+            env.scoping.return_type_stack.push(return_type.key());
 
-        let mut func_defers = Vec::new();
-        func_defers.append(&mut env.symbols.function_defers);
+            let lowered = body.lower(env, new_scope, span, None)?;
 
-        let body = if let MiddleNodeType::ScopeDeclaration(MirScopeDecl {
-            body: scope_body,
-            label: _,
-            create_new_scope,
-            is_temp: _,
-            scope_id,
-            function_body: _,
-        }) = body.node_type
-        {
-            let mut scope_body = scope_body.into_vec();
+            let mut func_defers = Vec::new();
+            func_defers.append(&mut env.symbols.function_defers);
 
-            for defer in func_defers {
-                scope_body.push(defer.lower(env, scope_id, span, None)?);
+            let body = if let MiddleNodeType::ScopeDeclaration(MirScopeDecl {
+                body: scope_body,
+                label: _,
+                create_new_scope,
+                is_temp: _,
+                scope_id,
+                function_body: _,
+            }) = lowered.node_type
+            {
+                let mut scope_body = scope_body.into_vec();
+
+                for defer in func_defers {
+                    scope_body.push(defer.lower(env, scope_id, span, None)?);
+                }
+
+                MiddleNode {
+                    span: lowered.span,
+                    node_type: MiddleNodeType::ScopeDeclaration(MirScopeDecl {
+                        label: None,
+                        body: scope_body.into_boxed_slice(),
+                        create_new_scope,
+                        is_temp: true,
+                        function_body: true,
+                        scope_id,
+                    }),
+                }
+            } else {
+                MiddleNode {
+                    span: lowered.span,
+                    node_type: MiddleNodeType::ScopeDeclaration(MirScopeDecl {
+                        label: None,
+                        body: Box::new([lowered]),
+                        create_new_scope: true,
+                        is_temp: true,
+                        function_body: true,
+                        scope_id: scope,
+                    }),
+                }
+            };
+
+            let _ = env.scoping.return_type_stack.pop();
+
+            Ok(body)
+        };
+
+        let lower_with_frame = |env: &mut MiddleEnvironment,
+                                frame: InferredErrorFrame,
+                                return_type: &MirDataType,
+                                body: AstNode|
+         -> Result<(MiddleNode, InferredErrorFrame), MiddleErr> {
+            env.function_stack.push(frame);
+            let result = lower_body(env, return_type, body);
+            let frame = env
+                .function_stack
+                .pop()
+                .unwrap_or(InferredErrorFrame::Disabled);
+
+            result.map(|body| (body, frame))
+        };
+
+        let body = if inferred_err_return {
+            let (_, frame) = lower_with_frame(
+                env,
+                InferredErrorFrame::Recording {
+                    contributions: Vec::new(),
+                },
+                &return_type,
+                body.clone(),
+            )?;
+
+            let contributions = frame.into_contributions();
+
+            let inferred_err = env
+                .infer_error_set_union(scope, span, &contributions)
+                .unwrap_or_else(|err| {
+                    env.context.push_error(env.context.err_at_span(span, err));
+                    MirDataType::Dynamic
+                });
+
+            if let MirDataType::Result { err, .. } = &mut return_type {
+                **err = inferred_err.clone();
             }
 
-            MiddleNode {
-                span: body.span,
-                node_type: MiddleNodeType::ScopeDeclaration(MirScopeDecl {
-                    label: None,
-                    body: scope_body.into_boxed_slice(),
-                    create_new_scope,
-                    is_temp: true,
-                    function_body: true,
-                    scope_id,
-                }),
-            }
+            lower_with_frame(
+                env,
+                InferredErrorFrame::Inferred { err: inferred_err },
+                &return_type,
+                body,
+            )?
+            .0
         } else {
-            MiddleNode {
-                span: body.span,
-                node_type: MiddleNodeType::ScopeDeclaration(MirScopeDecl {
-                    label: None,
-                    body: Box::new([body]),
-                    create_new_scope: true,
-                    is_temp: true,
-                    function_body: true,
-                    scope_id: scope,
-                }),
-            }
+            lower_with_frame(env, InferredErrorFrame::Disabled, &return_type, body)?.0
         };
 
         env.symbols.function_defers.append(&mut old_func_defers);
@@ -648,8 +708,6 @@ impl MirLowering for AstFunction {
             }),
             span,
         };
-
-        let _ = env.scoping.return_type_stack.pop();
 
         if !self.header.generics.0.is_empty() {
             env.scoping.pop_generic_params();

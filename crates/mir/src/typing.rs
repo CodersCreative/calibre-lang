@@ -277,6 +277,14 @@ pub struct ErrorVariant {
     pub message: Option<Box<AstNode>>,
 }
 
+pub(crate) fn qualified_error_variant_name(set_name: &Ustr, variant_name: Ustr) -> Ustr {
+    if variant_name.contains('.') {
+        variant_name
+    } else {
+        Ustr::from(&format!("{set_name}.{variant_name}"))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum MiddleTypeDefType {
     ErrorSet {
@@ -510,15 +518,10 @@ impl MiddleTypeDefType {
                                 members.push(identifier.clone());
 
                                 for member_variant in member_variants {
-                                    let name = if member_variant.name.contains('.') {
-                                        member_variant.name
-                                    } else {
-                                        Ustr::from(&format!(
-                                            "{}.{}",
-                                            identifier.name(),
-                                            member_variant.name
-                                        ))
-                                    };
+                                    let name = qualified_error_variant_name(
+                                        identifier.name(),
+                                        member_variant.name,
+                                    );
 
                                     if variants.iter().any(|v| v.name == name) {
                                         return Err(MiddleErr::Overload(format!(

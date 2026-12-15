@@ -548,6 +548,20 @@ impl MirDataType {
         }
     }
 
+    pub fn set_return_type(&mut self, return_type: MirDataType) {
+        match self {
+            MirDataType::Function {
+                return_type: ty, ..
+            }
+            | MirDataType::NativeFunction {
+                return_type: ty, ..
+            } => {
+                **ty = return_type;
+            }
+            _ => {}
+        }
+    }
+
     pub fn array_slice_type(
         element: &MirDataType,
         dimensions: &[MirDataType],

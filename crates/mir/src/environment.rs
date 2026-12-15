@@ -40,6 +40,38 @@ pub struct MiddleEnvironment {
     pub tagging: Tagging,
     pub testing: Testing,
     pub monomorphizer: Monomorphizer,
+    pub function_stack: Vec<InferredErrorFrame>,
+}
+
+#[derive(Debug, Clone)]
+pub enum InferredErrorFrame {
+    Disabled,
+    Recording { contributions: Vec<MirDataType> },
+    Inferred { err: MirDataType },
+}
+
+impl InferredErrorFrame {
+    pub fn is_inferred(&self) -> bool {
+        !matches!(self, Self::Disabled)
+    }
+
+    pub fn is_recording(&self) -> bool {
+        matches!(self, Self::Recording { .. })
+    }
+
+    pub fn inferred_err(&self) -> Option<&MirDataType> {
+        match self {
+            Self::Inferred { err } => Some(err),
+            _ => None,
+        }
+    }
+
+    pub fn into_contributions(self) -> Vec<MirDataType> {
+        match self {
+            Self::Recording { contributions } => contributions,
+            _ => Vec::new(),
+        }
+    }
 }
 
 pub type MirId = NodeId;

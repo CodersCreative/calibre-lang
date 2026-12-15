@@ -3,7 +3,7 @@ use crate::{
         MiddleNode, MiddleNodeType, MirBreak, MirContinue, MirEmit, MirMove, MirReturn,
         MirScopeDecl, types::MirDataType,
     },
-    environment::MiddleEnvironment,
+    environment::{InferredErrorFrame, MiddleEnvironment},
     errors::MiddleErr,
     scoping::ScopeId,
     symbols::{VariableKey, resolve::ResolutionOptions},
@@ -496,18 +496,22 @@ impl MirLowering for AstTry {
                                 AstNodeType::Return(AstReturn { value: None }),
                             ))
                         } else if let Some(err_type) = function_err_type {
-                            let err_name = env.context.get_temp("anon_err_value");
+                            let name = env.context.get_temp("anon_err_value");
+
+                            let value = if err_type.is_dyn() {
+                                AstNode::identifier(span, &name)
+                            } else {
+                                AstNode::as_or_panic(
+                                    span,
+                                    AstNode::identifier(span, &name),
+                                    ParserDataType::from(err_type),
+                                )
+                            };
+
                             enum_arm(
                                 "Err",
-                                Some(ParserText::from(err_name.to_string()).into()),
-                                return_call(
-                                    "err",
-                                    vec![CallArg::Value(AstNode::as_or_panic(
-                                        span,
-                                        AstNode::identifier(span, err_name),
-                                        ParserDataType::from(err_type),
-                                    ))],
-                                ),
+                                Some(ParserText::from(name.to_string()).into()),
+                                return_call("err", vec![CallArg::Value(value)]),
                             )
                         } else {
                             enum_arm("Err", None, AstNode::ret(AstNode::identifier(span, "none")))
@@ -821,6 +825,96 @@ impl MirLowering for AstContinue {
     }
 }
 
+fn named_call_arg<'a>(node: &'a AstNode, name: &str) -> Option<&'a AstNode> {
+    let AstNodeType::CallExpression(call) = &node.node_type else {
+        return None;
+    };
+
+    if !call.caller.is_identifier(name) {
+        return None;
+    }
+
+    match call.args.first()? {
+        CallArg::Value(arg) => Some(arg),
+        _ => None,
+    }
+}
+
+fn named_call_arg_mut<'a>(node: &'a mut AstNode, name: &str) -> Option<&'a mut AstNode> {
+    let AstNodeType::CallExpression(call) = &mut node.node_type else {
+        return None;
+    };
+
+    if !call.caller.is_identifier(name) {
+        return None;
+    }
+
+    match call.args.first_mut()? {
+        CallArg::Value(arg) => Some(arg),
+        _ => None,
+    }
+}
+
+impl MiddleEnvironment {
+    fn error_source_type(
+        &mut self,
+        scope: ScopeId,
+        node: &AstNode,
+        span: Span,
+    ) -> Option<MirDataType> {
+        if let Some(ty) = node.type_of(self, scope, span) {
+            let ty = ty.unwrap_all_muts();
+
+            if !ty.is_dyn() {
+                return Some(ty.clone());
+            }
+        }
+
+        let type_key = match &node.node_type {
+            AstNodeType::EnumExpression(e) => e
+                .identifier
+                .as_ref()
+                .and_then(|ident| self.resolve_type_key(scope, ident)),
+            AstNodeType::FieldAccess(f) => match &f.base.node_type {
+                AstNodeType::Identifier(id) => self.resolve_type_key(scope, &id.value),
+                _ => None,
+            },
+            _ => None,
+        }?;
+
+        Some(MirDataType::object(type_key))
+    }
+
+    fn inferred_error_contribution(
+        &mut self,
+        scope: ScopeId,
+        value: &AstNode,
+        span: Span,
+    ) -> Option<MirDataType> {
+        if let Some(arg) = named_call_arg(value, "err")
+            && let Some(ty) = self.error_source_type(scope, arg, span)
+        {
+            return Some(ty);
+        }
+
+        value
+            .type_of(self, scope, span)
+            .and_then(|ty| match ty.unwrap_all_muts() {
+                MirDataType::Result { err, .. } if !err.is_dyn() => Some((**err).clone()),
+                MirDataType::Result { .. } if !is_ok_only_expr(value) => Some(MirDataType::Dynamic),
+                _ => None,
+            })
+    }
+}
+
+fn is_ok_only_expr(node: &AstNode) -> bool {
+    match &node.node_type {
+        AstNodeType::Null => true,
+        AstNodeType::Identifier(id) => id.value.get_ident().text() == "none",
+        _ => node.is_named_call("ok") || node.is_named_call("some"),
+    }
+}
+
 impl MirLowering for AstReturn {
     #[instrument(skip_all)]
     fn lower(
@@ -860,6 +954,57 @@ impl MirLowering for AstReturn {
                     }
 
                     let mut data_type = None;
+
+                    let err = env
+                        .function_stack
+                        .last()
+                        .and_then(|frame| frame.inferred_err())
+                        .cloned();
+
+                    if let Some(err) = err
+                        && let MirDataType::Struct {
+                            identifier: set_key,
+                            ..
+                        } = err.unwrap_all_muts()
+                    {
+                        let members = env.error_set_members(set_key).unwrap_or_default();
+
+                        let should_widen = !members.is_empty()
+                            && self.value.as_ref().is_some_and(|value| {
+                                named_call_arg(value, "err").is_some_and(|arg| {
+                                    env.error_source_type(scope, arg, span)
+                                        .and_then(|ty| env.error_set_key(ty.unwrap_all_muts()))
+                                        .is_some_and(|key| {
+                                            members.contains(&key) && key != *set_key
+                                        })
+                                })
+                            });
+
+                        if should_widen
+                            && let Some(value) = self.value.as_mut()
+                            && let Some(arg) = named_call_arg_mut(value, "err")
+                        {
+                            let inner = arg.clone();
+                            *arg = AstNode::as_or_panic(span, inner, ParserDataType::from(err));
+                        }
+                    }
+
+                    let should_record_err = env
+                        .function_stack
+                        .last()
+                        .is_some_and(|frame| frame.is_recording());
+
+                    if should_record_err && let Some(value) = &self.value {
+                        let contribution = env.inferred_error_contribution(scope, value, span);
+
+                        if let Some(contribution) = contribution
+                            && let Some(InferredErrorFrame::Recording { contributions }) =
+                                env.function_stack.last_mut()
+                        {
+                            contributions.push(contribution);
+                        }
+                    }
+
                     if !env.tagging.tag_info.contains(&TagInfo::IgnoreInvalidReturn) {
                         if let Some(ret_ty) = env.scoping.return_type_stack.last().cloned() {
                             let node_ty = node_ty.unwrap_or_else(|| {
@@ -882,7 +1027,24 @@ impl MirLowering for AstReturn {
                                 ret_ty
                             };
 
-                            if !node_ty.loose_eq(&ret_ty) {
+                            let is_inferred = env
+                                .function_stack
+                                .last()
+                                .is_some_and(|frame| frame.is_inferred());
+
+                            let type_matches = if is_inferred {
+                                match (node_ty.unwrap_all_muts(), ret_ty.unwrap_all_muts()) {
+                                    (
+                                        MirDataType::Result { ok: a, .. },
+                                        MirDataType::Result { ok: b, .. },
+                                    ) => a.loose_eq(b),
+                                    _ => node_ty.loose_eq(&ret_ty),
+                                }
+                            } else {
+                                node_ty.loose_eq(&ret_ty)
+                            };
+
+                            if !type_matches {
                                 return Err(env.context.err_at_span(
                                     span,
                                     MiddleErr::InvalidReturnType {

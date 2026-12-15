@@ -73,6 +73,17 @@ impl ParserDataType {
             .join(", ")
     }
 
+    pub fn has_inferred_error(&self) -> bool {
+        matches!(
+            self.data_type.unwrap_all_muts(),
+            ParserInnerType::Result { err, .. }
+                if matches!(
+                    err.data_type.unwrap_all_muts(),
+                    ParserInnerType::InferredError
+                )
+        )
+    }
+
     pub fn impl_name(&self) -> String {
         self.data_type.impl_name()
     }

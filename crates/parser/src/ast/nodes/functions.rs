@@ -64,6 +64,10 @@ impl FunctionHeader {
 
         self
     }
+
+    pub fn has_inferred_error(&self) -> bool {
+        self.return_type.has_inferred_error()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

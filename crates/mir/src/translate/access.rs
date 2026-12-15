@@ -170,7 +170,22 @@ impl MirLowering for AstField {
             return Some(member_type);
         }
 
-        env.resolve_member_field_type(&ty, &member)
+        if let Some(field_type) = env.resolve_member_field_type(&ty, &member) {
+            return Some(field_type);
+        }
+
+        if let MirDataType::Struct { identifier, .. } = ty.unwrap_all_muts()
+            && let Some(obj) = env.typing.objects.get(identifier)
+            && matches!(
+                obj.object_type,
+                MiddleTypeDefType::Enum { .. } | MiddleTypeDefType::ErrorSet { .. }
+            )
+            && obj.object_type.find_variant(member.as_str()).is_some()
+        {
+            return Some(ty);
+        }
+
+        None
     }
 }
 
@@ -426,11 +441,27 @@ impl MirLowering for AstScope {
             .ok()?;
 
         match ScopePathResolution::resolve(env, scope, &module_path, &member).ok()? {
-            ScopePathResolution::TypeMember(ty, assoc, _) => env
-                .typing
-                .find_impl_member(&ty, assoc)
-                .and_then(|m| env.symbols.variables.get(&m.symbol_name))
-                .map(|x| x.data_type.clone()),
+            ScopePathResolution::TypeMember(ty, assoc, _) => {
+                if let Some(data_type) = env
+                    .typing
+                    .find_impl_member(&ty, &assoc)
+                    .and_then(|m| env.symbols.variables.get(&m.symbol_name))
+                    .map(|x| x.data_type.clone())
+                {
+                    Some(data_type)
+                } else if let MirDataType::Struct { identifier, .. } = ty.unwrap_all_muts()
+                    && let Some(obj) = env.typing.objects.get(identifier)
+                    && matches!(
+                        obj.object_type,
+                        MiddleTypeDefType::Enum { .. } | MiddleTypeDefType::ErrorSet { .. }
+                    )
+                    && obj.object_type.find_variant(assoc.as_str()).is_some()
+                {
+                    Some(ty)
+                } else {
+                    None
+                }
+            }
             ScopePathResolution::Value(key, _) => {
                 env.symbols.variables.get(&key).map(|x| x.data_type.clone())
             }

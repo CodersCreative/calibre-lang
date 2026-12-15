@@ -267,6 +267,11 @@ impl MirLowering for AstDeclaration {
             Some(env.resolve_data_type(scope, &self.data_type, ResolutionOptions::typing())?)
         };
 
+        let inferred_error_return = matches!(
+            &self.value.node_type,
+            AstNodeType::FunctionDeclaration(func) if func.header.has_inferred_error()
+        );
+
         let var_key = if let AstNodeType::FunctionDeclaration(func) = &self.value.node_type {
             data_type = Some(env.compare_types(
                 data_type,
@@ -365,6 +370,17 @@ impl MirLowering for AstDeclaration {
                 )?
             }
         };
+
+        if inferred_error_return && let MiddleNodeType::FunctionDeclaration(func) = &value.node_type
+        {
+            if let Some(var) = env.symbols.variables.get_mut(&var_key) {
+                var.data_type.set_return_type(func.return_type.clone());
+            }
+
+            if let Some(data_type) = data_type.as_mut() {
+                data_type.set_return_type(func.return_type.clone());
+            }
+        }
 
         Ok(MiddleNode::new(
             MiddleNodeType::VariableDeclaration(MirVarDecl {
