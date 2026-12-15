@@ -1,4 +1,3 @@
-// TODO Fix - FAILING - Match destructure parsing
 type Pair := struct { left right : int };
 
 type PairEnum := enum { Normal : Pair, Tuple : <int, int> };
@@ -92,8 +91,8 @@ const main :=
 		};
 
 		match 50 {
-			let value => print(value),
-			_ => {}
+			49 => print("off by one"),
+			let value => print(value)
 		};
 
 		if let {left : let l, right : let r} <- Pair { left : 4, right : 6 } => print(l + r);
@@ -117,12 +116,16 @@ const main :=
 		if let token @ "go:" & payload <- "go:east" =>
 			print("if let => " & token & " / " & payload);
 
-		for let item @ in 0..4 <- [
+		let mut nums := [
 			1,
 			5,
 			3,
 			7
-		] => print("for let matched => " & item);
+		] as! gen:<int>;
+
+		for let .Some : item @ _ <- nums.next() => {
+			if item in 0..4 => print("for let matched => " & item);
+		};
 
 		print(classify_list(list:<int>[]));
 		print(classify_list([1]));
@@ -132,5 +135,6 @@ const main :=
 
 		if let [4, ..] <- [4, 10, 12] => print("if let list matched");
 
-		for let [4, ..] <- [[4], [2, 3], [4, 8, 9]] => print("for let list matched");
+		let mut lists := [[4], [2, 3], [4, 8, 9]] as! gen:<list:<int>>;
+		for let .Some : [4, ..] <- lists.next() => print("for let list matched");
 	};

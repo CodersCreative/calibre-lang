@@ -35,25 +35,25 @@ impl PatternTranslatorDispatcher {
 
         let compilation = match &inner_pattern {
             MatchArmType::Value(_) | MatchArmType::Wildcard(_) | MatchArmType::Rest(_) => {
-                ValuePatternTranslator.translate(env, scope, &inner_pattern, value, value_type)?
+                ValuePatternTranslator.translate(env, scope, pattern, value, value_type)?
             }
             MatchArmType::Enum { .. } => {
-                EnumPatternTranslator.translate(env, scope, &inner_pattern, value, value_type)?
+                EnumPatternTranslator.translate(env, scope, pattern, value, value_type)?
             }
             MatchArmType::TuplePattern(_) => {
-                TuplePatternTranslator.translate(env, scope, &inner_pattern, value, value_type)?
+                TuplePatternTranslator.translate(env, scope, pattern, value, value_type)?
             }
             MatchArmType::ListPattern(_) => {
-                ListPatternTranslator.translate(env, scope, &inner_pattern, value, value_type)?
+                ListPatternTranslator.translate(env, scope, pattern, value, value_type)?
             }
             MatchArmType::StructPattern(_) => {
-                StructPatternTranslator.translate(env, scope, &inner_pattern, value, value_type)?
+                StructPatternTranslator.translate(env, scope, pattern, value, value_type)?
             }
             MatchArmType::StringPattern(_) => {
-                StringPatternTranslator.translate(env, scope, &inner_pattern, value, value_type)?
+                StringPatternTranslator.translate(env, scope, pattern, value, value_type)?
             }
             MatchArmType::ActivePattern { .. } => {
-                ActivePatternTranslator.translate(env, scope, &inner_pattern, value, value_type)?
+                ActivePatternTranslator.translate(env, scope, pattern, value, value_type)?
             }
             MatchArmType::IsType(data_type) => {
                 let condition = AstNode::new(

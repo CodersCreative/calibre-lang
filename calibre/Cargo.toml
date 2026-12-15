@@ -75,7 +75,7 @@ blake3 = "1.6"
 ustr = { workspace = true }
 include_dir = "0.7"
 toml_edit = "0.25"
-notify = { version = "8", optional = true }
+notify = { version = "9", optional = true }
 
 wasm-bindgen = { version = "0.2", optional = true }
 js-sys = { version = "0.3", optional = true }

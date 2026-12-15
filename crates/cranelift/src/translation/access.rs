@@ -206,6 +206,11 @@ impl CraneliftTranslation for LirIndex {
         let is_ref = matches!(base.data_type, MirDataType::Mut(_));
         let base_type = base.data_type.unwrap_all_muts();
 
+        let (base_type, option_base) = match base_type {
+            MirDataType::Option(inner) => (inner.as_ref(), true),
+            other => (other, false),
+        };
+
         let result_type = match base_type {
             MirDataType::List(inner) if is_slice => Some(MirDataType::List(inner.clone())),
             MirDataType::List(inner) => Some((**inner).clone()),
@@ -305,11 +310,16 @@ impl CraneliftTranslation for LirIndex {
 
         let index = translator.convert_to_i64(index)?;
 
-        let base = if is_ref {
+        let mut base = if is_ref {
             translator.runtime_call("calibre_deref", &[base.value])?
         } else {
             base.value
         };
+
+        if option_base {
+            base = translator.runtime_call("calibre_enum_get", &[base])?;
+            base = translator.runtime_call("calibre_deref", &[base])?;
+        }
 
         let call = translator.builder.ins().call(func_ref, &[base, index]);
 

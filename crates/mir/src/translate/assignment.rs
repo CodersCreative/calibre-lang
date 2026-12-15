@@ -343,6 +343,14 @@ impl MirLowering for AstAssignDestructure {
         let tmp_ident: PotentialDollarIdentifier =
             PotentialDollarIdentifier::new(span, env.context.get_temp("destructure"));
 
+        let tuple_len = self
+            .value
+            .type_of(env, scope, span)
+            .and_then(|data_type| match data_type.unwrap_all_muts() {
+                MirDataType::Tuple(items) => Some(items.len()),
+                _ => None,
+            });
+
         let tmp_decl = AstNode::new(
             span,
             AstNodeType::VariableDeclaration(AstDeclaration {
@@ -355,7 +363,13 @@ impl MirLowering for AstAssignDestructure {
         );
 
         let mut body = vec![tmp_decl];
-        body.extend(env.emit_destructure_statements(&tmp_ident, &self.pattern, span, false));
+        body.extend(env.emit_destructure_statements(
+            &tmp_ident,
+            &self.pattern,
+            span,
+            false,
+            tuple_len,
+        ));
 
         AstNode::new_temp_scope_with_create(body, false).lower(env, scope, span, None)
     }

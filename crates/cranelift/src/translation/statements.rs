@@ -4,7 +4,7 @@ use crate::{
 };
 use calibre_lir::{
     MirDataType,
-    ast::{LirAssign, LirDeclare, LirLValue},
+    ast::{LirAssign, LirDeclare, LirLValue, LirNodeType},
 };
 use cranelift::codegen::ir::MachMemFlags;
 use cranelift::prelude::*;
@@ -201,8 +201,16 @@ impl CraneliftTranslation for LirAssign {
                 }
             }
             LirLValue::Ptr(ptr) => {
+                let is_index_lvalue = matches!(&*ptr, LirNodeType::Index(_));
                 let value = self.value.translate(translator, None)?;
                 let ptr = ptr.translate(translator, None)?;
+
+                if is_index_lvalue && !ptr.data_type.is_mut() {
+                    let old_data_type = ptr.data_type.unwrap_all_muts().clone().unwrap_ffi();
+                    let old = translator.convert_from_i64(ptr.value, &old_data_type);
+
+                    return Ok(CompiledValue::new(old, old_data_type));
+                }
 
                 let target = ptr.data_type.unwrap_all_muts().clone();
                 let value = translator.unwrap_ref_value(value, &target)?;

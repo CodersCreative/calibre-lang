@@ -50,6 +50,7 @@ impl MiddleEnvironment {
         pattern: &DestructurePattern,
         span: Span,
         is_declaration: bool,
+        tuple_len: Option<usize>,
     ) -> Vec<AstNode> {
         let estimated = match pattern {
             DestructurePattern::Tuple(bindings) => bindings.iter().flatten().count(),
@@ -132,30 +133,40 @@ impl MiddleEnvironment {
 
                 for (i, entry) in tail.into_iter().enumerate() {
                     if let Some((var_type, name)) = entry {
-                        let index_expr = AstNode::new(
-                            span,
-                            AstNodeType::BinaryExpression(AstBinary {
-                                left: Box::new(AstNode::len(
-                                    span,
-                                    AstNode::new(
-                                        span,
-                                        AstNodeType::Identifier(AstIdentifier {
-                                            value: PotentialGenericTypeIdentifier::Identifier(
-                                                tmp_ident.clone(),
-                                            ),
-                                        }),
-                                    ),
-                                )),
-                                right: Box::new(AstNode::int(span, total_tail - i as i64)),
-                                operator: BinaryOperator::Sub,
-                            }),
-                        );
+                        let index = tuple_len.and_then(|len| {
+                            let index = len as i64 - total_tail + i as i64;
+                            (index >= 0).then_some(index)
+                        });
 
-                        // TODO Rewrite this
-                        push_binding(
-                            &mut out,
-                            var_type,
-                            name,
+                        let member = if let Some(index) = index {
+                            AstNode::new(
+                                span,
+                                AstNodeType::FieldAccess(AstField {
+                                    base: Box::new(tmp_member_base()),
+                                    field: PotentialDollarIdentifier::new(span, index),
+                                }),
+                            )
+                        } else {
+                            let index_expr = AstNode::new(
+                                span,
+                                AstNodeType::BinaryExpression(AstBinary {
+                                    left: Box::new(AstNode::len(
+                                        span,
+                                        AstNode::new(
+                                            span,
+                                            AstNodeType::Identifier(AstIdentifier {
+                                                value: PotentialGenericTypeIdentifier::Identifier(
+                                                    tmp_ident.clone(),
+                                                ),
+                                            }),
+                                        ),
+                                    )),
+                                    right: Box::new(AstNode::int(span, total_tail - i as i64)),
+                                    operator: BinaryOperator::Sub,
+                                }),
+                            );
+
+                            // TODO Rewrite this
                             AstNode::new(
                                 span,
                                 AstNodeType::IndexAccess(AstIndex {
@@ -163,8 +174,10 @@ impl MiddleEnvironment {
                                     index: Box::new(index_expr),
                                     panic: true,
                                 }),
-                            ),
-                        );
+                            )
+                        };
+
+                        push_binding(&mut out, var_type, name, member);
                     }
                 }
             }
@@ -405,6 +418,14 @@ impl MirLowering for AstDeclareDestructure {
     ) -> Result<MiddleNode, MiddleErr> {
         let tmp_ident = PotentialDollarIdentifier::new(span, env.context.get_temp("destructure"));
 
+        let tuple_len = self
+            .value
+            .type_of(env, scope, span)
+            .and_then(|data_type| match data_type.unwrap_all_muts() {
+                MirDataType::Tuple(items) => Some(items.len()),
+                _ => None,
+            });
+
         let tmp_decl = AstNode::new(
             span,
             AstNodeType::VariableDeclaration(AstDeclaration {
@@ -416,9 +437,15 @@ impl MirLowering for AstDeclareDestructure {
             }),
         );
 
-        let mut body = Vec::new();
-        body.push(tmp_decl);
-        body.extend(env.emit_destructure_statements(&tmp_ident, &self.pattern, span, true));
+        let mut body = vec![tmp_decl];
+
+        body.extend(env.emit_destructure_statements(
+            &tmp_ident,
+            &self.pattern,
+            span,
+            true,
+            tuple_len,
+        ));
 
         AstScopeDef {
             body,

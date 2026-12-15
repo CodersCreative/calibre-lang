@@ -145,7 +145,7 @@ impl PatternTranslator for StringPatternTranslator {
                             AstNode::member(
                                 text.span,
                                 AstNode::identifier(text.span, "str"),
-                                "strip_prefix",
+                                "strip_prefix_if_present",
                             ),
                             vec![
                                 CallArg::Value(current.clone()),

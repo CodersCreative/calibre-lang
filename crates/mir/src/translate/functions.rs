@@ -470,8 +470,16 @@ impl MirLowering for AstFunction {
             let mut destructures = Vec::new();
             for (param_index, pattern) in self.header.param_destructures {
                 if let Some(tmp_name) = param_idents.get(param_index) {
-                    destructures
-                        .extend(env.emit_destructure_statements(tmp_name, &pattern, span, true));
+                    let tuple_len = params.get(param_index).and_then(|param| {
+                        match param.data_type.clone().unwrap_all_muts() {
+                            MirDataType::Tuple(items) => Some(items.len()),
+                            _ => None,
+                        }
+                    });
+
+                    destructures.extend(
+                        env.emit_destructure_statements(tmp_name, &pattern, span, true, tuple_len),
+                    );
                 }
             }
 

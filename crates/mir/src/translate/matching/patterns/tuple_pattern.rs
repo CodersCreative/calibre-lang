@@ -188,13 +188,19 @@ impl PatternTranslator for TuplePatternTranslator {
 
                     let struct_pattern = MatchArmType::StructPattern(struct_fields);
 
-                    // TODO Extract the value type
+                    let item_type = value_type.and_then(|value_type| {
+                        match value_type.clone().unwrap_all_muts() {
+                            MirDataType::Tuple(items) => items.get(idx).cloned(),
+                            _ => None,
+                        }
+                    });
+
                     let struct_compilation = PatternTranslatorDispatcher::translate(
                         env,
                         scope,
                         &struct_pattern,
                         &current,
-                        None,
+                        item_type.as_ref(),
                     )?;
 
                     condition = env.bool_and_nodes(condition, struct_compilation.condition);
@@ -226,13 +232,19 @@ impl PatternTranslator for TuplePatternTranslator {
                 enum_pattern @ MatchArmType::Enum { .. } => {
                     let current = AstNode::member(span, value.clone(), idx.to_string());
 
-                    // TODO Extract the value type
+                    let item_type = value_type.and_then(|value_type| {
+                        match value_type.clone().unwrap_all_muts() {
+                            MirDataType::Tuple(items) => items.get(idx).cloned(),
+                            _ => None,
+                        }
+                    });
+
                     let enum_compilation = PatternTranslatorDispatcher::translate(
                         env,
                         scope,
                         &enum_pattern,
                         &current,
-                        None,
+                        item_type.as_ref(),
                     )?;
 
                     condition = env.bool_and_nodes(condition, enum_compilation.condition);
@@ -266,13 +278,19 @@ impl PatternTranslator for TuplePatternTranslator {
 
                     let string_pattern = MatchArmType::StringPattern(parts);
 
-                    // TODO Extract the value type
+                    let item_type = value_type.and_then(|value_type| {
+                        match value_type.clone().unwrap_all_muts() {
+                            MirDataType::Tuple(items) => items.get(idx).cloned(),
+                            _ => None,
+                        }
+                    });
+
                     let string_compilation = PatternTranslatorDispatcher::translate(
                         env,
                         scope,
                         &string_pattern,
                         &current,
-                        None,
+                        item_type.as_ref(),
                     )?;
 
                     condition = env.bool_and_nodes(condition, string_compilation.condition);
