@@ -9,7 +9,7 @@ use crate::{
             conditionals::AstIf,
             declaration::{AstDeclaration, AstDeclareDestructure},
             flow::{AstBreak, AstContinue, AstDefer, AstEmit, AstReturn, AstTry},
-            functions::{AstCurry, AstExtern, AstFunction},
+            functions::{AstCall, AstCurry, AstExtern, AstFunction, CallArg},
             generator::AstGenerator,
             lists::AstList,
             literals::{
@@ -203,6 +203,39 @@ impl<'a> AstNode {
             AstAssignDestructure::parser(data.clone()).map(AstNodeType::DestructureAssignment),
         )));
 
+        let dollar_call = just(Token::DollarParen)
+            .ignore_then(
+                choice((
+                    data.dollar_ident
+                        .clone()
+                        .then_ignore(just(Token::Colon))
+                        .then(data.node.clone())
+                        .map(|(name, value)| CallArg::Named(name, value)),
+                    data.node.clone().map(CallArg::Value),
+                ))
+                .separated_by(just(Token::Comma).padded_by(potential_new_line()))
+                .allow_trailing()
+                .collect::<Vec<_>>()
+                .padded_by(potential_new_line())
+                .then_ignore(just(Token::RightParen)),
+            )
+            .map(|args| {
+                AstNodeType::CallExpression(AstCall {
+                    string_fn: None,
+                    caller: Box::new(AstNode::new(
+                        Span::default(),
+                        AstNodeType::Identifier(AstIdentifier {
+                            value: PotentialGenericTypeIdentifier::Identifier(
+                                PotentialDollarIdentifier::new(Span::default(), "$"),
+                            ),
+                        }),
+                    )),
+                    generic_types: Vec::new(),
+                    args,
+                    reverse_args: Vec::new(),
+                })
+            });
+
         let literal = select! {
             Token::StringLiteral(_) | Token::IntLiteral(_) | Token::BigLiteral(_) | Token::FloatLiteral(_) | Token::CharLiteral(_) => ()
         }
@@ -238,6 +271,7 @@ impl<'a> AstNode {
         )));
 
         choice((
+            dollar_call,
             list_start,
             memory,
             ident_start,

@@ -94,6 +94,43 @@ impl CraneliftTranslation for LirCall {
             );
         }
 
+        if let Some(boxed) = translator.boxed_vars.get(&key).cloned() {
+            let callee = translator.translate_boxed_var(boxed)?;
+
+            match callee.data_type.unwrap_all_muts().clone() {
+                MirDataType::Function {
+                    parameters,
+                    return_type,
+                }
+                | MirDataType::NativeFunction {
+                    parameters,
+                    return_type,
+                } => {
+                    return emit_indirect_call(
+                        translator,
+                        callee.value,
+                        parameters,
+                        *return_type,
+                        &self.args,
+                        &mut arg_types,
+                    );
+                }
+                MirDataType::Dynamic => {
+                    return emit_indirect_call(
+                        translator,
+                        callee.value,
+                        Vec::new(),
+                        MirDataType::Dynamic,
+                        &self.args,
+                        &mut arg_types,
+                    );
+                }
+                other => {
+                    return Err(format!("Call callee must be a function, found {}", other).into());
+                }
+            }
+        }
+
         if let Some(&func_id) = translator.functions.get(&key) {
             let func_ref = translator
                 .module

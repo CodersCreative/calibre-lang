@@ -34,7 +34,7 @@ impl MirTypable for MirScopeDecl {
             }
         }
 
-        typ
+        typ.or_else(|| self.body.last()?.mir_type_of(env, scope, _span))
     }
 }
 

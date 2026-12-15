@@ -181,21 +181,22 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstPrattParser
     type Value = Vec<PipeSegment>;
 
     fn operator(data: Self::Data) -> impl Parser<'a, I, Self::Value, AstParserErr<'a>> {
-        choice((
-            just(Token::Pipe)
-                .padded_by(potential_new_line())
-                .ignore_then(data.stmt.clone())
-                .map(PipeSegment::Unnamed),
-            data.dollar_ident
-                .clone()
-                .padded_by(potential_new_line())
-                .delimited_by(just(Token::Face), just(Token::Greater))
-                .then(data.stmt.clone())
-                .map(|(identifier, node)| PipeSegment::Named { identifier, node }),
-        ))
-        .repeated()
-        .at_least(1)
-        .collect::<Vec<_>>()
+        potential_new_line()
+            .ignore_then(choice((
+                just(Token::Pipe)
+                    .padded_by(potential_new_line())
+                    .ignore_then(data.stmt.clone())
+                    .map(PipeSegment::Unnamed),
+                data.dollar_ident
+                    .clone()
+                    .padded_by(potential_new_line())
+                    .delimited_by(just(Token::Face), just(Token::Greater))
+                    .then(data.stmt.clone())
+                    .map(|(identifier, node)| PipeSegment::Named { identifier, node }),
+            )))
+            .repeated()
+            .at_least(1)
+            .collect::<Vec<_>>()
     }
 }
 

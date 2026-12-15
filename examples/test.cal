@@ -30,8 +30,11 @@ const main :=
 
 		print("piping");
 
-		// TODO Fix $(80) parsing
-		// 40 |: forty > (curry adder_float)(forty) |> $(80) |> print($);
+		40f
+			|: forty > (curry adder_float)(forty)
+			|> $(80)
+			|> print($);
+
 		print("overload");
 		let mut num := NumType { num : 10 };
 		let res := num + 10;
