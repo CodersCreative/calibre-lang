@@ -347,6 +347,25 @@ impl From<&Value> for ValueTag {
 }
 
 impl Value {
+    pub fn get_string(&self) -> Option<String> {
+        match self.clone() {
+            Value::String(ptr) if !ptr.is_null() => Some(unsafe { &(*ptr).data }.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn get_bytes(&self) -> Option<Vec<u8>> {
+        let Value::List(list) = self.clone() else {
+            return None;
+        };
+
+        if list.is_null() {
+            return Some(Vec::new());
+        }
+
+        unsafe { (*list).get_bytes().ok() }
+    }
+
     pub fn to_list(&self) -> Option<&GcList> {
         match self {
             Value::List(x) if !x.is_null() => Some(unsafe { &**x }),
@@ -404,6 +423,10 @@ impl Value {
         let tag = ValueTag::from(&self);
         let payload = i64::from(self);
         (tag, payload)
+    }
+
+    pub fn enum_value(variant: i64, payload: Value) -> Value {
+        Value::Enum(GcAggregate::new(vec![Value::Int(variant), payload]).alloc())
     }
 
     pub fn string(data: impl ToString) -> Value {

@@ -140,7 +140,7 @@ const main :=
 		let ctx := Context.default();
 
 		let mut db := try Sqlite.connect(ctx, ":memory:") : e => panic(e);
-		
+
 		try db.execute(ctx, "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)") : e => panic(e);
 
 		try db.execute(

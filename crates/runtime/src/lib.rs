@@ -732,6 +732,27 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_json_array_set",
             ptr: json::calibre_json_array_set as *const u8,
         },
+        // native database
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_database_sqlite_connect",
+            ptr: native::database::calibre_database_sqlite_connect as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_database_sqlite_close",
+            ptr: native::database::calibre_database_sqlite_close as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_database_sqlite_execute",
+            ptr: native::database::calibre_database_sqlite_execute as *const u8,
+        },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_database_sqlite_query",
+            ptr: native::database::calibre_database_sqlite_query as *const u8,
+        },
         // native collections
         RuntimeSymbol {
             name: "calibre_hashmap_new",

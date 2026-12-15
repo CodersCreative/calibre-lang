@@ -13,6 +13,8 @@ pub mod compression;
 pub mod console;
 pub mod context;
 pub mod crypto;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod database;
 pub mod env;
 pub mod fs;
 pub mod json;

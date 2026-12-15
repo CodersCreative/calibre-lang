@@ -1743,6 +1743,60 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     typed_return: None,
                 },
             ),
+            (
+                "calibre_database_sqlite_connect",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Host),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_database_sqlite_close",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Null),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_database_sqlite_execute",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Dynamic),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
+            (
+                "calibre_database_sqlite_query",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Result {
+                        ok: Box::new(MirDataType::Dynamic),
+                        err: Box::new(MirDataType::Str),
+                    }),
+                },
+            ),
             // collections
             (
                 "calibre_hashmap_new",
@@ -2488,6 +2542,11 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("json.array_new", "calibre_json_array_new"),
             ("json.array_push", "calibre_json_array_push"),
             ("json.array_set", "calibre_json_array_set"),
+            // database
+            ("database.sqlite_connect", "calibre_database_sqlite_connect"),
+            ("database.sqlite_close", "calibre_database_sqlite_close"),
+            ("database.sqlite_execute", "calibre_database_sqlite_execute"),
+            ("database.sqlite_query", "calibre_database_sqlite_query"),
             // collections
             ("collections.hashmap_new", "calibre_hashmap_new"),
             ("collections.hashmap_set", "calibre_hashmap_set"),

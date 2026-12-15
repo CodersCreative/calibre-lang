@@ -2,6 +2,24 @@ import Context from std::context;
 import * from std::database::sql;
 import * from std::database::drivers::sqlite;
 
+type User := struct { name : str, age : int };
+
+@overload("as") fn(result : SqlResult) -> str!list:<User> => {
+	let mut users : list:<User> = [];
+
+	for row in result.rows => {
+		let name := try result.value_at(row, "name") => return err("missing name");
+		let name := try name as str;
+
+		let age := try result.value_at(row, "age") => return err("missing age");
+		let age := try age as int;
+
+		users <<= User { name, age };
+	};
+
+	return ok(users);
+};
+
 const main := fn => {
 	let ctx := Context.default();
 
@@ -30,11 +48,10 @@ const main := fn => {
 		[SqlValue.Int : 20]
 	) : e => panic(e);
 
-	for row in result.rows => {
-		let name := row[0]! as! str;
-		let age := row[1]! as! int;
-		print(name & " is " & age as! str & " years old");
-	};
+	let users := result as! list:<User>;
+
+	for user in users =>
+		print(user.name & " is " & user.age as! str & " years old");
 
 	try conn.close(ctx) : e => panic(e);
 };

@@ -175,7 +175,8 @@ impl SqlResult {
 	@pure
 	const column_index := fn(self : Self, name : str) -> uint? => {
 		for i in len(self.columns) => {
-			if self.columns[i]!.is_named(name) => return some(i as! uint);
+			let column := self.columns[i]!;
+			if column.is_named(name) => return some(i as! uint);
 		};
 
 		return none;
