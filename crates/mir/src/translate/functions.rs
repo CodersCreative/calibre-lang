@@ -768,7 +768,10 @@ impl MiddleEnvironment {
             .unwrap_or_default();
 
         let parameters = match data_type {
-            Some(ParserInnerType::Function { parameters, .. }) => Some(parameters.as_slice()),
+            Some(
+                ParserInnerType::Function { parameters, .. }
+                | ParserInnerType::NativeFunction { parameters, .. },
+            ) => Some(parameters.as_slice()),
             _ => None,
         };
 
@@ -1507,12 +1510,13 @@ impl MirLowering for AstCall {
             return Ok(node);
         }
 
+        prepare_call(&mut self, env, scope, span, data_type.as_ref())?;
+
         let caller_type = self
             .caller
             .type_of(env, scope, span)
             .map(|x| x.unwrap_all_muts().clone());
 
-        prepare_call(&mut self, env, scope, span, caller_type.as_ref())?;
         let caller = self.caller.lower(env, scope, span, None)?;
 
         let parser_inner_type = caller_type
@@ -1520,7 +1524,10 @@ impl MirLowering for AstCall {
             .map(|dt| ParserInnerType::from(dt.clone()));
 
         let parameters = match &parser_inner_type {
-            Some(ParserInnerType::Function { parameters, .. }) => Some(parameters.as_slice()),
+            Some(
+                ParserInnerType::Function { parameters, .. }
+                | ParserInnerType::NativeFunction { parameters, .. },
+            ) => Some(parameters.as_slice()),
             _ => None,
         };
 

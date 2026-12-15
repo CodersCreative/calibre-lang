@@ -444,7 +444,7 @@ impl MirLowering for AstScope {
             ScopePathResolution::TypeMember(ty, assoc, _) => {
                 if let Some(data_type) = env
                     .typing
-                    .find_impl_member(&ty, &assoc)
+                    .find_impl_member(&ty, assoc)
                     .and_then(|m| env.symbols.variables.get(&m.symbol_name))
                     .map(|x| x.data_type.clone())
                 {

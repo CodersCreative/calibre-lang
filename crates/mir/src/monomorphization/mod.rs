@@ -265,6 +265,10 @@ impl MiddleEnvironment {
                     let name = identifier.fully_qualified_path.name.unwrap_or_default();
 
                     if generic_param_set.contains(&name) {
+                        if concrete.is_dyn() {
+                            return Ok(());
+                        }
+
                         if let Some(existing) = subst.get(name.as_str()) {
                             if existing != concrete {
                                 return Err(MiddleErr::Object(format!(
