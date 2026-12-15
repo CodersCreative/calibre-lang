@@ -11,6 +11,8 @@ type SqlValue := enum {
 
 type SqlParams := list:<SqlValue>;
 
+type SqlError := error { InvalidType : str, Query : str, Connect : str, Close : str };
+
 type SqlColumn := struct { name type_name : str };
 
 type SqlResult := struct {
@@ -84,40 +86,45 @@ impl SqlValue {
 @overload("as") fn(value : list:<byte>) -> null!SqlValue => return ok(SqlValue.Bytes : value);
 
 @pure
-@overload("as") fn(self : SqlValue) -> str!bool => match self {
+@overload("as") fn(self : SqlValue) -> SqlError!bool => match self {
 	.Bool : let value => return ok(value),
-	_ => return err("sql value is not a bool")
+	_ =>
+		return err(.InvalidType : "sql value is not a bool")
 };
 
 @pure
-@overload("as") fn(self : SqlValue) -> str!int => match self {
+@overload("as") fn(self : SqlValue) -> SqlError!int => match self {
 	.Int : let value => return ok(value),
-	_ => return err("sql value is not an int")
+	_ =>
+		return err(.InvalidType : "sql value is not an int")
 };
 
 @pure
-@overload("as") fn(self : SqlValue) -> str!uint => match self {
+@overload("as") fn(self : SqlValue) -> SqlError!uint => match self {
 	.UInt : let value => return ok(value),
-	_ => return err("sql value is not a uint")
+	_ =>
+		return err(.InvalidType : "sql value is not a uint")
 };
 
 @pure
-@overload("as") fn(self : SqlValue) -> str!float => match self {
+@overload("as") fn(self : SqlValue) -> SqlError!float => match self {
 	.Float : let value => return ok(value),
-	_ => return err("sql value is not a float")
+	_ =>
+		return err(.InvalidType : "sql value is not a float")
 };
 
 @pure
-@overload("as") fn(self : SqlValue) -> str!str => match self {
+@overload("as") fn(self : SqlValue) -> SqlError!str => match self {
 	.Str : let value => return ok(value),
 	_ =>
-		return err("sql value is not a string")
+		return err(.InvalidType : "sql value is not a string")
 };
 
 @pure
-@overload("as") fn(self : SqlValue) -> str!list:<byte> => match self {
+@overload("as") fn(self : SqlValue) -> SqlError!list:<byte> => match self {
 	.Bytes : let value => return ok(value),
-	_ => return err("sql value is not a blob")
+	_ =>
+		return err(.InvalidType : "sql value is not a blob")
 };
 
 impl SqlColumn {

@@ -21,6 +21,8 @@ type CompressionFormat := enum {
 	.Deflate => return ok("deflate")
 };
 
+type CompressionError := StrError || error { Compress : str, Decompress : str };
+
 type Compression := struct;
 
 const LEVEL_DEFAULT := 6;
@@ -29,19 +31,35 @@ const LEVEL_FASTEST := 1;
 const LEVEL_BEST := 9;
 
 impl Compression {
-	const compress := fn<T>(
-		format : CompressionFormat, data : T, level : int  = 6
-	) -> str!list:<byte> =>
-		return compress(format as! int, try data as list:<byte>, level);
+	const compress := fn(
+		format : CompressionFormat, data : list:<byte>, level : int  = 6
+	) -> CompressionError!list:<byte> => {
+		let result := compress(format as! int, data, level);
+		match result {
+			.Ok : let x => return ok(x),
+			.Err : let e => return err(.Compress : e)
+		};
+	};
 
-	const decompress :=
-		fn<T>(format : CompressionFormat, data : T) -> str!list:<byte> =>
-			return decompress(format as! int, try data as list:<byte>);
+	const decompress := fn(
+		format : CompressionFormat, data : list:<byte>
+	) -> CompressionError!list:<byte> => {
+		let result := decompress(format as! int, data);
+		match result {
+			.Ok : let x => return ok(x),
+			.Err : let e => return err(.Decompress : e)
+		};
+	};
 
 	const decompress_str :=
-		fn<T>(format : CompressionFormat, data : T) -> str!str => {
-			let bytes := try Compression.decompress(format, try data as list:<byte>);
-			return bytes as str;
+		fn(format : CompressionFormat, data : list:<byte>) -> CompressionError!str => {
+			let decompressed := Compression.decompress(format, data);
+			let out := try decompressed;
+
+			match out as str {
+				.Ok : let x => return ok(x),
+				.Err : let e => return err(e as! CompressionError)
+			};
 		};
 
 	const detect := fn(data : list:<byte>) -> CompressionFormat? => {
@@ -54,10 +72,11 @@ impl Compression {
 		return none;
 	};
 
-	const decompress_any := fn(data : list:<byte>) -> str!list:<byte> => {
-		if let .Some : let format <- Compression.detect(data) =>
-			return Compression.decompress(format, data);
+	const decompress_any :=
+		fn(data : list:<byte>) -> CompressionError!list:<byte> => {
+			if let .Some : let format <- Compression.detect(data) =>
+				return Compression.decompress(format, data);
 
-		return Compression.decompress(CompressionFormat.Deflate, data);
-	};
+			return Compression.decompress(CompressionFormat.Deflate, data);
+		};
 };

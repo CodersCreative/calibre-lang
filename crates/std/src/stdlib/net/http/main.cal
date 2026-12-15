@@ -1,3 +1,4 @@
+import * from error;
 import * from method;
 import * from status;
 import * from mime;

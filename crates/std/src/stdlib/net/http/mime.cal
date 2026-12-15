@@ -1,7 +1,8 @@
-import * from std::str; // TODO Get a complete list. This is just a few I think will be helpful for now
-
+import * from std::str;
+import * from error;
 import Path from std::fs;
 
+// TODO Get a complete list. This is just a few I think will be helpful for now
 type MimeType := enum {
 	Text, Html, Css, Csv, Markdown, Json, Xml, Javascript, FormUrlEncoded, MultipartFormData, OctetStream, Pdf, Png, Jpeg, Gif, Webp, Svg, EventStream,
 	Custom : str
@@ -30,7 +31,7 @@ type MimeType := enum {
 	.Custom : let x => return ok(x)
 };
 
-@overload("as") fn(self : str) -> str!MimeType => match self.trim().lowercase() {
+@overload("as") fn(self : str) -> null!MimeType => match self.trim().lowercase() {
 	"text/plain" => return ok(MimeType.Text),
 	"text/html" => return ok(MimeType.Html),
 	"text/css" => return ok(MimeType.Css),

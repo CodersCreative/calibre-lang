@@ -1,4 +1,5 @@
 import * from std::str;
+import * from error;
 import * from std::net::tcp;
 import * from std::net::uri;
 import Mutex from std::async;
@@ -83,17 +84,14 @@ const build_request :=
 		return req;
 	};
 
-const exchange :=
-	fn(
-		ctx : Context,
-		stream : TcpStream,
-		request : str,
-		method : HttpMethod
-	) -> str!HttpResponse => {
-		let _ := try stream.write(ctx, request) => return err("failed to write request");
+const exchange := fn(
+	ctx : Context, stream : TcpStream, request : str, method : HttpMethod
+) -> HttpError!HttpResponse => {
+	let _ := try stream.write(ctx, request) =>
+		return err(.Protocol : "failed to write request");
 
-		return HttpResponse.read(ctx, stream, method);
-	};
+	return HttpResponse.read(ctx, stream, method);
+};
 
 const connect_stream := fn(
 	ctx : Context,
@@ -101,8 +99,8 @@ const connect_stream := fn(
 	port : int,
 	use_tls : bool,
 	connect_timeout : Duration
-) -> str!TcpStream => {
-	if let .Some : let e <- ctx.err() => return err(e);
+) -> HttpError!TcpStream => {
+	if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
 	if use_tls => {
 		if !connect_timeout.is_zero() => return Tls.connect_timeout(
@@ -159,7 +157,7 @@ const send_http_once := fn(
 	headers : Header,
 	connect_timeout : Duration,
 	io_timeout : Duration
-) -> str!HttpResponse => {
+) -> HttpError!HttpResponse => {
 	let port := try uri.port => default_port(uri.scheme);
 	let use_tls := uri.scheme = "https";
 	let authority :=
@@ -187,7 +185,7 @@ const send_http_once := fn(
 
 	if let .Some : let e <- ctx.err() => {
 		let _ := stream.close();
-		return err(e);
+		return err(.Cancelled : e);
 	};
 
 	let resp := exchange(
@@ -210,7 +208,7 @@ const send_pooled :=
 		method : HttpMethod,
 		body : str,
 		headers : Header
-	) -> str!HttpResponse => {
+	) -> HttpError!HttpResponse => {
 		let port := try uri.port => default_port(uri.scheme);
 		let use_tls := uri.scheme = "https";
 		let authority :=
@@ -223,7 +221,7 @@ const send_pooled :=
 		for => {
 			attempts += 1;
 
-			if let .Some : let e <- ctx.err() => return err(e);
+			if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
 			let mut stream := take_conn(client, key);
 
@@ -276,7 +274,7 @@ const send_pooled :=
 			};
 		};
 
-		return err("request failed");
+		return err(.Protocol : "request failed");
 	};
 
 const with_redirects :=
@@ -286,8 +284,8 @@ const with_redirects :=
 		mut body : str,
 		headers : Header,
 		mut max_redirects : int,
-		send : fn(Uri, HttpMethod, str, Header) -> str!HttpResponse
-	) -> str!HttpResponse => {
+		send : fn(Uri, HttpMethod, str, Header) -> HttpError!HttpResponse
+	) -> HttpError!HttpResponse => {
 		for => {
 			let resp := try send(
 				current,
@@ -317,7 +315,7 @@ const with_redirects :=
 			max_redirects -= 1;
 		};
 
-		return err("too many redirects");
+		return err(.Protocol : "too many redirects");
 	};
 
 const send_http := fn(
@@ -332,7 +330,7 @@ const send_http := fn(
 	connect_timeout : Duration = NO_TIMEOUT,
 	io_timeout : Duration = NO_TIMEOUT,
 	max_redirects : int = 0
-) -> str!HttpResponse => {
+) -> HttpError!HttpResponse => {
 	let scheme := "https" if use_tls else "http";
 	let authority := host if port = default_port(scheme) else host & ":" & port;
 
@@ -346,7 +344,7 @@ const send_http := fn(
 		max_redirects,
 		fn(
 			u : Uri, m : HttpMethod, b : str, h : Header
-		) -> str!HttpResponse => send_http_once(
+		) -> HttpError!HttpResponse => send_http_once(
 			ctx,
 			m,
 			u,
@@ -381,7 +379,7 @@ impl Http {
 		connect_timeout : Duration = NO_TIMEOUT,
 		io_timeout : Duration = NO_TIMEOUT,
 		max_redirects : int = DEFAULT_REDIRECTS
-	) -> str!HttpResponse => {
+	) -> HttpError!HttpResponse => {
 		let uri := try Uri.parse_url(url);
 
 		return send_http(
@@ -400,7 +398,7 @@ impl Http {
 	};
 
 	const get :=
-		fn(ctx : Context, url : str) -> str!HttpResponse => return Http.request(
+		fn(ctx : Context, url : str) -> HttpError!HttpResponse => return Http.request(
 			ctx,
 			HttpMethod.Get,
 			url,
@@ -409,7 +407,7 @@ impl Http {
 		);
 
 	const head :=
-		fn(ctx : Context, url : str) -> str!HttpResponse => return Http.request(
+		fn(ctx : Context, url : str) -> HttpError!HttpResponse => return Http.request(
 			ctx,
 			HttpMethod.Head,
 			url,
@@ -419,7 +417,7 @@ impl Http {
 
 	const post := fn(
 		ctx : Context, url payload : str  = ""
-	) -> str!HttpResponse => return Http.request(
+	) -> HttpError!HttpResponse => return Http.request(
 		ctx,
 		HttpMethod.Post,
 		url,
@@ -429,7 +427,7 @@ impl Http {
 
 	const put := fn(
 		ctx : Context, url payload : str  = ""
-	) -> str!HttpResponse => return Http.request(
+	) -> HttpError!HttpResponse => return Http.request(
 		ctx,
 		HttpMethod.Put,
 		url,
@@ -439,7 +437,7 @@ impl Http {
 
 	const patch := fn(
 		ctx : Context, url payload : str  = ""
-	) -> str!HttpResponse => return Http.request(
+	) -> HttpError!HttpResponse => return Http.request(
 		ctx,
 		HttpMethod.Patch,
 		url,
@@ -448,7 +446,7 @@ impl Http {
 	);
 
 	const delete :=
-		fn(ctx : Context, url : str) -> str!HttpResponse => return Http.request(
+		fn(ctx : Context, url : str) -> HttpError!HttpResponse => return Http.request(
 			ctx,
 			HttpMethod.Delete,
 			url,
@@ -457,7 +455,7 @@ impl Http {
 		);
 
 	const options :=
-		fn(ctx : Context, url : str) -> str!HttpResponse => return Http.request(
+		fn(ctx : Context, url : str) -> HttpError!HttpResponse => return Http.request(
 			ctx,
 			HttpMethod.Options,
 			url,
@@ -466,7 +464,7 @@ impl Http {
 		);
 
 	const trace :=
-		fn(ctx : Context, url : str) -> str!HttpResponse => return Http.request(
+		fn(ctx : Context, url : str) -> HttpError!HttpResponse => return Http.request(
 			ctx,
 			HttpMethod.Trace,
 			url,
@@ -515,7 +513,7 @@ impl HttpClient {
 			path : str,
 			body : str = "",
 			headers : Header = Header.default()
-		) -> str!HttpResponse => {
+		) -> HttpError!HttpResponse => {
 			let ctx := ctx.with_cancel();
 
 			let uri : Uri =
@@ -529,7 +527,7 @@ impl HttpClient {
 				self.max_redirects,
 				fn(
 					u : Uri, m : HttpMethod, b : str, h : Header
-				) -> str!HttpResponse => send_pooled(
+				) -> HttpError!HttpResponse => send_pooled(
 					ctx,
 					self,
 					u,
@@ -542,7 +540,7 @@ impl HttpClient {
 
 	const get := fn(
 		self : HttpClient, ctx : Context, path : str
-	) -> str!HttpResponse => return self.request(
+	) -> HttpError!HttpResponse => return self.request(
 		ctx,
 		HttpMethod.Get,
 		path,
@@ -551,7 +549,7 @@ impl HttpClient {
 
 	const head := fn(
 		self : HttpClient, ctx : Context, path : str
-	) -> str!HttpResponse => return self.request(
+	) -> HttpError!HttpResponse => return self.request(
 		ctx,
 		HttpMethod.Head,
 		path,
@@ -560,7 +558,7 @@ impl HttpClient {
 
 	const post := fn(
 		self : HttpClient, ctx : Context, path body : str  = ""
-	) -> str!HttpResponse => return self.request(
+	) -> HttpError!HttpResponse => return self.request(
 		ctx,
 		HttpMethod.Post,
 		path,
@@ -569,7 +567,7 @@ impl HttpClient {
 
 	const put := fn(
 		self : HttpClient, ctx : Context, path body : str  = ""
-	) -> str!HttpResponse => return self.request(
+	) -> HttpError!HttpResponse => return self.request(
 		ctx,
 		HttpMethod.Put,
 		path,
@@ -578,7 +576,7 @@ impl HttpClient {
 
 	const patch := fn(
 		self : HttpClient, ctx : Context, path body : str  = ""
-	) -> str!HttpResponse => return self.request(
+	) -> HttpError!HttpResponse => return self.request(
 		ctx,
 		HttpMethod.Patch,
 		path,
@@ -587,7 +585,7 @@ impl HttpClient {
 
 	const delete := fn(
 		self : HttpClient, ctx : Context, path : str
-	) -> str!HttpResponse => return self.request(
+	) -> HttpError!HttpResponse => return self.request(
 		ctx,
 		HttpMethod.Delete,
 		path,
@@ -596,7 +594,7 @@ impl HttpClient {
 
 	const options := fn(
 		self : HttpClient, ctx : Context, path : str
-	) -> str!HttpResponse => return self.request(
+	) -> HttpError!HttpResponse => return self.request(
 		ctx,
 		HttpMethod.Options,
 		path,
@@ -605,7 +603,7 @@ impl HttpClient {
 
 	const trace := fn(
 		self : HttpClient, ctx : Context, path : str
-	) -> str!HttpResponse => return self.request(
+	) -> HttpError!HttpResponse => return self.request(
 		ctx,
 		HttpMethod.Trace,
 		path,
@@ -614,7 +612,7 @@ impl HttpClient {
 };
 
 const request_headers :=
-	fn(ctx : Context, method url body headers : str) -> str!str => {
+	fn(ctx : Context, method url body headers : str) -> HttpError!str => {
 		let parsed := try Uri.parse_url(url);
 		let use_tls := parsed.scheme = "https";
 

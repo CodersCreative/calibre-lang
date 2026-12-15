@@ -3,169 +3,164 @@ import Duration from std::time;
 import Context from std::context;
 import Channel from std::async;
 
+type TcpError := error { Io : str, Cancelled : str, Protocol : str };
+
+const tcp_result := fn<T>(result : str!T) -> TcpError!T => match result {
+	.Ok : let x => return ok(x),
+	.Err : let e => return err(TcpError.Io : e)
+};
+
 type TcpStream := struct { inner : host };
 type TcpListener := struct { inner : host };
-type TcpAcceptResult := struct { stream : TcpStream?, err : str? };
+type TcpAcceptResult := struct { stream : TcpStream?, err : TcpError? };
 
 type Tcp := struct;
 type Tls := struct;
 
-const accept_blocking := fn(listener : TcpListener) -> str!TcpStream => {
-	let inner : host = try tcp_accept(listener.inner);
+const accept_blocking := fn(listener : TcpListener) -> TcpError!TcpStream => {
+	let inner : host = try tcp_result(tcp_accept(listener.inner));
 	return ok(TcpStream { inner });
 };
 
 impl Tcp {
 	const connect :=
-		fn(ctx : Context, host : str, port : int  = 80) -> str!TcpStream => {
-			if let .Some : let e <- ctx.err() => return err(e);
+		fn(ctx : Context, host : str, port : int  = 80) -> TcpError!TcpStream => {
+			if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-			let inner : host = try tcp_connect(host, port);
+			let inner : host = try tcp_result(tcp_connect(host, port));
 			return ok(TcpStream { inner });
 		};
 
-	const connect_timeout :=
-		fn(
-			ctx : Context,
-			host : str,
-			port : int,
-			timeout : Duration
-		) -> str!TcpStream => {
-			if let .Some : let e <- ctx.err() => return err(e);
+	const connect_timeout := fn(
+		ctx : Context, host : str, port : int, timeout : Duration
+	) -> TcpError!TcpStream => {
+		if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-			let inner : host = try tcp_connect_timeout(host, port, timeout.as_ms() as! int);
-			return ok(TcpStream { inner });
-		};
+		let inner : host =
+			try tcp_result(tcp_connect_timeout(host, port, timeout.as_ms() as! int));
+		return ok(TcpStream { inner });
+	};
 
-	const listen := fn(host : str, port : int  = 8080) -> str!TcpListener => {
-		let inner : host = try tcp_listen(host, port);
+	const listen := fn(host : str, port : int  = 8080) -> TcpError!TcpListener => {
+		let inner : host = try tcp_result(tcp_listen(host, port));
 		return ok(TcpListener { inner });
 	};
 };
 
 impl Tls {
 	const connect :=
-		fn(ctx : Context, host : str, port : int  = 443) -> str!TcpStream => {
-			if let .Some : let e <- ctx.err() => return err(e);
+		fn(ctx : Context, host : str, port : int  = 443) -> TcpError!TcpStream => {
+			if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-			let inner : host = try tls_connect(host, port);
+			let inner : host = try tcp_result(tls_connect(host, port));
 			return ok(TcpStream { inner });
 		};
 
-	const connect_timeout :=
-		fn(
-			ctx : Context,
-			host : str,
-			port : int,
-			timeout : Duration
-		) -> str!TcpStream => {
-			if let .Some : let e <- ctx.err() => return err(e);
+	const connect_timeout := fn(
+		ctx : Context, host : str, port : int, timeout : Duration
+	) -> TcpError!TcpStream => {
+		if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-			let inner : host = try tls_connect_timeout(host, port, timeout.as_ms() as! int);
-			return ok(TcpStream { inner });
-		};
+		let inner : host =
+			try tcp_result(tls_connect_timeout(host, port, timeout.as_ms() as! int));
+		return ok(TcpStream { inner });
+	};
 
 	const accept :=
-		fn(ctx : Context, stream : TcpStream, cert key : str) -> str!null => {
-			if let .Some : let e <- ctx.err() => return err(e);
+		fn(ctx : Context, stream : TcpStream, cert key : str) -> TcpError!null => {
+			if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-			return tls_accept(stream.inner, cert, key);
+			return tcp_result(tls_accept(stream.inner, cert, key));
 		};
 };
 
 impl TcpStream {
 	const connect := fn(
 		ctx : Context, host : str, port : int  = 80
-	) -> str!TcpStream => return Tcp.connect(ctx, host, port);
+	) -> TcpError!TcpStream => return Tcp.connect(ctx, host, port);
 
 	const read :=
-		fn(self : TcpStream, ctx : Context, size : int  = 4096) -> str!str => {
-			if let .Some : let e <- ctx.err() => return err(e);
+		fn(self : TcpStream, ctx : Context, size : int  = 4096) -> TcpError!str => {
+			if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-			let data : str = try tcp_read(self.inner, size);
-			return ok(data);
+			return tcp_result(tcp_read(self.inner, size));
 		};
 
 	const read_exact :=
-		fn(self : TcpStream, ctx : Context, size : uint) -> str!str => {
-			if let .Some : let e <- ctx.err() => return err(e);
+		fn(self : TcpStream, ctx : Context, size : uint) -> TcpError!str => {
+			if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-			let data : str = try tcp_read_exact(self.inner, size as! int);
-			return ok(data);
+			return tcp_result(tcp_read_exact(self.inner, size as! int));
 		};
 
-	const read_line := fn(self : TcpStream, ctx : Context) -> str!str => {
-		if let .Some : let e <- ctx.err() => return err(e);
+	const read_line := fn(self : TcpStream, ctx : Context) -> TcpError!str => {
+		if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-		let data : str = try tcp_read_line(self.inner);
-		return ok(data);
+		return tcp_result(tcp_read_line(self.inner));
 	};
 
-	const write := fn(self : TcpStream, ctx : Context, data : str) -> str!uint => {
-		if let .Some : let e <- ctx.err() => return err(e);
+	const write :=
+		fn(self : TcpStream, ctx : Context, data : str) -> TcpError!uint => {
+			if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-		let n : uint = try tcp_write(self.inner, data);
-		return ok(n);
-	};
-
-	const close := fn(self : TcpStream) -> str!null => {
-		try tcp_close(self.inner);
-		return ok(null);
-	};
-
-	const set_timeout := fn(self : TcpStream, timeout : Duration?) -> str!null => {
-		let ms : int = match timeout {
-			.Some : let d => d.as_ms() as! int,
-			_ => -1
+			return tcp_result(tcp_write(self.inner, data));
 		};
 
-		try tcp_set_timeout(self.inner, ms);
-		return ok(null);
-	};
+	const close := fn(self : TcpStream) -> TcpError!null =>
+		return tcp_result(tcp_close(self.inner));
+
+	const set_timeout :=
+		fn(self : TcpStream, timeout : Duration?) -> TcpError!null => {
+			let ms : int = match timeout {
+				.Some : let d => d.as_ms() as! int,
+				_ => -1
+			};
+
+			return tcp_result(tcp_set_timeout(self.inner, ms));
+		};
 
 	const connect_timeout := fn(
 		ctx : Context, host : str, port : int, timeout : Duration
-	) -> str!TcpStream => return Tcp.connect_timeout(
+	) -> TcpError!TcpStream => return Tcp.connect_timeout(
 		ctx,
 		host,
 		port,
 		timeout
 	);
 
-	const read_bytes :=
-		fn(self : TcpStream, ctx : Context, size : int  = 4096) -> str!list:<byte> => {
-			if let .Some : let e <- ctx.err() => return err(e);
+	const read_bytes := fn(
+		self : TcpStream, ctx : Context, size : int  = 4096
+	) -> TcpError!list:<byte> => {
+		if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-			let data : list:<byte> = try tcp_read_bytes(self.inner, size);
-			return ok(data);
-		};
+		return tcp_result(tcp_read_bytes(self.inner, size));
+	};
 
 	const write_bytes :=
-		fn(self : TcpStream, ctx : Context, data : list:<byte>) -> str!uint => {
-			if let .Some : let e <- ctx.err() => return err(e);
+		fn(self : TcpStream, ctx : Context, data : list:<byte>) -> TcpError!uint => {
+			if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
-			let n : uint = try tcp_write_bytes(self.inner, data);
-			return ok(n);
+			return tcp_result(tcp_write_bytes(self.inner, data));
 		};
 
 	const read_chunked :=
-		fn(self : TcpStream, ctx : Context, max_bytes : int  = 0) -> str!str => {
+		fn(self : TcpStream, ctx : Context, max_bytes : int  = 0) -> TcpError!str => {
 			let mut body := "";
 
 			for => {
 				let size_line := try self.read_line(ctx) =>
-					return err("failed to read chunk size");
+					return err(.Protocol : "failed to read chunk size");
 
 				let trimmed := size_line.trim();
 				let parts := trimmed.split(";");
 
 				let size := try uint.from_hex(parts[0]!.trim()) =>
-					return err("invalid chunk size: " & trimmed);
+					return err(.Protocol : "invalid chunk size: " & trimmed);
 
 				if size = 0u => {
 					for => {
 						let trailer := try self.read_line(ctx) =>
-							return err("failed to read chunk trailer");
+							return err(.Protocol : "failed to read chunk trailer");
 
 						if len(trailer.trim()) = 0u => break;
 					};
@@ -174,30 +169,33 @@ impl TcpStream {
 				};
 
 				let chunk := try self.read_exact(ctx, size) =>
-					return err("failed to read chunk data");
+					return err(.Protocol : "failed to read chunk data");
 
 				body &= chunk;
 
 				if max_bytes > 0 => {
 					let cap := max_bytes as! uint;
-					if len(body) > cap => return err("chunked body too large");
+					if len(body) > cap =>
+						return err(.Protocol : "chunked body too large");
 				};
 
 				let terminator := try self.read_exact(ctx, 2u) =>
-					return err("failed to read chunk terminator");
+					return err(.Protocol : "failed to read chunk terminator");
 
-				if terminator != "\r\n" => return err("invalid chunk terminator");
+				if terminator != "\r\n" =>
+					return err(.Protocol : "invalid chunk terminator");
 			};
 
 			return ok(body);
 		};
 
 	const read_close_delimited :=
-		fn(self : TcpStream, ctx : Context) -> str!str => {
+		fn(self : TcpStream, ctx : Context) -> TcpError!str => {
 			let mut body := "";
 
 			for => {
-				let chunk := try self.read(ctx, 65536) => return err("failed to read body");
+				let chunk := try self.read(ctx, 65536) =>
+					return err(.Protocol : "failed to read body");
 
 				if len(chunk) = 0u => break;
 				body &= chunk;
@@ -207,7 +205,7 @@ impl TcpStream {
 		};
 
 	const read_exact_bytes :=
-		fn(self : TcpStream, ctx : Context, size : uint) -> str!list:<byte> => {
+		fn(self : TcpStream, ctx : Context, size : uint) -> TcpError!list:<byte> => {
 			let mut out := list:<byte>[];
 			let mut remaining := size;
 
@@ -215,9 +213,10 @@ impl TcpStream {
 				if remaining = 0u => break;
 
 				let chunk := try self.read_bytes(ctx, remaining as! int) =>
-					return err("failed to read exact bytes");
+					return err(.Protocol : "failed to read exact bytes");
 
-				if len(chunk) = 0u => return err("unexpected end of stream");
+				if len(chunk) = 0u =>
+					return err(.Protocol : "unexpected end of stream");
 
 				for b in chunk => out <<= b;
 
@@ -229,24 +228,24 @@ impl TcpStream {
 
 	const read_chunked_bytes := fn(
 		self : TcpStream, ctx : Context, max_bytes : int  = 0
-	) -> str!list:<byte> => {
+	) -> TcpError!list:<byte> => {
 		let mut body := list:<byte>[];
 		let mut total : uint = 0u;
 
 		for => {
 			let size_line := try self.read_line(ctx) =>
-				return err("failed to read chunk size");
+				return err(.Protocol : "failed to read chunk size");
 
 			let trimmed := size_line.trim();
 			let parts := trimmed.split(";");
 
 			let size := try uint.from_hex(parts[0]!.trim()) =>
-				return err("invalid chunk size: " & trimmed);
+				return err(.Protocol : "invalid chunk size: " & trimmed);
 
 			if size = 0u => {
 				for => {
 					let trailer := try self.read_line(ctx) =>
-						return err("failed to read chunk trailer");
+						return err(.Protocol : "failed to read chunk trailer");
 
 					if len(trailer.trim()) = 0u => break;
 				};
@@ -255,7 +254,7 @@ impl TcpStream {
 			};
 
 			let chunk := try self.read_exact_bytes(ctx, size) =>
-				return err("failed to read chunk data");
+				return err(.Protocol : "failed to read chunk data");
 
 			for b in chunk => body <<= b;
 
@@ -264,25 +263,27 @@ impl TcpStream {
 			if max_bytes > 0 => {
 				let cap := max_bytes as! uint;
 
-				if total > cap => return err("chunked body too large");
+				if total > cap =>
+					return err(.Protocol : "chunked body too large");
 			};
 
 			let terminator := try self.read_exact(ctx, 2u) =>
-				return err("failed to read chunk terminator");
+				return err(.Protocol : "failed to read chunk terminator");
 
-			if terminator != "\r\n" => return err("invalid chunk terminator");
+			if terminator != "\r\n" =>
+				return err(.Protocol : "invalid chunk terminator");
 		};
 
 		return ok(body);
 	};
 
 	const read_close_delimited_bytes :=
-		fn(self : TcpStream, ctx : Context) -> str!list:<byte> => {
+		fn(self : TcpStream, ctx : Context) -> TcpError!list:<byte> => {
 			let mut body := list:<byte>[];
 
 			for => {
-				let chunk :=
-					try self.read_bytes(ctx, 65536) => return err("failed to read body");
+				let chunk := try self.read_bytes(ctx, 65536) =>
+					return err(.Protocol : "failed to read body");
 
 				if len(chunk) = 0u => break;
 
@@ -296,10 +297,10 @@ impl TcpStream {
 impl TcpListener {
 	const listen := fn(
 		host : str, port : int  = 8080
-	) -> str!TcpListener => return Tcp.listen(host, port);
+	) -> TcpError!TcpListener => return Tcp.listen(host, port);
 
-	const accept := fn(self : TcpListener, ctx : Context) -> str!TcpStream => {
-		if let .Some : let e <- ctx.err() => return err(e);
+	const accept := fn(self : TcpListener, ctx : Context) -> TcpError!TcpStream => {
+		if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
 		let mut ch := Channel:<TcpAcceptResult>.new();
 
@@ -318,20 +319,20 @@ impl TcpListener {
 		ch.close();
 
 		if cancelled =>
-			return err("accept aborted: context done");
+			return err(.Cancelled : "accept aborted: context done");
 
-		if let .Some : let e <- ctx.err() => return err(e);
+		if let .Some : let e <- ctx.err() => return err(.Cancelled : e);
 
 		if let .Some : let r <- outcome => {
 			if let .Some : let s <- r.stream => return ok(s);
 			if let .Some : let m <- r.err => return err(m);
 		};
 
-		return err("accept failed");
+		return err(.Protocol : "accept failed");
 	};
 
 	const accept_tls :=
-		fn(self : TcpListener, ctx : Context, cert key : str) -> str!TcpStream => {
+		fn(self : TcpListener, ctx : Context, cert key : str) -> TcpError!TcpStream => {
 			let stream := try self.accept(ctx);
 
 			try Tls.accept(
@@ -344,8 +345,6 @@ impl TcpListener {
 			return ok(stream);
 		};
 
-	const close := fn(self : TcpListener) -> str!null => {
-		try tcp_close(self.inner);
-		return ok(null);
-	};
+	const close := fn(self : TcpListener) -> TcpError!null =>
+		return tcp_result(tcp_close(self.inner));
 };

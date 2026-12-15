@@ -1,5 +1,7 @@
 import Path from std::fs;
 
+type EnvError := error { LoadDotEnv : str };
+
 type Args := struct;
 type Vars := struct;
 
@@ -45,5 +47,11 @@ impl Vars {
 
 	const vars := fn -> list:<<str, str>> => return vars();
 
-	const load_all := fn(path : Path) -> str!uint => return load_all(path.inner);
+	const load_all := fn(path : Path) -> EnvError!uint => {
+		let result := load_all(path.inner);
+		match result {
+			.Ok : let x => return ok(x),
+			.Err : let e => return err(.LoadDotEnv : e)
+		};
+	};
 };

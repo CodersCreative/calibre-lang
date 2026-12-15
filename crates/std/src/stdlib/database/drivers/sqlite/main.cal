@@ -5,32 +5,45 @@ type Sqlite := struct { inner : host };
 
 const driver : SqlDriver:<Sqlite> = SqlDriver:<Sqlite> {
 	name : "sqlite",
-	connect : fn(ctx : Context, dsn : str) -> str!Sqlite => {
-		let inner : host = try sqlite_connect(dsn);
-		return ok(Sqlite { inner });
+	connect : fn(ctx : Context, dsn : str) -> SqlError!Sqlite => {
+		let result := sqlite_connect(dsn);
+		match result {
+			.Ok : let inner => return ok(Sqlite { inner }),
+			.Err : let e => return err(.Connect : e)
+		};
 	},
 	close : fn(
 		ctx : Context, state : Sqlite.mut
-	) -> str!null => return sqlite_close(state.inner),
+	) -> SqlError!null => match sqlite_close(state.inner) {
+		.Ok : _ => return ok(null),
+		.Err : let e => return err(.Close : e)
+	},
 	execute : fn(
 		ctx : Context, state : Sqlite.mut, sql : str, params : SqlParams
-	) -> str!SqlResult => return sqlite_execute(
+	) -> SqlError!SqlResult => match sqlite_execute(
 		state.inner,
 		sql,
 		params,
 		SqlValue.Null
-	),
+	) {
+		.Ok : let x => return ok(x),
+		.Err : let e => return err(.Query : e)
+	},
 	query : fn(
 		ctx : Context, state : Sqlite.mut, sql : str, params : SqlParams
-	) -> str!SqlResult => return sqlite_query(
+	) -> SqlError!SqlResult => match sqlite_query(
 		state.inner,
 		sql,
 		params,
 		SqlValue.Null
-	)
+	) {
+		.Ok : let x => return ok(x),
+		.Err : let e => return err(.Query : e)
+	}
 };
 
 impl Sqlite {
-	const connect := fn(ctx : Context, dsn : str) -> str!SqlConnection:<Sqlite> =>
-		return SqlConnection:<Sqlite>.connect(ctx, driver, dsn);
+	const connect :=
+		fn(ctx : Context, dsn : str) -> SqlError!SqlConnection:<Sqlite> =>
+			return SqlConnection:<Sqlite>.connect(ctx, driver, dsn);
 };

@@ -125,6 +125,7 @@ impl ParserDataType {
                     .collect(),
             },
             ParserInnerType::ConstInt(v) => ParserInnerType::ConstInt(v),
+            ParserInnerType::Paren(x) => ParserInnerType::Paren(Box::new(x.substitute(subst))),
             ParserInnerType::Ptr(x) => ParserInnerType::Ptr(Box::new(x.substitute(subst))),
             ParserInnerType::Option(x) => ParserInnerType::Option(Box::new(x.substitute(subst))),
             ParserInnerType::Result { ok, err } => ParserInnerType::Result {

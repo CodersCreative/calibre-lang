@@ -11,7 +11,7 @@ const log_request :=
 		ctx : Context,
 		req : HttpRequest,
 		next : Handler
-	) -> str!HttpResponse => {
+	) -> HttpError!HttpResponse => {
 		let ctx := ctx.with_value("request_id", req.path);
 
 		print(
@@ -25,7 +25,7 @@ const chunked :=
 	fn(
 		ctx : Context,
 		req : HttpRequest
-	) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "a\nb\nc").with_chunked().with_content_type(
+	) -> HttpError!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "a\nb\nc").with_chunked().with_content_type(
 		MimeType.Text
 	));
 
@@ -33,7 +33,7 @@ const echo :=
 	fn(
 		ctx : Context,
 		req : HttpRequest
-	) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "echo:" & req.body).with_content_type(
+	) -> HttpError!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "echo:" & req.body).with_content_type(
 		MimeType.Text
 	));
 
@@ -41,7 +41,7 @@ const head :=
 	fn(
 		ctx : Context,
 		req : HttpRequest
-	) -> str!HttpResponse => return ok(
+	) -> HttpError!HttpResponse => return ok(
 		HttpResponse.new(HttpStatus.OK, "this body is never sent for HEAD").with_content_type(
 			MimeType.Text
 		)
@@ -51,7 +51,7 @@ const hello :=
 	fn(
 		ctx : Context,
 		req : HttpRequest
-	) -> str!HttpResponse => {
+	) -> HttpError!HttpResponse => {
 		if let .Some : let id <- ctx.value("request_id") =>
 			print("hello handler request_id: " & id);
 
@@ -66,7 +66,7 @@ const user_profile :=
 	fn(
 		ctx : Context,
 		req : HttpRequest
-	) -> str!HttpResponse => {
+	) -> HttpError!HttpResponse => {
 		if let .Some : let id <- req.param("id") => return ok(HttpResponse.new(HttpStatus.OK, "user id = " & id).with_content_type(
 			MimeType.Text
 		));
@@ -78,7 +78,7 @@ const file_download :=
 	fn(
 		ctx : Context,
 		req : HttpRequest
-	) -> str!HttpResponse => {
+	) -> HttpError!HttpResponse => {
 		if let .Some : let rest <- req.param("*") => return ok(HttpResponse.new(HttpStatus.OK, "serving: " & rest).with_content_type(
 			MimeType.Text
 		));
@@ -90,7 +90,7 @@ const notes_list :=
 	fn(
 		ctx : Context,
 		req : HttpRequest
-	) -> str!HttpResponse => {
+	) -> HttpError!HttpResponse => {
 		let db : SqlConnection:<Sqlite>? = ctx.value("db");
 
 		if let .Some : mut conn <- db => {
@@ -111,7 +111,7 @@ const notes_add :=
 	fn(
 		ctx : Context,
 		req : HttpRequest
-	) -> str!HttpResponse => {
+	) -> HttpError!HttpResponse => {
 		let db : SqlConnection:<Sqlite>? = ctx.value("db");
 
 		if let .Some : mut conn <- db => {

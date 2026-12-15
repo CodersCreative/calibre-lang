@@ -1,4 +1,5 @@
 import * from std::str;
+import * from error;
 import * from std::list;
 import * from std::option;
 
@@ -103,7 +104,7 @@ impl Header {
 		return out;
 	};
 
-	const body_length := fn(self : Header) -> str!uint? => {
+	const body_length := fn(self : Header) -> HttpError!uint? => {
 		let values := self.get_all("content-length");
 
 		if len(values) = 0u => return ok(none);
@@ -114,11 +115,11 @@ impl Header {
 			let text := raw.trim();
 
 			let value := try text as uint =>
-				return err("invalid content-length: " & text);
+				return err(.Protocol : "invalid content-length: " & text);
 
 			if let .Some : let e <- expected => {
 				if e != value =>
-					return err("conflicting content-length headers");
+					return err(.Protocol : "conflicting content-length headers");
 			} else => expected := some(value);
 		};
 

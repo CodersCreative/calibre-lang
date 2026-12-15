@@ -4,6 +4,12 @@
 	.None => return
 };
 
+@pure
+@overload("as") fn<T>(self : T?) -> null!T => match self {
+	.Some : let x => return ok(x),
+	.None => return err(null)
+};
+
 impl<T> T? {
 	@pure
 	const is_some := fn(self : T?) -> bool => match self {

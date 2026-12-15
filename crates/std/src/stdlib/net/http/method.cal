@@ -27,7 +27,7 @@ type HttpMethod := enum {
 	.Custom : let x => return ok(x)
 };
 
-@overload("as") fn(self : str) -> str!HttpMethod => match self.trim() {
+@overload("as") fn(self : str) -> null!HttpMethod => match self.trim() {
 	"GET" => return ok(HttpMethod.Get),
 	"HEAD" => return ok(HttpMethod.Head),
 	"POST" => return ok(HttpMethod.Post),
@@ -37,7 +37,7 @@ type HttpMethod := enum {
 	"CONNECT" => return ok(HttpMethod.Connect),
 	"OPTIONS" => return ok(HttpMethod.Options),
 	"TRACE" => return ok(HttpMethod.Trace),
-	let e => return ok(HttpMethod.Custom : e)
+	let x => return ok(HttpMethod.Custom : x)
 };
 
 impl HttpMethod {

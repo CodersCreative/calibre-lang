@@ -35,6 +35,8 @@ type ExecOptions := struct {
 
 type Process := struct;
 
+type ProcessError := error { Exec : str };
+
 impl Process {
 	const options := fn(command : str) -> ExecOptions => return ExecOptions {
 		command,
@@ -45,21 +47,27 @@ impl Process {
 		check : false
 	};
 
-	const raw :=
-		fn(options : ExecOptions) -> str!ProcessResult => return raw_exec(options);
+	const raw := fn(options : ExecOptions) -> ProcessError!ProcessResult => {
+		let result := raw_exec(options);
+		match result {
+			.Ok : let x => return ok(x),
+			.Err : let e => return err(.Exec : e)
+		};
+	};
 
-	const run := fn(program : str, args : list:<str>) -> str!ProcessResult =>
-		return Process.raw(ExecOptions { args, ..Process.options(program) });
+	const run :=
+		fn(program : str, args : list:<str>) -> ProcessError!ProcessResult =>
+			return Process.raw(ExecOptions { args, ..Process.options(program) });
 
 	const run_in :=
 		fn(
 			program : str,
 			args : list:<str>,
 			cwd : str
-		) -> str!ProcessResult =>
+		) -> ProcessError!ProcessResult =>
 			return Process.raw(ExecOptions { args, cwd : some(cwd), ..Process.options(program) });
 
-	const shell := fn(command : str) -> str!ProcessResult =>
+	const shell := fn(command : str) -> ProcessError!ProcessResult =>
 		return Process.raw(ExecOptions { shell : true, ..Process.options(command) });
 
 	const which := fn(program : str) -> str? => {

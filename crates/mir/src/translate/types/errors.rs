@@ -127,6 +127,10 @@ impl MiddleEnvironment {
         span: Span,
         contributions: &[MirDataType],
     ) -> Result<MirDataType, MiddleErr> {
+        if contributions.is_empty() {
+            return Ok(MirDataType::Null);
+        }
+
         let mut sets: Vec<TypeKey> = Vec::new();
 
         for contribution in contributions {
@@ -134,6 +138,10 @@ impl MiddleEnvironment {
 
             if ty.is_dyn() {
                 return Ok(MirDataType::Dynamic);
+            }
+
+            if ty.is_null() {
+                continue;
             }
 
             match self.error_set_key(ty) {
@@ -144,6 +152,10 @@ impl MiddleEnvironment {
                 }
                 None => return Ok(MirDataType::Dynamic),
             }
+        }
+
+        if sets.is_empty() {
+            return Ok(MirDataType::Null);
         }
 
         if sets.len() == 1 {

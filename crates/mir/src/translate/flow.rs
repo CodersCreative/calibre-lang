@@ -1007,7 +1007,7 @@ impl MirLowering for AstReturn {
 
                     if !env.tagging.tag_info.contains(&TagInfo::IgnoreInvalidReturn) {
                         if let Some(ret_ty) = env.scoping.return_type_stack.last().cloned() {
-                            let node_ty = node_ty.unwrap_or_else(|| {
+                            let mut node_ty = node_ty.unwrap_or_else(|| {
                                 if let Some(value) = &self.value {
                                     if let Some(x) = value.type_of(env, scope, span) {
                                         x.key()
@@ -1032,7 +1032,7 @@ impl MirLowering for AstReturn {
                                 .last()
                                 .is_some_and(|frame| frame.is_inferred());
 
-                            let type_matches = if is_inferred {
+                            let mut type_matches = if is_inferred {
                                 match (node_ty.unwrap_all_muts(), ret_ty.unwrap_all_muts()) {
                                     (
                                         MirDataType::Result { ok: a, .. },
@@ -1043,6 +1043,33 @@ impl MirLowering for AstReturn {
                             } else {
                                 node_ty.loose_eq(&ret_ty)
                             };
+
+                            if !type_matches
+                                && let (
+                                    MirDataType::Result {
+                                        ok: node_ok,
+                                        err: node_err,
+                                    },
+                                    MirDataType::Result {
+                                        ok: ret_ok,
+                                        err: ret_err,
+                                    },
+                                ) = (node_ty.unwrap_all_muts(), ret_ty.unwrap_all_muts())
+                                && node_ok.loose_eq(ret_ok)
+                                && !node_err.loose_eq(ret_err)
+                                && self.value.is_some()
+                            {
+                                let value = self.value.take().expect("checked is_some");
+
+                                self.value = Some(Box::new(AstNode::as_or_panic(
+                                    span,
+                                    *value,
+                                    ParserDataType::from(ret_ty.clone()),
+                                )));
+
+                                node_ty = ret_ty.clone();
+                                type_matches = true;
+                            }
 
                             if !type_matches {
                                 return Err(env.context.err_at_span(

@@ -1,5 +1,7 @@
 import * from std::str;
 
+type UriError := error { Invalid : str, UnsupportedScheme : str, MissingHost : str, CredentialsNotSupported : str };
+
 type Uri := struct {
 	scheme : str,
 	has_authority : bool,
@@ -27,15 +29,16 @@ const valid_scheme := fn(text : str) -> bool => {
 	return true;
 };
 
-const parse_port := fn(text : str) -> str!int => {
+const parse_port := fn(text : str) -> UriError!int => {
 	if text.is_empty() => return ok(-1);
 
-	let pres : str!uint = text as uint;
+	let pres := text as uint;
 
-	let value := try pres => return err("invalid port: " & text);
+	let value := try pres =>
+		return err(.Invalid : "invalid port: " & text);
 
 	if value > 65535u =>
-		return err("port out of range: " & text);
+		return err(.Invalid : "port out of range: " & text);
 
 	return ok(value as! int);
 };
@@ -50,7 +53,7 @@ impl Authority {
 	const new := fn(userinfo host port : str) -> Self =>
 		return Authority { userinfo, host, port };
 
-	const parse := fn(authority : str) -> str!Self => {
+	const parse := fn(authority : str) -> UriError!Self => {
 		let mut userinfo := "";
 		let mut hostport := authority;
 		let mut last_at := -1;
@@ -66,7 +69,7 @@ impl Authority {
 
 		if hostport.starts_with("[") => {
 			let close : int = try hostport.position(']') =>
-				return err("unterminated ip literal in authority: " & authority);
+				return err(.Invalid : "unterminated ip literal in authority: " & authority);
 
 			let host := hostport[0..close + 1]!;
 			let rest := tail(hostport, close + 1);
@@ -75,7 +78,7 @@ impl Authority {
 				return ok(Authority.new(userinfo, host, ""));
 
 			if rest[0]! != ':' =>
-				return err("invalid authority: " & authority);
+				return err(.Invalid : "invalid authority: " & authority);
 
 			return ok(Authority.new(userinfo, host, tail(rest, 1)));
 		};
@@ -85,7 +88,7 @@ impl Authority {
 			let port := tail(hostport, colon + 1);
 
 			if port.position(':').is_some() =>
-				return err("invalid authority (too many colons): " & authority);
+				return err(.Invalid : "invalid authority (too many colons): " & authority);
 
 			return ok(Authority.new(userinfo, host, port));
 		};
@@ -119,7 +122,7 @@ impl Uri {
 		fragment : none
 	};
 
-	const parse := fn(text : str) -> str!Uri => {
+	const parse := fn(text : str) -> UriError!Uri => {
 		let input := text.trim();
 		if input.is_empty() => return ok(Uri.default());
 
@@ -237,43 +240,38 @@ impl Uri {
 		return ok(uri);
 	};
 
-	const parse_url :=
-		fn(
-			url : str,
-			port : int = 0
-		) -> str!Self => {
-			let input := url.trim();
+	const parse_url := fn(url : str, port : int  = 0) -> UriError!Self => {
+		let input := url.trim();
 
-			if input.is_empty() => return err("empty url");
+		if input.is_empty() => return err(.Invalid : "empty url");
 
-			let mut u := try Uri.parse(input);
-			let fallback_scheme := "https" if port = 443 else "http";
+		let mut u := try Uri.parse(input);
+		let fallback_scheme := "https" if port = 443 else "http";
 
-			if u.scheme.is_empty() => {
-				if u.has_authority => u.scheme := fallback_scheme else =>
-					u := try Uri.parse(fallback_scheme & "://" & input);
-			} else => {
-				if u.scheme != "http" && u.scheme != "https" => {
-					if u.has_authority =>
-						return err("unsupported url scheme '" & u.scheme & "' (expected http or https)");
+		if u.scheme.is_empty() => {
+			if u.has_authority => u.scheme := fallback_scheme else =>
+				u := try Uri.parse(fallback_scheme & "://" & input);
+		} else => {
+			if u.scheme != "http" && u.scheme != "https" => {
+				if u.has_authority =>
+					return err(.UnsupportedScheme : u.scheme);
 
-					u := try Uri.parse(fallback_scheme & "://" & input);
-				};
+				u := try Uri.parse(fallback_scheme & "://" & input);
 			};
-
-			if u.scheme != "http" && u.scheme != "https" =>
-				return err("unsupported url scheme '" & u.scheme & "' (expected http or https)");
-
-			if !u.has_authority || len(u.host) = 0u =>
-				return err("invalid url (missing host): " & input);
-
-			if len(u.userinfo) > 0u =>
-				return err("url credentials are not supported: " & input);
-
-			if port > 0 && u.port.is_none() => u.port := some(port);
-
-			return ok(u);
 		};
+
+		if u.scheme != "http" && u.scheme != "https" =>
+			return err(.UnsupportedScheme : u.scheme);
+
+		if !u.has_authority || len(u.host) = 0u => return err(.MissingHost : input);
+
+		if len(u.userinfo) > 0u =>
+			return err(.CredentialsNotSupported : input);
+
+		if port > 0 && u.port.is_none() => u.port := some(port);
+
+		return ok(u);
+	};
 
 	const looks_like_url := fn(text : str) -> bool => {
 		if text.is_empty() => return false;
@@ -332,7 +330,7 @@ impl Uri {
 		let mut start := -1;
 
 		for i in len(name) => {
-			if name[i]! = '.' && i as! int > 0 => start := i as! int;
+			if name[i]! != '.' && i as! int > 0 => start := i as! int;
 		};
 
 		if start < 0 => return "";
@@ -413,7 +411,7 @@ impl Uri {
 		fn(
 			base : Self,
 			reference : str
-		) -> str!Uri => {
+		) -> UriError!Uri => {
 			let rel := try Uri.parse(reference);
 
 			if len(rel.scheme) > 0u => return ok(rel);

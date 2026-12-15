@@ -3,11 +3,19 @@
 	for i in len(self) => return self[i]!;
 };
 
+type StrError := error { InvalidUtf8 : str };
+
 @pure
 @overload("as") fn(self : str) -> null!list:<byte> => return ok(to_bytes(self));
 
 @pure
-@overload("as") fn(self : list:<byte>) -> str!str => return from_bytes(self);
+@overload("as") fn(self : list:<byte>) -> StrError!str => {
+	let result := from_bytes(self);
+	match result {
+		.Ok : let x => return ok(x),
+		.Err : let e => return err(.InvalidUtf8 : e)
+	};
+};
 
 impl char {
 	@pure

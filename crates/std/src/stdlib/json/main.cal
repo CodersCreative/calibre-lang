@@ -1,15 +1,26 @@
+type JsonError := error { Parse : str, Serialize : str, InvalidType : str, NotRepresentable : str };
+
 type JsonValue := struct { inner : host };
 
 impl JsonValue {
 	@pure
-	const parse := fn(text : str) -> str!JsonValue => {
-		let inner : host = try parse_value(text);
-		return ok(JsonValue { inner });
+	const parse := fn(text : str) -> JsonError!JsonValue => {
+		let parsed := parse_value(text);
+		match parsed {
+			.Ok : let inner => return ok(JsonValue { inner }),
+			.Err : let e => return err(.Parse : e)
+		};
 	};
 
 	@pure
-	const stringify := fn(self : JsonValue, pretty : bool  = false) -> str!str =>
-		return stringify_value(self.inner, pretty);
+	const stringify :=
+		fn(self : JsonValue, pretty : bool  = false) -> JsonError!str => {
+			let result := stringify_value(self.inner, pretty);
+			match result {
+				.Ok : let x => return ok(x),
+				.Err : let e => return err(.Serialize : e)
+			};
+		};
 
 	@pure
 	const kind := fn(self : JsonValue) -> str => return kind_value(self.inner);
@@ -81,61 +92,69 @@ impl JsonValue {
 @overload("[]=") fn(self : JsonValue.mut, index : int, value : JsonValue) =>
 	array_set(self.inner, index, value.inner);
 
-const to_json := fn<T>(value : T) -> str!JsonValue => {
-	let inner : host = try value_from(value);
-	return ok(JsonValue { inner });
+const to_json := fn<T>(value : T) -> JsonError!JsonValue => {
+	let converted := value_from(value);
+	match converted {
+		.Ok : let inner => return ok(JsonValue { inner }),
+		.Err : let e => return err(.Serialize : e)
+	};
 };
 
-@overload("as") fn(value : bool) -> str!JsonValue => return to_json(value);
+@overload("as") fn(value : bool) -> JsonError!JsonValue => return to_json(value);
 
-@overload("as") fn(value : int) -> str!JsonValue => return to_json(value);
+@overload("as") fn(value : int) -> JsonError!JsonValue => return to_json(value);
 
-@overload("as") fn(value : uint) -> str!JsonValue => return to_json(value);
+@overload("as") fn(value : uint) -> JsonError!JsonValue => return to_json(value);
 
-@overload("as") fn(value : float) -> str!JsonValue => return to_json(value);
+@overload("as") fn(value : float) -> JsonError!JsonValue => return to_json(value);
 
-@overload("as") fn(value : str) -> str!JsonValue => return to_json(value);
+@overload("as") fn(value : str) -> JsonError!JsonValue => return to_json(value);
 
-@overload("as") fn(value : char) -> str!JsonValue => return to_json(value);
+@overload("as") fn(value : char) -> JsonError!JsonValue => return to_json(value);
 
-@overload("as") fn(value : null) -> str!JsonValue => return to_json(value);
+@overload("as") fn(value : null) -> JsonError!JsonValue => return to_json(value);
 
-@overload("as") fn<T>(value : list:<T>) -> str!JsonValue => return to_json(value);
+@overload("as") fn<T>(value : list:<T>) -> JsonError!JsonValue => return to_json(value);
 
-@overload("as") fn<T>(value : T?) -> str!JsonValue => return to_json(value);
+@overload("as") fn<T>(value : T?) -> JsonError!JsonValue => return to_json(value);
 
-@overload("as") fn<E, O>(value : O!E) -> str!JsonValue => return to_json(value);
+@overload("as") fn<E, O>(value : O!E) -> JsonError!JsonValue => return to_json(value);
 
-@overload("as") fn(self : JsonValue) -> str!bool => match as_bool_value(self.inner) {
+@overload("as") fn(self : JsonValue) -> JsonError!bool => match as_bool_value(self.inner) {
 	.Some : let b => return ok(b),
-	.None => return err("json value is not a bool")
+	.None =>
+		return err(.InvalidType : "json value is not a bool")
 };
 
-@overload("as") fn(self : JsonValue) -> str!float => match as_number_value(self.inner) {
+@overload("as") fn(self : JsonValue) -> JsonError!float => match as_number_value(self.inner) {
 	.Some : let n => return ok(n),
 	.None =>
-		return err("json value is not a number")
+		return err(.InvalidType : "json value is not a number")
 };
 
-@overload("as") fn(self : JsonValue) -> str!int => match as_number_value(self.inner) {
+@overload("as") fn(self : JsonValue) -> JsonError!int => match as_number_value(self.inner) {
 	.Some : let n => match n as int {
 		.Ok : let i => return ok(i),
 		_ =>
-			return err("json number is not representable as int")
+			return err(.NotRepresentable : "json number is not representable as int")
 	},
 	.None =>
-		return err("json value is not a number")
+		return err(.InvalidType : "json value is not a number")
 };
 
-@overload("as") fn(self : JsonValue) -> str!str => match as_string_value(self.inner) {
+@overload("as") fn(self : JsonValue) -> JsonError!str => match as_string_value(self.inner) {
 	.Some : let s => return ok(s),
 	.None =>
-		return err("json value is not a string")
+		return err(.InvalidType : "json value is not a string")
 };
 
-@overload("as") fn<T>(self : JsonValue) -> str!list:<T> => {
-	let values := try self.values() => return err("json value is not a list");
+@overload("as") fn<T>(self : JsonValue) -> JsonError!list:<T> => {
+	let values := try self.values() =>
+		return err(JsonError.InvalidType : "json value is not a list");
+
 	let mut result := list:<T>[];
+
 	for value in values => result.push_back(try (value as T));
+
 	return ok(result);
 };

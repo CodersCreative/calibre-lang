@@ -1,5 +1,12 @@
 import DateTime from std::time;
 
+type FsError := error { Io : str };
+
+const io_result := fn<T>(result : str!T) -> FsError!T => match result {
+	.Ok : let v => return ok(v),
+	.Err : let e => return err(FsError.Io : e)
+};
+
 type Path := struct { inner : host };
 
 @pure
@@ -24,19 +31,20 @@ impl Metadata {
 	const from_host := fn(inner : host, path : str) -> Metadata => {
 		let file_type := metadata_file_type:<FileType>(inner);
 
-		const unix_ms_to_time := fn(result : str!uint) -> DateTime? => match result {
-			.Ok : let ms => return some(DateTime { ms }),
-			.Err : _ => return none
-		};
+		const unix_ms_to_time :=
+			fn(result : FsError!uint) -> DateTime? => match result {
+				.Ok : let ms => return some(DateTime { ms }),
+				.Err : _ => return none
+			};
 
 		return Metadata {
 			path,
 			len : metadata_len(inner),
 			file_type,
 			is_readonly : metadata_is_readonly(inner),
-			modified : unix_ms_to_time(metadata_modified(inner)),
-			created : unix_ms_to_time(metadata_created(inner)),
-			accessed : unix_ms_to_time(metadata_accessed(inner))
+			modified : unix_ms_to_time(io_result(metadata_modified(inner))),
+			created : unix_ms_to_time(io_result(metadata_created(inner))),
+			accessed : unix_ms_to_time(io_result(metadata_accessed(inner)))
 		};
 	};
 };
@@ -50,16 +58,15 @@ impl Path {
 	const file_type :=
 		fn(self : Path) -> FileType => return path_file_type(self.inner);
 
-	const metadata := fn(self : Path) -> str!Metadata => {
-		let inner := try path_metadata(self.inner);
+	const metadata := fn(self : Path) -> FsError!Metadata => {
+		let inner := try io_result(path_metadata(self.inner));
 		return ok(Metadata.from_host(inner, self as! str));
 	};
 
-	const canonicalize :=
-		fn(self : Path) -> str!Path => match path_canonicalize(self.inner) {
-			.Ok : let p => return ok(Path { inner : p }),
-			.Err : let e => return err(e)
-		};
+	const canonicalize := fn(self : Path) -> FsError!Path => {
+		let inner := try io_result(path_canonicalize(self.inner));
+		return ok(Path { inner });
+	};
 
 	@pure
 	const parent := fn(self : Path) -> Path? => {
@@ -87,8 +94,8 @@ impl Path {
 		return Path { inner : path_with_file_name(self.inner, file_name) };
 
 	const read_dir :=
-		fn(self : Path) -> str!list:<DirEntry> => {
-			let entries : list:<host> = try path_read_dir(self.inner);
+		fn(self : Path) -> FsError!list:<DirEntry> => {
+			let entries : list:<host> = try io_result(path_read_dir(self.inner));
 			return ok(
 				list:<DirEntry>[DirEntry { inner : try entries[i] => null } for i in len(entries)]
 			);
@@ -96,63 +103,51 @@ impl Path {
 };
 
 impl File {
-	const open := fn(path : Path, mode : str) -> str!File => {
-		let f : host = try file_open(path.inner, mode);
+	const open := fn(path : Path, mode : str) -> FsError!File => {
+		let f : host = try io_result(file_open(path.inner, mode));
 		return ok(File { inner : f });
 	};
 
-	const open_read := fn(path : Path) -> str!File => return File.open(path, "r");
+	const open_read :=
+		fn(path : Path) -> FsError!File => return File.open(path, "r");
 
-	const open_write := fn(path : Path) -> str!File => return File.open(path, "w");
+	const open_write :=
+		fn(path : Path) -> FsError!File => return File.open(path, "w");
 
-	const open_append := fn(path : Path) -> str!File => return File.open(path, "a");
+	const open_append :=
+		fn(path : Path) -> FsError!File => return File.open(path, "a");
 
-	const close := fn(self : File) -> str!null => match file_close(self.inner) {
-		.Ok : _ => return ok(null),
-		.Err : let e => return err(e)
-	};
+	const close := fn(self : File) -> FsError!null =>
+		return io_result(file_close(self.inner));
 
-	const flush := fn(self : File) -> str!null => match file_flush(self.inner) {
-		.Ok : _ => return ok(null),
-		.Err : let e => return err(e)
-	};
+	const flush := fn(self : File) -> FsError!null =>
+		return io_result(file_flush(self.inner));
 
-	const write := fn(
-		self : File, content : dyn
-	) -> str!null => match file_write(self.inner, content as! str) {
-		.Ok : _ => return ok(null),
-		.Err : let e => return err(e)
-	};
+	const write := fn(self : File, content : dyn) -> FsError!null =>
+		return io_result(file_write(self.inner, content as! str));
 
-	const write_line := fn(
-		self : File, content : dyn
-	) -> str!null => match file_write_line(self.inner, content as! str) {
-		.Ok : _ => return ok(null),
-		.Err : let e => return err(e)
-	};
+	const write_line := fn(self : File, content : dyn) -> FsError!null =>
+		return io_result(file_write_line(self.inner, content as! str));
 
 	@ignore_invalid_return
 	@returns_gen
 	const stream_lines :=
 		fn(self : Self) -> gen:<str> => return file_stream_lines(self.inner);
 
-	const read_all :=
-		fn(self : File) -> str!str => match file_read_all(self.inner) {
-			.Ok : let content => return ok(content),
-			.Err : let e => return err(e)
-		};
+	const read_all := fn(self : File) -> FsError!str =>
+		return io_result(file_read_all(self.inner));
 
-	const read_bytes :=
-		fn(self : File) -> str!list:<byte> => return file_read_bytes(self.inner);
+	const read_bytes := fn(self : File) -> FsError!list:<byte> =>
+		return io_result(file_read_bytes(self.inner));
 
-	const read_lines := fn(self : File) -> str!list:<str> => {
-		let result : str!str = self.read_all();
+	const read_lines := fn(self : File) -> FsError!list:<str> => {
+		let result := file_read_all(self.inner);
 		match result {
 			.Ok : let content =>
 				return ok((content as! str).split("\n")),
 			.Err : let e => {
 				if e = "eof" => break;
-				return err(e);
+				return err(.Io : e);
 			}
 		};
 	};
@@ -165,14 +160,11 @@ impl DirEntry {
 	const file_name :=
 		fn(self : DirEntry) -> str => return direntry_file_name(self.inner);
 
-	const file_type :=
-		fn(self : DirEntry) -> str!FileType => match direntry_file_type(self.inner) {
-			.Ok : let ft => return ok(ft),
-			.Err : let e => return err(e)
-		};
+	const file_type := fn(self : DirEntry) -> FsError!FileType =>
+		return io_result(direntry_file_type(self.inner));
 
-	const metadata := fn(self : DirEntry) -> str!Metadata => {
-		let inner := try direntry_metadata(self.inner);
+	const metadata := fn(self : DirEntry) -> FsError!Metadata => {
+		let inner := try io_result(direntry_metadata(self.inner));
 		return ok(Metadata.from_host(inner, self.path() as! str));
 	};
 };
@@ -187,50 +179,50 @@ impl Dir {
 	const exists := fn(self : Dir) -> bool => return self.path.exists();
 
 	const create :=
-		fn(self : Dir) -> str!null => match dir_create(self.path as! str) {
+		fn(self : Dir) -> FsError!null => match dir_create(self.path as! str) {
 			.Ok : _ => return ok(null),
 			.Err : let e => {
 				if self.exists() => return ok(null) else =>
-					return err("failed to create directory: " & e);
+					return err(.Io : "failed to create directory: " & e);
 			}
 		};
 
 	const create_all :=
-		fn(self : Dir) -> str!null => match dir_create_all(self.path as! str) {
+		fn(self : Dir) -> FsError!null => match dir_create_all(self.path as! str) {
 			.Ok : _ => return ok(null),
 			.Err : let e =>
-				return err("failed to create directory: " & e)
+				return err(.Io : "failed to create directory: " & e)
 		};
 
 	const remove :=
-		fn(self : Dir) -> str!null => match dir_remove(self.path as! str) {
+		fn(self : Dir) -> FsError!null => match dir_remove(self.path as! str) {
 			.Ok : _ => return ok(null),
 			.Err : let e =>
-				return err("failed to remove directory: " & e)
+				return err(.Io : "failed to remove directory: " & e)
 		};
 
 	const remove_all :=
-		fn(self : Dir) -> str!null => match dir_remove_all(self.path as! str) {
+		fn(self : Dir) -> FsError!null => match dir_remove_all(self.path as! str) {
 			.Ok : _ => return ok(null),
 			.Err : let e =>
-				return err("failed to remove directory: " & e)
+				return err(.Io : "failed to remove directory: " & e)
 		};
 
-	const ensure := fn(self : Dir) -> str!null => {
+	const ensure := fn(self : Dir) -> FsError!null => {
 		if self.exists() => return ok(null) else => return self.create_all();
 	};
 
 	const scan :=
-		fn(self : Dir) -> str!list:<DirEntry> => return self.path.read_dir();
+		fn(self : Dir) -> FsError!list:<DirEntry> => return self.path.read_dir();
 
-	const scan_paths := fn(self : Dir) -> str!list:<Path> => {
+	const scan_paths := fn(self : Dir) -> FsError!list:<Path> => {
 		let entries := try self.scan();
 		let mut out := list:<Path>[];
 		for entry in entries => out <<= entry.path();
 		return ok(out);
 	};
 
-	const scan_names := fn(self : Dir) -> str!list:<str> => {
+	const scan_names := fn(self : Dir) -> FsError!list:<str> => {
 		let entries := try self.scan();
 		let mut out := list:<str>[];
 		for entry in entries => out <<= entry.file_name();

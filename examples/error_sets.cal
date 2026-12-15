@@ -75,7 +75,7 @@ const main := fn => {
 	match readfile_any("path") {
 		.Ok : let content => print("ok: " & content),
 		.Err : .NotFound => print("any not found!"),
-		.Err : let e => print("any: " & (e as! str))
+		.Err : let e => print("any: " & e)
 	};
 
 	match infer_file_open("oom") {
@@ -94,13 +94,13 @@ const main := fn => {
 		.Ok : let content => print("ok: " & content),
 		.Err : .NotFound => print("it was not found..."),
 		.Err : .OutOfMemory : let x => print("oom " & x),
-		.Err : let e => print("inferred: " & (e as! str))
+		.Err : let e => print("inferred: " & e)
 	};
 
 	match infer_all_the_types("path") {
 		.Ok : let content => print("ok: " & content),
 		.Err : .NotFound => print("it was not found..."),
 		.Err : .OutOfMemory : let x => print("oom " & x),
-		.Err : let e => print("inferred: " & (e as! str))
+		.Err : let e => print("inferred: " & e)
 	};
 };

@@ -1,4 +1,5 @@
 import * from std::str;
+import * from error;
 import * from std::net::tcp;
 import * from std::compression;
 import Context from std::context;
@@ -22,17 +23,18 @@ const chunk_body :=
 		return format_digits(len(body), 16u, HEX_DIGITS) & "\r\n" & body & "\r\n0\r\n\r\n";
 
 impl TcpStream {
-	const read_framed_bytes :=
-		fn(self : TcpStream, ctx : Context, headers : Header) -> str!list:<byte> => {
-			if headers.is_chunked() => return self.read_chunked_bytes(ctx);
+	const read_framed_bytes := fn(
+		self : TcpStream, ctx : Context, headers : Header
+	) -> HttpError!list:<byte> => {
+		if headers.is_chunked() => return self.read_chunked_bytes(ctx);
 
-			let n := try headers.body_length();
+		let n := try headers.body_length();
 
-			if let .Some : let size <- n =>
-				return self.read_exact_bytes(ctx, size);
+		if let .Some : let size <- n =>
+			return self.read_exact_bytes(ctx, size);
 
-			return self.read_close_delimited_bytes(ctx);
-		};
+		return self.read_close_delimited_bytes(ctx);
+	};
 };
 
 const is_supported_encoding :=
@@ -91,22 +93,22 @@ impl HttpResponse {
 			ctx : Context,
 			stream : TcpStream,
 			method : HttpMethod = HttpMethod.Get
-		) -> str!HttpResponse => {
+		) -> HttpError!HttpResponse => {
 			let status_line := try stream.read_line(ctx) =>
-				return err("failed to read status line");
+				return err(.Protocol : "failed to read status line");
 
 			let tokens := non_empty_tokens(status_line.trim());
 
 			if len(tokens) < 2u =>
-				return err("invalid status line: " & status_line.trim());
+				return err(.Protocol : "invalid status line: " & status_line.trim());
 
 			if !starts_with(tokens[0]!, "HTTP/") =>
-				return err("invalid status line: " & status_line.trim());
+				return err(.Protocol : "invalid status line: " & status_line.trim());
 
-			let code : str!uint = tokens[1]! as uint;
+			let code := tokens[1]! as uint;
 
 			let code : uint = try code =>
-				return err("invalid status code: " & tokens[1]!);
+				return err(.Protocol : "invalid status code: " & tokens[1]!);
 
 			let status : HttpStatus = code as! HttpStatus;
 
@@ -116,7 +118,8 @@ impl HttpResponse {
 			let mut headers := list:<str>[];
 
 			for => {
-				let line := try stream.read_line(ctx) => return err("failed to read header");
+				let line := try stream.read_line(ctx) =>
+					return err(.Protocol : "failed to read header");
 
 				let line := line.trim();
 
@@ -125,7 +128,7 @@ impl HttpResponse {
 				let parts := line.split(":");
 
 				if len(parts) < 2u || len(parts[0]!.trim()) = 0u =>
-					return err("malformed header line: " & line);
+					return err(.Protocol : "malformed header line: " & line);
 
 				headers <<= parts[0]!.trim() & ": " & header_value(line);
 			};
@@ -138,20 +141,19 @@ impl HttpResponse {
 				let encoding := headers.content_encoding();
 
 				if is_supported_encoding(encoding) => {
-					let bytes :=
-						try stream.read_framed_bytes(ctx, headers) => return err("failed to read body");
+					let bytes := try stream.read_framed_bytes(ctx, headers) =>
+						return err(.Protocol : "failed to read body");
 
 					let decoded := try Compression.decompress_any(bytes);
 
-					body := try decoded as str =>
-						return err("decompressed body is not valid utf-8");
+					body := try (decoded as str);
 				} else if headers.is_chunked() => body := try stream.read_chunked(ctx) =>
-					return err("failed to read chunked body") else => {
+					return err(.Protocol : "failed to read chunked body") else => {
 					let n := try headers.body_length();
 
-					if let .Some : let size <- n =>
-						body := try stream.read_exact(ctx, size) => return err("failed to read body") else => body :=
-						try stream.read_close_delimited(ctx) => return err("failed to read body");
+					if let .Some : let size <- n => body := try stream.read_exact(ctx, size) =>
+						return err(.Protocol : "failed to read body") else => body := try stream.read_close_delimited(ctx) =>
+						return err(.Protocol : "failed to read body");
 				};
 			};
 
@@ -212,7 +214,7 @@ impl HttpResponse {
 		ctx : Context,
 		stream : TcpStream,
 		method : HttpMethod = HttpMethod.Get
-	) -> str!uint => {
+	) -> HttpError!uint => {
 		if let .Some : let bytes <- self.body_bytes => {
 			let head := self.head_for(len(bytes));
 

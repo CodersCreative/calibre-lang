@@ -25,14 +25,12 @@ impl EmbeddedFile {
 		accessed : none
 	};
 
-	const read := fn(self : Self) -> str!str => return self.data as str;
+	const read := fn(self : Self) -> str => return self.data as! str;
 
-	const read_lines := fn(self : Self) -> str!list:<str> => {
-		let content := try self.read();
-		return ok(content.split("\n"));
-	};
+	const read_lines :=
+		fn(self : Self) -> list:<str> => return self.read().split("\n");
 
-	const read_bytes := fn(self : Self) -> str!list:<byte> => return ok(self.data);
+	const read_bytes := fn(self : Self) -> list:<byte> => return self.data;
 };
 
 impl EmbeddedDir {

@@ -172,20 +172,21 @@ const main :=
 
 		let ctx := Context.default();
 
-		let handler := fn(ctx : Context, req : HttpRequest) -> str!HttpResponse => {
-			let body := handle_request(
-				ctx,
-				req.body,
-				base_url,
-				api_key,
-				model
-			);
+		let handler :=
+			fn(ctx : Context, req : HttpRequest) -> HttpError!HttpResponse => {
+				let body := handle_request(
+					ctx,
+					req.body,
+					base_url,
+					api_key,
+					model
+				);
 
-			return ok(HttpResponse.new(HttpStatus.OK, body).with_header(
-				"Content-Type",
-				"application/json"
-			));
-		};
+				return ok(HttpResponse.new(HttpStatus.OK, body).with_header(
+					"Content-Type",
+					"application/json"
+				));
+			};
 
 		try Http.serve_concurrent(
 			ctx,

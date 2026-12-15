@@ -6,14 +6,14 @@ type SqlConnection:<S> := struct { driver : SqlDriver:<S>, state : S };
 
 impl<S> SqlConnection:<S> {
 	const connect :=
-		fn(ctx : Context, driver : SqlDriver:<S>, dsn : str) -> str!Self => {
+		fn(ctx : Context, driver : SqlDriver:<S>, dsn : str) -> SqlError!Self => {
 			let state := try driver.connect(ctx, dsn);
 			return ok(Self { driver, state });
 		};
 
 	const execute := fn(
 		self : Self.mut, ctx : Context, sql : str, params : SqlParams  = []
-	) -> str!SqlResult => return self.driver.execute(
+	) -> SqlError!SqlResult => return self.driver.execute(
 		ctx,
 		self.state,
 		sql,
@@ -22,7 +22,7 @@ impl<S> SqlConnection:<S> {
 
 	const query := fn(
 		self : Self.mut, ctx : Context, sql : str, params : SqlParams  = []
-	) -> str!SqlResult => return self.driver.query(
+	) -> SqlError!SqlResult => return self.driver.query(
 		ctx,
 		self.state,
 		sql,
@@ -31,18 +31,18 @@ impl<S> SqlConnection:<S> {
 
 	const query_scalar := fn(
 		self : Self.mut, ctx : Context, sql : str, params : SqlParams  = []
-	) -> str!SqlValue? => {
+	) -> SqlError!SqlValue? => {
 		let result := try self.query(ctx, sql, params);
 		return ok(result.scalar());
 	};
 
 	const query_column_values := fn(
 		self : Self.mut, ctx : Context, sql column : str, params : SqlParams  = []
-	) -> str!list:<SqlValue> => {
+	) -> SqlError!list:<SqlValue> => {
 		let result := try self.query(ctx, sql, params);
 		return ok(result.column_values(column));
 	};
 
-	const close := fn(self : Self.mut, ctx : Context) -> str!null =>
+	const close := fn(self : Self.mut, ctx : Context) -> SqlError!null =>
 		return self.driver.close(ctx, self.state);
 };

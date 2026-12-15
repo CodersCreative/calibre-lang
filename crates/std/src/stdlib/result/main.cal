@@ -4,6 +4,18 @@
 	_ => return
 };
 
+@pure
+@overload("as") fn<E, T>(self : E!T) -> null!<T?> => match self {
+	.Ok : let x => return ok(some(x)),
+	_ => return ok(none)
+};
+
+@pure
+@overload("as") fn<E, T, O>(self : E!T) -> null!<O!T> => match self {
+	.Ok : let x => return ok(ok(x)),
+	.Err : let e => return ok(err(e as! O))
+};
+
 impl<E, T> T!E {
 	@pure
 	const is_ok := fn(self : E!T) -> bool => match self {

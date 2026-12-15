@@ -523,10 +523,15 @@ impl MiddleTypeDefType {
                                         member_variant.name,
                                     );
 
-                                    if variants.iter().any(|v| v.name == name) {
-                                        return Err(MiddleErr::Overload(format!(
-                                            "duplicate error variant `{name}` in merged error set"
-                                        )));
+                                    if let Some(existing) = variants.iter().find(|v| v.name == name)
+                                    {
+                                        if existing.payload != member_variant.payload {
+                                            return Err(MiddleErr::Overload(format!(
+                                                "duplicate error variant `{name}` in merged error set"
+                                            )));
+                                        }
+
+                                        continue;
                                     }
 
                                     variants.push(ErrorVariant {

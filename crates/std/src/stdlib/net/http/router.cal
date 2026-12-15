@@ -1,4 +1,5 @@
 import * from std::str;
+import * from error;
 import Context from std::context;
 import * from request;
 import * from response;
@@ -6,12 +7,11 @@ import * from status;
 import HttpMethod from method;
 import * from static;
 
-type Handler := fn(Context, HttpRequest) -> str!HttpResponse;
-type HandlerWithStream := fn(Context, HttpRequest, TcpStream) -> str!null;
-type Middleware := fn(Context, HttpRequest, Handler) -> str!HttpResponse;
+type Handler := fn(Context, HttpRequest) -> HttpError!HttpResponse;
+type HandlerWithStream := fn(Context, HttpRequest, TcpStream) -> HttpError!null;
+type Middleware := fn(Context, HttpRequest, Handler) -> HttpError!HttpResponse;
 
 type Route := struct { method : list:<HttpMethod>, segments : list:<str>, handler : Handler };
-
 type Mount := struct { prefix : str, segments : list:<str>, router : Router };
 
 @default
@@ -163,36 +163,36 @@ impl Router {
 		return Self { mounts, ..self };
 	};
 
-	const dispatch :=
-		fn(
-			self : Self,
-			ctx : Context,
-			req : HttpRequest,
-			route : Route,
-			mut rest : list:<Middleware>
-		) -> str!HttpResponse => {
-			let middleware := rest.pop_front();
+	const dispatch := fn(
+		self : Self,
+		ctx : Context,
+		req : HttpRequest,
+		route : Route,
+		mut rest : list:<Middleware>
+	) -> HttpError!HttpResponse => {
+		let middleware := rest.pop_front();
 
-			if let .Some : let middleware <- middleware => {
-				let cont :=
-					fn(c : Context, r : HttpRequest) -> str!HttpResponse => return Router.dispatch(
-						self,
-						c,
-						r,
-						route,
-						rest
-					);
+		if let .Some : let middleware <- middleware => {
+			let cont := fn(
+				c : Context, r : HttpRequest
+			) -> HttpError!HttpResponse => return Router.dispatch(
+				self,
+				c,
+				r,
+				route,
+				rest
+			);
 
-				return middleware(ctx, req, cont);
-			} else => return route.handler(ctx, req);
-		};
+			return middleware(ctx, req, cont);
+		} else => return route.handler(ctx, req);
+	};
 
 	const handle :=
 		fn(
 			self : Self,
 			ctx : Context,
 			mut req : HttpRequest
-		) -> str!HttpResponse => {
+		) -> HttpError!HttpResponse => {
 			let mut allowed := list:<str>[];
 			let mut fallback_route : Route? = none;
 			let mut fallback_params : list:<str>? = none;
@@ -247,7 +247,7 @@ impl Router {
 
 				let handler := fn(
 					c : Context, r : HttpRequest
-				) -> str!HttpResponse => return mount.router.handle(c, r);
+				) -> HttpError!HttpResponse => return mount.router.handle(c, r);
 
 				let route :=
 					Route { method : list:<HttpMethod>[], segments : list:<str>[], handler };
@@ -272,7 +272,7 @@ impl Router {
 				if !path_matches_prefix(req.path, s.prefix) => continue;
 
 				let handler :=
-					fn(c : Context, r : HttpRequest) -> str!HttpResponse => return s.serve(r);
+					fn(c : Context, r : HttpRequest) -> HttpError!HttpResponse => return s.serve(r);
 
 				let route :=
 					Route { method : list:<HttpMethod>[], segments : list:<str>[], handler };

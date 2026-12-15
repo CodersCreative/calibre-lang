@@ -1,4 +1,5 @@
 import * from std::str;
+import * from error;
 import (Path, File, Dir) from std::fs;
 import * from std::compression;
 import * from request;
@@ -53,7 +54,7 @@ const url_encode :=
 		return out;
 	};
 
-const read_file_bytes := fn(path : Path) -> str!list:<byte> => {
+const read_file_bytes := fn(path : Path) -> HttpError!list:<byte> => {
 	let file : File = try File.open_read(path);
 
 	let bytes := try file.read_bytes() : e => {
@@ -67,7 +68,7 @@ const read_file_bytes := fn(path : Path) -> str!list:<byte> => {
 
 const serve_file := fn(
 	path : Path, req : HttpRequest, options : StaticOptions
-) -> str!HttpResponse => {
+) -> HttpError!HttpResponse => {
 	let mime := path.mime();
 
 	let mut resp := HttpResponse.new(HttpStatus.OK, "").with_content_type(mime);
@@ -105,7 +106,7 @@ const dir_listing_response :=
 		dir : Path,
 		url_path : str,
 		show_parent : bool
-	) -> str!HttpResponse => {
+	) -> HttpError!HttpResponse => {
 		let names := try Dir.new_path(dir).scan_names();
 		let sorted := names.sort();
 		let dir_str : str = dir as! str;
@@ -138,7 +139,7 @@ impl StaticFiles {
 		fn(
 			self : Self,
 			req : HttpRequest
-		) -> str!HttpResponse => {
+		) -> HttpError!HttpResponse => {
 			if req.method != HttpMethod.Get && req.method != HttpMethod.Head => return ok(
 				HttpResponse.new(HttpStatus.MethodNotAllowed, "method not allowed").with_header(
 					"Allow",

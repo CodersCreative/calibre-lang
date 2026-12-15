@@ -9,7 +9,7 @@ const hello :=
 	fn(
 		ctx : Context,
 		req : HttpRequest
-	) -> str!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "hello over https").with_content_type(
+	) -> HttpError!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "hello over https").with_content_type(
 		MimeType.Text
 	));
 
