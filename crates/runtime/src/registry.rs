@@ -1,6 +1,7 @@
 use crate::{
     gc::{GcHeader, gc_header_at},
     native::reflect::reflect_struct,
+    type_expr::{TypeExpr, TypeExprKind},
     values::{Value, dyn_box_inner, string::GcString},
 };
 use rustc_hash::FxHashMap;
@@ -13,6 +14,10 @@ pub enum RuntimeTypeKind {
     Struct,
     Enum,
     ErrorSet,
+    List,
+    Option,
+    Result,
+    Primitive,
     Other,
 }
 
@@ -42,9 +47,23 @@ pub struct RuntimeTypeInfo {
     pub name: String,
     pub kind: RuntimeTypeKind,
     pub members: Vec<RuntimeFieldInfo>,
+    pub type_args: Vec<RuntimeTypeInfo>,
 }
 
 impl RuntimeTypeInfo {
+    pub fn new(
+        name: impl ToString,
+        kind: RuntimeTypeKind,
+        type_args: Vec<RuntimeTypeInfo>,
+    ) -> RuntimeTypeInfo {
+        RuntimeTypeInfo {
+            name: name.to_string(),
+            kind,
+            members: Vec::new(),
+            type_args,
+        }
+    }
+
     pub(crate) fn get(id: u64) -> Option<RuntimeTypeInfo> {
         with_registry(|registry| registry.get(&id).cloned())?
     }
@@ -52,10 +71,73 @@ impl RuntimeTypeInfo {
     pub(crate) fn get_name(id: u64) -> Option<String> {
         Self::get(id).map(|info| info.name)
     }
+
+    pub(crate) fn from_expr(expr: &TypeExpr) -> Option<RuntimeTypeInfo> {
+        match &expr.kind {
+            TypeExprKind::Optional(inner) => Some(RuntimeTypeInfo::new(
+                &expr.text,
+                RuntimeTypeKind::Option,
+                vec![member_type_expr(inner)?],
+            )),
+            TypeExprKind::Result { left, right } => Some(RuntimeTypeInfo::new(
+                &expr.text,
+                RuntimeTypeKind::Result,
+                vec![member_type_expr(right)?, member_type_expr(left)?],
+            )),
+            TypeExprKind::Applied { name, args, .. } => {
+                let kind = match name.as_str() {
+                    "list" => RuntimeTypeKind::List,
+                    "option" => RuntimeTypeKind::Option,
+                    "result" => RuntimeTypeKind::Result,
+                    "tuple" | "function" | "ptr" => RuntimeTypeKind::Other,
+                    _ => RuntimeTypeKind::Struct,
+                };
+
+                Some(RuntimeTypeInfo::new(
+                    &expr.text,
+                    kind,
+                    member_type_args(args)?,
+                ))
+            }
+            TypeExprKind::Name => {
+                let kind = match expr.text.as_str() {
+                    "bool" | "byte" | "char" | "float" | "int" | "uint" | "big" | "str"
+                    | "null" | "range" | "dyn" | "host" => RuntimeTypeKind::Primitive,
+                    "tuple" | "function" | "ptr" => RuntimeTypeKind::Other,
+                    _ => return None,
+                };
+
+                Some(RuntimeTypeInfo::new(&expr.text, kind, Vec::new()))
+            }
+        }
+    }
+
+    pub(crate) fn parse(name: &str) -> Option<RuntimeTypeInfo> {
+        let expr = TypeExpr::parse(name)?;
+        RuntimeTypeInfo::from_expr(&expr)
+    }
+
+    pub(crate) fn parse_with_id(name: &str) -> Option<(u64, RuntimeTypeInfo)> {
+        find_by_name(name).or_else(|| Self::parse(name).map(|info| (0, info)))
+    }
 }
 
 static TYPE_REGISTRY: LazyLock<Mutex<FxHashMap<u64, RuntimeTypeInfo>>> =
     LazyLock::new(|| Mutex::new(FxHashMap::default()));
+
+fn member_type_expr(expr: &TypeExpr) -> Option<RuntimeTypeInfo> {
+    if matches!(expr.kind, TypeExprKind::Name)
+        && let Some((_, info)) = find_by_name(&expr.text)
+    {
+        return Some(info);
+    }
+
+    RuntimeTypeInfo::from_expr(expr)
+}
+
+fn member_type_args(args: &[TypeExpr]) -> Option<Vec<RuntimeTypeInfo>> {
+    args.iter().map(member_type_expr).collect()
+}
 
 fn with_registry<T>(f: impl FnOnce(&mut FxHashMap<u64, RuntimeTypeInfo>) -> T) -> Option<T> {
     let mut registry = TYPE_REGISTRY.lock().ok()?;
@@ -78,25 +160,20 @@ pub(crate) fn find_by_name(name: &str) -> Option<(u64, RuntimeTypeInfo)> {
             .map(|(id, info)| (*id, info.clone()))
             .collect::<Vec<_>>();
 
-        exact.sort_by(|a, b| a.1.name.cmp(&b.1.name));
+        if exact.is_empty() {
+            exact = registry
+                .iter()
+                .filter(|(_, info)| info.name.rsplit("::").next() == Some(name))
+                .map(|(id, info)| (*id, info.clone()))
+                .collect();
 
-        if let Some(found) = exact.into_iter().next() {
-            return Some(found);
+            if exact.len() != 1 {
+                return None;
+            }
         }
 
-        let mut matches = registry
-            .iter()
-            .filter(|(_, info)| info.name.rsplit("::").next() == Some(name))
-            .map(|(id, info)| (*id, info.clone()))
-            .collect::<Vec<_>>();
-
-        matches.sort_by(|a, b| a.1.name.cmp(&b.1.name));
-
-        if matches.len() == 1 {
-            matches.pop()
-        } else {
-            None
-        }
+        exact.sort_by(|a, b| a.1.name.cmp(&b.1.name).then(a.0.cmp(&b.0)));
+        exact.into_iter().next()
     })?
 }
 
@@ -110,6 +187,7 @@ pub(crate) fn ensure_type_name(id: u64, name: String) {
             name,
             kind: RuntimeTypeKind::Other,
             members: Vec::new(),
+            type_args: Vec::new(),
         });
     });
 }
@@ -176,6 +254,7 @@ pub extern "C" fn calibre_type_register(
                 name,
                 kind,
                 members,
+                type_args: Vec::new(),
             },
         );
     });

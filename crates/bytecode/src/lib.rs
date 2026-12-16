@@ -36,6 +36,8 @@ impl From<&MirFieldTag> for VMTag {
 pub struct VMMemberInfo {
     pub name: String,
     pub type_name: String,
+    #[serde(default)]
+    pub data_type: Option<MirDataType>,
     pub tags: Vec<VMTag>,
 }
 
@@ -44,7 +46,32 @@ pub enum VMTypeKind {
     Struct,
     Enum,
     ErrorSet,
+    List,
+    Option,
+    Result,
+    Primitive,
     Other,
+}
+
+impl VMTypeKind {
+    pub fn from_primitive(name: impl AsRef<str>) -> Option<VMTypeKind> {
+        matches!(
+            name.as_ref(),
+            "bool"
+                | "byte"
+                | "char"
+                | "float"
+                | "int"
+                | "uint"
+                | "big"
+                | "str"
+                | "null"
+                | "range"
+                | "dyn"
+                | "host"
+        )
+        .then_some(VMTypeKind::Primitive)
+    }
 }
 
 impl From<LirTypeKind> for VMTypeKind {
@@ -63,15 +90,23 @@ pub struct VMTypeInfo {
     pub kind: VMTypeKind,
     pub type_key: TypeKey,
     pub members: Vec<VMMemberInfo>,
+    #[serde(default)]
+    pub type_args: Vec<VMTypeInfo>,
 }
 
 impl VMTypeInfo {
-    pub fn synthetic(name: &str, kind: VMTypeKind, type_key: TypeKey) -> VMTypeInfo {
+    pub fn synthetic(
+        name: &str,
+        kind: VMTypeKind,
+        type_key: TypeKey,
+        type_args: Vec<VMTypeInfo>,
+    ) -> VMTypeInfo {
         VMTypeInfo {
             name: name.to_string(),
             kind,
             type_key,
             members: Vec::new(),
+            type_args,
         }
     }
 
@@ -152,9 +187,11 @@ impl From<LirRegistry> for VMRegistry {
                                     .as_ref()
                                     .map(|ty| ty.to_string())
                                     .unwrap_or_default(),
+                                data_type: member.data_type.clone(),
                                 tags: member.tags.iter().map(VMTag::from).collect(),
                             })
                             .collect(),
+                        type_args: Vec::new(),
                     },
                 )
             })

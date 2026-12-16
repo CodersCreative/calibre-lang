@@ -1,6 +1,8 @@
 use crate::{
     gc::{GC_HEAP, GC_STATS, GcHeader, SendPtr, gc_header_at, gc_index_insert},
-    native::{calibre_panic, collections::HostHashMap, json::HostJsonValue},
+    native::{
+        calibre_panic, collections::HostHashMap, json::HostJsonValue, reflect::HostReflectType,
+    },
     registry::{RuntimeTypeInfo, RuntimeTypeKind, ensure_type_name},
     values::{
         aggregate::{GcAggregate, calibre_dyn_box},
@@ -356,6 +358,16 @@ impl From<&Value> for ValueTag {
 }
 
 impl Value {
+    pub fn default_value(type_name: &str) -> Value {
+        if type_name.is_empty() {
+            return Value::Null;
+        }
+
+        RuntimeTypeInfo::parse_with_id(type_name)
+            .and_then(|(id, info)| HostReflectType::new(id, info).default_value())
+            .unwrap_or(Value::Null)
+    }
+
     pub fn info(&self) -> (u64, RuntimeTypeInfo) {
         if let Some(id) = self.get_type_id()
             && let Some(info) = RuntimeTypeInfo::get(id)
@@ -396,6 +408,7 @@ impl Value {
                 name: name.to_string(),
                 kind,
                 members: Vec::new(),
+                type_args: Vec::new(),
             },
         )
     }

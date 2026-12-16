@@ -734,56 +734,6 @@ impl MirDataType {
     }
 
     // Only for cranelift
-    pub fn descriptor(self) -> String {
-        match self.unwrap_ffi() {
-            MirDataType::Null => "null".to_string(),
-            MirDataType::Bool => "bool".to_string(),
-            MirDataType::Int => "int".to_string(),
-            MirDataType::UInt => "uint".to_string(),
-            MirDataType::Byte => "byte".to_string(),
-            MirDataType::Float => "float".to_string(),
-            MirDataType::Big => "big".to_string(),
-            MirDataType::Str => "str".to_string(),
-            MirDataType::Char => "char".to_string(),
-            MirDataType::Range => "range".to_string(),
-            MirDataType::Dynamic => "dyn".to_string(),
-            MirDataType::Host => "host".to_string(),
-            MirDataType::Struct { identifier, .. } => identifier.name().to_string(),
-            MirDataType::ConstInt(_) => "int".to_string(),
-            MirDataType::List(inner) => format!("(list {})", inner.descriptor()),
-            MirDataType::Array {
-                element,
-                dimensions,
-            } => format!(
-                "(array {} {})",
-                element.descriptor(),
-                dimensions
-                    .into_iter()
-                    .map(|d| match d {
-                        MirDataType::ConstInt(n) => n.to_string(),
-                        _ => "dyn".to_string(),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-            MirDataType::Option(inner) => format!("(option {})", inner.descriptor()),
-            MirDataType::Result { ok, err } => {
-                format!("(result {} {})", ok.descriptor(), err.descriptor())
-            }
-            MirDataType::Ptr(inner) => format!("(ptr {})", inner.descriptor()),
-            MirDataType::Tuple(values) => format!(
-                "(tuple {})",
-                values
-                    .into_iter()
-                    .map(Self::descriptor)
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-            _ => "unsupported".to_string(),
-        }
-    }
-
-    // Only for cranelift
     pub fn type_tag<'a>(&self, mut enums: impl Iterator<Item = &'a TypeKey>) -> usize {
         match self {
             MirDataType::Null => 0,
@@ -1042,25 +992,32 @@ impl MirDataType {
             MirDataType::Struct {
                 identifier,
                 generic_types,
-            } => Some(AstNode::member(
+            } => Some(AstNode::call(
                 span,
-                AstNode::new(
+                AstNode::member(
                     span,
-                    AstNodeType::Identifier(AstIdentifier {
-                        value: if generic_types.is_empty() {
-                            PotentialGenericTypeIdentifier::new(span, identifier.name())
-                        } else {
-                            PotentialGenericTypeIdentifier::Generic {
-                                identifier: PotentialDollarIdentifier::new(span, identifier.name()),
-                                generic_types: generic_types
-                                    .iter()
-                                    .map(|x| x.clone().into())
-                                    .collect(),
-                            }
-                        },
-                    }),
+                    AstNode::new(
+                        span,
+                        AstNodeType::Identifier(AstIdentifier {
+                            value: if generic_types.is_empty() {
+                                PotentialGenericTypeIdentifier::new(span, identifier.name())
+                            } else {
+                                PotentialGenericTypeIdentifier::Generic {
+                                    identifier: PotentialDollarIdentifier::new(
+                                        span,
+                                        identifier.name(),
+                                    ),
+                                    generic_types: generic_types
+                                        .iter()
+                                        .map(|x| x.clone().into())
+                                        .collect(),
+                                }
+                            },
+                        }),
+                    ),
+                    "default",
                 ),
-                AstNode::call(span, AstNode::identifier(span, "default"), Vec::new()),
+                Vec::new(),
             )),
 
             MirDataType::Array {

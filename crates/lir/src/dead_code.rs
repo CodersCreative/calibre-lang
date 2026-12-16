@@ -107,16 +107,6 @@ impl LirRegistry {
             }
         }
 
-        if self.functions.keys().any(|x| x.name().ends_with("type_of")) {
-            for entry in self
-                .functions
-                .keys()
-                .filter(|x| x.name().ends_with(".default"))
-            {
-                reachable_functions.insert(entry.clone());
-            }
-        }
-
         let mut worklist = WorkList::default();
 
         for entry in entry_points.iter() {
@@ -132,6 +122,19 @@ impl LirRegistry {
                 .filter(|x| x.name().contains("test::"))
             {
                 worklist.push_function(entry.clone());
+            }
+        }
+
+        if self.functions.keys().any(|x| x.name().ends_with("type_of")) {
+            for entry in self
+                .functions
+                .keys()
+                .filter(|x| x.name().ends_with(".default"))
+                .cloned()
+                .collect::<Vec<_>>()
+            {
+                reachable_functions.insert(entry.clone());
+                worklist.push_function(entry);
             }
         }
 

@@ -1,10 +1,20 @@
 type Tag := struct { name : str, args : list:<str> };
 
-type Field := struct { name type_name : str, tags : list:<Tag> };
-
-type Variant := struct { name payload_type : str, tags : list:<Tag> };
-
 type Type := struct { inner : host };
+
+type Field := struct {
+	name : str,
+	field_type : Type,
+	type_name : str,
+	tags : list:<Tag>
+};
+
+type Variant := struct {
+	name : str,
+	payload : Type,
+	payload_type : str,
+	tags : list:<Tag>
+};
 
 @pure
 const type_of := fn(value : dyn) -> Type =>

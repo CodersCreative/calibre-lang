@@ -354,6 +354,43 @@ unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
 }
 
 impl RuntimeValue {
+    pub fn init(env: &VM, info: &VMTypeInfo) -> Option<RuntimeValue> {
+        match info.kind {
+            VMTypeKind::Struct => Some(RuntimeValue::aggregate(
+                Some(info.type_key.clone()),
+                info.members
+                    .iter()
+                    .map(|member| {
+                        (
+                            member.name.as_str(),
+                            RuntimeValue::init(env, &env.member_type_info(member))
+                                .unwrap_or(RuntimeValue::Null),
+                        )
+                    })
+                    .collect(),
+            )),
+            VMTypeKind::List => Some(RuntimeValue::List(GcVec::new(Vec::new()))),
+            VMTypeKind::Option => Some(RuntimeValue::Option(None)),
+            VMTypeKind::Result => Some(RuntimeValue::Result(Ok(ValueSlot::new(
+                info.type_args
+                    .first()
+                    .and_then(|arg| RuntimeValue::init(env, arg))
+                    .unwrap_or(RuntimeValue::Null),
+            )))),
+            VMTypeKind::Primitive => Some(match info.name.as_str() {
+                "bool" => RuntimeValue::Bool(false),
+                "byte" => RuntimeValue::Byte(0),
+                "char" => RuntimeValue::Char('\0'),
+                "float" => RuntimeValue::Float(0.0),
+                "int" => RuntimeValue::Int(0),
+                "uint" => RuntimeValue::UInt(0),
+                "str" => RuntimeValue::Str(Ustr::from("")),
+                _ => RuntimeValue::Null,
+            }),
+            _ => None,
+        }
+    }
+
     pub fn is_null(&self) -> bool {
         matches!(self, RuntimeValue::Null)
     }
@@ -406,80 +443,46 @@ impl RuntimeValue {
     }
 
     pub fn type_info(self, env: &VM) -> Result<VMTypeInfo, RuntimeError> {
+        fn synthetic(name: &str) -> VMTypeInfo {
+            VMTypeInfo::synthetic(name, VMTypeKind::Other, TypeKey::from(name), Vec::new())
+        }
+
         let value = env.resolve_value(self)?;
 
         Ok(match value {
             RuntimeValue::Aggregate(Some(key), _) => {
                 env.registry.registered_type(&key).unwrap_or_else(|| {
-                    VMTypeInfo::synthetic(&key.to_string(), VMTypeKind::Struct, key)
+                    VMTypeInfo::synthetic(&key.to_string(), VMTypeKind::Struct, key, Vec::new())
                 })
             }
-            RuntimeValue::Aggregate(None, _) => {
-                VMTypeInfo::synthetic("tuple", VMTypeKind::Other, TypeKey::from("tuple"))
+            RuntimeValue::Aggregate(None, _) => synthetic("tuple"),
+            RuntimeValue::Enum(key, _, _) => {
+                env.registry.registered_type(&key).unwrap_or_else(|| {
+                    VMTypeInfo::synthetic(&key.to_string(), VMTypeKind::Enum, key, Vec::new())
+                })
             }
-            RuntimeValue::Enum(key, _, _) => env
-                .registry
-                .registered_type(&key)
-                .unwrap_or_else(|| VMTypeInfo::synthetic(&key.to_string(), VMTypeKind::Enum, key)),
-            RuntimeValue::List(_) => {
-                VMTypeInfo::synthetic("list", VMTypeKind::Other, TypeKey::from("list"))
-            }
-            RuntimeValue::Option(_) => {
-                VMTypeInfo::synthetic("option", VMTypeKind::Other, TypeKey::from("option"))
-            }
-            RuntimeValue::Result(_) => {
-                VMTypeInfo::synthetic("result", VMTypeKind::Other, TypeKey::from("result"))
-            }
-            RuntimeValue::HashMap(_) => {
-                VMTypeInfo::synthetic("hashmap", VMTypeKind::Other, TypeKey::from("hashmap"))
-            }
-            RuntimeValue::HashSet(_) => {
-                VMTypeInfo::synthetic("hashset", VMTypeKind::Other, TypeKey::from("hashset"))
-            }
+            RuntimeValue::Bool(_) => synthetic("bool"),
+            RuntimeValue::Int(_) => synthetic("int"),
+            RuntimeValue::UInt(_) => synthetic("uint"),
+            RuntimeValue::Byte(_) => synthetic("byte"),
+            RuntimeValue::Float(_) => synthetic("float"),
+            RuntimeValue::Big(_) => synthetic("big"),
+            RuntimeValue::Str(_) => synthetic("str"),
+            RuntimeValue::Char(_) => synthetic("char"),
+            RuntimeValue::Range(_, _) => synthetic("range"),
+            RuntimeValue::Ptr(_) => synthetic("ptr"),
+            RuntimeValue::List(_) => synthetic("list"),
+            RuntimeValue::Option(_) => synthetic("option"),
+            RuntimeValue::Result(_) => synthetic("result"),
+            RuntimeValue::HashMap(_) => synthetic("hashmap"),
+            RuntimeValue::HashSet(_) => synthetic("hashset"),
+            RuntimeValue::Reader(_) => synthetic("reader"),
             RuntimeValue::Function { .. } | RuntimeValue::NativeFunction(_) => {
-                VMTypeInfo::synthetic("function", VMTypeKind::Other, TypeKey::from("function"))
+                synthetic("function")
             }
-            RuntimeValue::Host(_) => {
-                VMTypeInfo::synthetic("host", VMTypeKind::Other, TypeKey::from("host"))
-            }
-            RuntimeValue::Bool(_) => {
-                VMTypeInfo::synthetic("bool", VMTypeKind::Other, TypeKey::from("bool"))
-            }
-            RuntimeValue::Int(_) => {
-                VMTypeInfo::synthetic("int", VMTypeKind::Other, TypeKey::from("int"))
-            }
-            RuntimeValue::UInt(_) => {
-                VMTypeInfo::synthetic("uint", VMTypeKind::Other, TypeKey::from("uint"))
-            }
-            RuntimeValue::Byte(_) => {
-                VMTypeInfo::synthetic("byte", VMTypeKind::Other, TypeKey::from("byte"))
-            }
-            RuntimeValue::Float(_) => {
-                VMTypeInfo::synthetic("float", VMTypeKind::Other, TypeKey::from("float"))
-            }
-            RuntimeValue::Big(_) => {
-                VMTypeInfo::synthetic("big", VMTypeKind::Other, TypeKey::from("big"))
-            }
-            RuntimeValue::Str(_) => {
-                VMTypeInfo::synthetic("str", VMTypeKind::Other, TypeKey::from("str"))
-            }
-            RuntimeValue::Char(_) => {
-                VMTypeInfo::synthetic("char", VMTypeKind::Other, TypeKey::from("char"))
-            }
-            RuntimeValue::Range(_, _) => {
-                VMTypeInfo::synthetic("range", VMTypeKind::Other, TypeKey::from("range"))
-            }
-            RuntimeValue::Ptr(_) => {
-                VMTypeInfo::synthetic("ptr", VMTypeKind::Other, TypeKey::from("ptr"))
-            }
-            RuntimeValue::Null => {
-                VMTypeInfo::synthetic("null", VMTypeKind::Other, TypeKey::from("null"))
-            }
-            other => VMTypeInfo::synthetic(
-                &format!("{other:?}"),
-                VMTypeKind::Other,
-                TypeKey::from("dynamic"),
-            ),
+            RuntimeValue::Host(_) => synthetic("host"),
+            RuntimeValue::Null => synthetic("null"),
+            _ => synthetic("dynamic"),
         })
     }
 

@@ -12,9 +12,11 @@ pub struct GcString {
     pub data: String,
 }
 
-impl<T : ToString> From<T> for GcString {
+impl<T: ToString> From<T> for GcString {
     fn from(value: T) -> Self {
-        Self { data: value.to_string() }
+        Self {
+            data: value.to_string(),
+        }
     }
 }
 

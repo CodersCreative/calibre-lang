@@ -36,6 +36,7 @@ pub mod evaluate;
 pub mod native;
 pub mod profiler;
 pub mod scheduler;
+pub mod type_expr;
 pub mod value;
 pub mod variables;
 mod vm_lookup;

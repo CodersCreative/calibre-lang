@@ -505,7 +505,7 @@ impl CraneliftTranslation for LirAs {
             translator.int_const(value.data_type.type_tag(translator.registry.enums()) as i64);
         let payload = translator.convert_to_i64(value)?;
 
-        let descriptor = self.data_type.clone().descriptor();
+        let descriptor = self.data_type.clone().unwrap_ffi().to_string();
         let descriptor = LirLiteral::String(Ustr::from(descriptor.as_str()))
             .translate(translator, Some(MirDataType::Str))?;
 

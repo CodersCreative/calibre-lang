@@ -1,6 +1,6 @@
 use crate::{
     gc::gc_header_at,
-    registry::{self, RuntimeFieldInfo, RuntimeTypeInfo, RuntimeTypeKind},
+    registry::{RuntimeFieldInfo, RuntimeTypeInfo, RuntimeTypeKind},
     values::{
         GcObject, Value, ValueTag, aggregate::GcAggregate, calibre_gc_set_type,
         enums::calibre_option_none, host::GcHost, string::GcString,
@@ -33,6 +33,45 @@ impl HostReflectType {
     pub fn from_ptr(ptr: *mut GcHost) -> Option<&'static Self> {
         GcHost::downcast_ref::<HostReflectType>(ptr)
     }
+
+    pub fn default_value(&self) -> Option<Value> {
+        match self.info.kind {
+            RuntimeTypeKind::Struct => Some(typed_aggregate(
+                self.id,
+                self.info
+                    .members
+                    .iter()
+                    .map(|member| Value::default_value(&member.type_name))
+                    .collect(),
+            )),
+            RuntimeTypeKind::List => Some(Value::list(Vec::new())),
+            RuntimeTypeKind::Option => Some(Value::Option(calibre_option_none())),
+            RuntimeTypeKind::Result => {
+                let ok = self
+                    .info
+                    .type_args
+                    .first()
+                    .map(|arg| {
+                        Self::new(0, arg.clone())
+                            .default_value()
+                            .unwrap_or(Value::Null)
+                    })
+                    .unwrap_or(Value::Null);
+                Some(Value::Result(ok.ok()))
+            }
+            RuntimeTypeKind::Primitive => Some(match self.info.name.as_str() {
+                "bool" => Value::Bool(false),
+                "byte" => Value::Byte(0),
+                "char" => Value::Char('\0' as u32),
+                "float" => Value::Float(0.0),
+                "int" => Value::Int(0),
+                "uint" => Value::UInt(0),
+                "str" => Value::string(""),
+                _ => Value::Null,
+            }),
+            _ => None,
+        }
+    }
 }
 
 impl Hash for HostReflectType {
@@ -40,6 +79,11 @@ impl Hash for HostReflectType {
         self.id.hash(state);
         self.info.name.hash(state);
         self.info.kind.hash(state);
+
+        for arg in &self.info.type_args {
+            arg.name.hash(state);
+            arg.kind.hash(state);
+        }
 
         for member in &self.info.members {
             member.name.hash(state);
@@ -59,6 +103,29 @@ fn type_id_for(path: &str) -> u64 {
     hasher.finish()
 }
 
+fn type_handle(id: u64, info: RuntimeTypeInfo) -> Value {
+    reflect_struct(
+        "std::reflect::Type",
+        vec![Value::Host(HostReflectType::new(id, info).alloc())],
+    )
+}
+
+fn member_type_handle(type_name: &str) -> Value {
+    let (id, info) = RuntimeTypeInfo::parse_with_id(type_name).unwrap_or_else(|| {
+        (
+            0,
+            RuntimeTypeInfo {
+                name: type_name.to_string(),
+                kind: RuntimeTypeKind::Other,
+                members: Vec::new(),
+                type_args: Vec::new(),
+            },
+        )
+    });
+
+    type_handle(id, info)
+}
+
 fn field_value(member: &RuntimeFieldInfo) -> Value {
     let tags = Value::list(member.tags.iter().map(Value::from).collect());
 
@@ -66,6 +133,7 @@ fn field_value(member: &RuntimeFieldInfo) -> Value {
         "std::reflect::Field",
         vec![
             Value::string(&member.name),
+            member_type_handle(&member.type_name),
             Value::string(&member.type_name),
             tags,
         ],
@@ -75,11 +143,18 @@ fn field_value(member: &RuntimeFieldInfo) -> Value {
 fn variant_value(member: &RuntimeFieldInfo) -> Value {
     let tags = Value::list(member.tags.iter().map(Value::from).collect());
 
+    let payload_type = if member.type_name.is_empty() {
+        "null"
+    } else {
+        member.type_name.as_str()
+    };
+
     reflect_struct(
         "std::reflect::Variant",
         vec![
             Value::string(&member.name),
-            Value::string(&member.type_name),
+            member_type_handle(payload_type),
+            Value::string(payload_type),
             tags,
         ],
     )
@@ -192,7 +267,7 @@ pub extern "C" fn calibre_reflect_type_named_value(name: *mut GcString) -> *mut 
         return calibre_option_none();
     };
 
-    match registry::find_by_name(name) {
+    match RuntimeTypeInfo::parse_with_id(name) {
         Some((id, info)) => Value::Host(HostReflectType::new(id, info).alloc()).some(),
         None => calibre_option_none(),
     }
@@ -217,6 +292,10 @@ pub extern "C" fn calibre_reflect_type_kind_value(host: *mut GcHost) -> *mut GcS
         RuntimeTypeKind::Struct => "struct",
         RuntimeTypeKind::Enum => "enum",
         RuntimeTypeKind::ErrorSet => "error",
+        RuntimeTypeKind::List => "list",
+        RuntimeTypeKind::Option => "option",
+        RuntimeTypeKind::Result => "result",
+        RuntimeTypeKind::Primitive => "primitive",
         RuntimeTypeKind::Other => "other",
     };
 
@@ -267,27 +346,46 @@ pub extern "C" fn calibre_reflect_type_variants_value(host: *mut GcHost) -> *mut
     members_value(&value.info, true).some()
 }
 
+fn typed_aggregate(id: u64, fields: Vec<Value>) -> Value {
+    let agg = GcAggregate::new(fields).alloc();
+
+    if !agg.is_null() {
+        calibre_gc_set_type(
+            agg as i64,
+            id as i64,
+            ValueTag::Struct,
+            std::ptr::null_mut(),
+        );
+    }
+
+    Value::Struct(agg)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_reflect_type_new_value(host: *mut GcHost) -> *mut GcAggregate {
     let Some(value) = HostReflectType::from_ptr(host) else {
         return calibre_option_none();
     };
 
-    let Some((function, tag)) = REFLECT_DEFAULTS
+    let registered = REFLECT_DEFAULTS
         .lock()
         .ok()
-        .and_then(|defaults| defaults.get(&value.id).copied())
-    else {
-        return calibre_option_none();
-    };
+        .and_then(|defaults| defaults.get(&value.id).copied());
 
-    let args = GcAggregate::new(Vec::new()).alloc();
+    if let Some((function, tag)) = registered {
+        let args = GcAggregate::new(Vec::new()).alloc();
 
-    let function: extern "C" fn(i64, i64) -> i64 = unsafe { std::mem::transmute(function) };
-    let payload = function(0, args as i64);
-    let value = Value::from_tag(tag, payload);
+        let function: extern "C" fn(i64, i64) -> i64 = unsafe { std::mem::transmute(function) };
+        let payload = function(0, args as i64);
+        let value = Value::from_tag(tag, payload);
 
-    value.dyn_value().some()
+        return value.dyn_value().some();
+    }
+
+    match HostReflectType::new(value.id, value.info.clone()).default_value() {
+        Some(value) => value.dyn_value().some(),
+        None => calibre_option_none(),
+    }
 }
 
 #[unsafe(no_mangle)]

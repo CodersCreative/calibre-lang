@@ -1,6 +1,7 @@
 use crate::{
     BIG_PRECISION,
     native::calibre_panic,
+    type_expr::{TypeExpr, TypeExprKind},
     values::{Value, ValueTag, big::alloc_big, enums::calibre_option_none, string::GcString},
 };
 use astro_float::BigFloat;
@@ -43,6 +44,67 @@ enum TargetType {
     Unsupported,
 }
 
+impl TargetType {
+    pub fn parse(input: &str) -> Option<TargetType> {
+        TypeExpr::parse(input).map(|expr| TargetType::from(&expr))
+    }
+}
+
+impl<'a> From<&'a TypeExpr> for TargetType {
+    fn from(value: &'a TypeExpr) -> Self {
+        match &value.kind {
+            TypeExprKind::Optional(inner) => {
+                TargetType::Option(Box::new(TargetType::from(inner.as_ref())))
+            }
+            TypeExprKind::Result { left, right } => TargetType::Result {
+                ok: Box::new(TargetType::from(right.as_ref())),
+                err: Box::new(TargetType::from(left.as_ref())),
+            },
+            TypeExprKind::Applied { name, args } => match name.as_str() {
+                "list" if args.len() == 1 => TargetType::List(Box::new(TargetType::from(&args[0]))),
+                "option" if args.len() == 1 => {
+                    TargetType::Option(Box::new(TargetType::from(&args[0])))
+                }
+                "result" if args.len() == 2 => TargetType::Result {
+                    ok: Box::new(TargetType::from(&args[1])),
+                    err: Box::new(TargetType::from(&args[0])),
+                },
+                "ptr" if args.len() == 1 => TargetType::Ptr(Box::new(TargetType::from(&args[0]))),
+                "tuple" => TargetType::Tuple(args.iter().map(TargetType::from).collect()),
+                "array" if !args.is_empty() => TargetType::Array {
+                    element: Box::new(TargetType::from(&args[0])),
+                    dimensions: args[1..]
+                        .iter()
+                        .map(|d| {
+                            if d.text == "dyn" {
+                                None
+                            } else {
+                                d.text.parse().ok()
+                            }
+                        })
+                        .collect(),
+                },
+                _ => TargetType::Unsupported,
+            },
+            TypeExprKind::Name => match value.text.as_str() {
+                "null" => TargetType::Null,
+                "bool" => TargetType::Bool,
+                "int" => TargetType::Int,
+                "uint" => TargetType::UInt,
+                "byte" => TargetType::Byte,
+                "float" => TargetType::Float,
+                "big" => TargetType::Big,
+                "str" => TargetType::Str,
+                "char" => TargetType::Char,
+                "range" => TargetType::Range,
+                "dyn" => TargetType::Dynamic,
+                "host" => TargetType::Host,
+                _ => TargetType::Unsupported,
+            },
+        }
+    }
+}
+
 static PTR_HEAP: LazyLock<Mutex<HashMap<usize, (ValueTag, i64)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -50,129 +112,6 @@ static PTR_ID: AtomicUsize = AtomicUsize::new(1);
 
 pub(crate) fn ptr_heap_get(id: usize) -> Option<(ValueTag, i64)> {
     PTR_HEAP.lock().ok()?.get(&id).copied()
-}
-
-struct TypeParser<'a> {
-    input: &'a [u8],
-    pos: usize,
-}
-
-impl<'a> TypeParser<'a> {
-    pub fn parse(input: &str) -> Option<TargetType> {
-        let mut parser = TypeParser {
-            input: input.as_bytes(),
-            pos: 0,
-        };
-
-        let ty = parser.start_parse()?;
-        parser.skip_whitespace();
-
-        (parser.pos == parser.input.len()).then_some(ty)
-    }
-
-    fn skip_whitespace(&mut self) {
-        while self
-            .input
-            .get(self.pos)
-            .is_some_and(|x| x.is_ascii_whitespace())
-        {
-            self.pos += 1;
-        }
-    }
-
-    fn atom(&mut self) -> Option<&'a str> {
-        self.skip_whitespace();
-        let start = self.pos;
-
-        while self
-            .input
-            .get(self.pos)
-            .is_some_and(|x| !x.is_ascii_whitespace() && *x != b')')
-        {
-            self.pos += 1;
-        }
-
-        std::str::from_utf8(&self.input[start..self.pos]).ok()
-    }
-
-    fn expect(&mut self, byte: u8) -> Option<()> {
-        self.skip_whitespace();
-
-        if self.input.get(self.pos) == Some(&byte) {
-            self.pos += 1;
-            Some(())
-        } else {
-            None
-        }
-    }
-
-    fn start_parse(&mut self) -> Option<TargetType> {
-        self.skip_whitespace();
-
-        if self.input.get(self.pos) == Some(&b'(') {
-            self.pos += 1;
-            let name = self.atom()?;
-
-            let ty = match name {
-                "list" => TargetType::List(Box::new(self.start_parse()?)),
-                "array" => {
-                    let element = Box::new(self.start_parse()?);
-                    let mut dimensions = Vec::new();
-
-                    loop {
-                        self.skip_whitespace();
-
-                        if self.input.get(self.pos) == Some(&b')') {
-                            break;
-                        }
-
-                        let dim = self.atom()?;
-                        dimensions.push(if dim == "dyn" { None } else { dim.parse().ok() });
-                    }
-
-                    TargetType::Array {
-                        element,
-                        dimensions,
-                    }
-                }
-                "option" => TargetType::Option(Box::new(self.start_parse()?)),
-                "result" => TargetType::Result {
-                    ok: Box::new(self.start_parse()?),
-                    err: Box::new(self.start_parse()?),
-                },
-                "ptr" => TargetType::Ptr(Box::new(self.start_parse()?)),
-                "tuple" => {
-                    let mut values = Vec::new();
-
-                    while self.input.get(self.pos) != Some(&b')') {
-                        values.push(self.start_parse()?);
-                    }
-
-                    TargetType::Tuple(values)
-                }
-                _ => TargetType::Unsupported,
-            };
-
-            self.expect(b')')?;
-            Some(ty)
-        } else {
-            match self.atom()? {
-                "null" => Some(TargetType::Null),
-                "bool" => Some(TargetType::Bool),
-                "int" => Some(TargetType::Int),
-                "uint" => Some(TargetType::UInt),
-                "byte" => Some(TargetType::Byte),
-                "float" => Some(TargetType::Float),
-                "big" => Some(TargetType::Big),
-                "str" => Some(TargetType::Str),
-                "char" => Some(TargetType::Char),
-                "range" => Some(TargetType::Range),
-                "dyn" => Some(TargetType::Dynamic),
-                "host" => Some(TargetType::Host),
-                _ => Some(TargetType::Unsupported),
-            }
-        }
-    }
 }
 
 impl Value {
@@ -514,7 +453,7 @@ pub extern "C" fn calibre_as(
         unsafe { (*descriptor).data.clone() }
     };
 
-    let target = TypeParser::parse(&descriptor).unwrap_or(TargetType::Unsupported);
+    let target = TargetType::parse(&descriptor).unwrap_or(TargetType::Unsupported);
 
     match value.convert_value(&target) {
         Ok(value) => match failure_mode {

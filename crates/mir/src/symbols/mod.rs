@@ -178,10 +178,10 @@ pub struct TypeKey {
     pub fully_qualified_path: Arc<FullyQualifiedPath>,
 }
 
-impl<'a> From<&'a str> for TypeKey {
-    fn from(value: &'a str) -> Self {
+impl<T: AsRef<str>> From<T> for TypeKey {
+    fn from(value: T) -> Self {
         Self {
-            fully_qualified_path: FullyQualifiedPath::combine(None, Ustr::from(value)),
+            fully_qualified_path: FullyQualifiedPath::combine(None, Ustr::from(value.as_ref())),
         }
     }
 }
@@ -198,6 +198,16 @@ impl TypeKey {
         let mut hasher = DefaultHasher::new();
         self.to_string().hash(&mut hasher);
         hasher.finish()
+    }
+
+    pub fn default_function_key(&self) -> VariableKey {
+        VariableKey {
+            fully_qualified_path: FullyQualifiedPath::combine(
+                self.fully_qualified_path.parent.clone(),
+                Ustr::from(&format!("{}.default", self.name())),
+            ),
+            shadow_counter: None,
+        }
     }
 }
 

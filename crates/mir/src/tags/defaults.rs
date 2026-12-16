@@ -100,14 +100,14 @@ impl MiddleEnvironment {
                             let type_name = resolved.impl_name();
                             (
                                 *field_name,
-                                AstNode::member(
+                                AstNode::call(
                                     span,
-                                    AstNode::identifier(span, type_name),
-                                    AstNode::call(
+                                    AstNode::member(
                                         span,
-                                        AstNode::identifier(span, "default"),
-                                        Vec::new(),
+                                        AstNode::identifier(span, type_name),
+                                        "default",
                                     ),
+                                    Vec::new(),
                                 ),
                             )
                         }

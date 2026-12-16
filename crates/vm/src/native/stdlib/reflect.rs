@@ -5,10 +5,11 @@ use crate::{
         NativeFunction,
         utils::{expect_num_args, pop_or_null, resolve_host, resolve_str},
     },
+    type_expr::{TypeExpr, TypeExprKind},
     value::{GcVec, RuntimeValue, ValueSlot},
 };
 use calibre_bytecode::{VMMemberInfo, VMTag, VMTypeInfo, VMTypeKind};
-use calibre_lir::{FullyQualifiedPath, VariableKey};
+use calibre_lir::{MirDataType, TypeKey};
 use std::{
     hash::{Hash, Hasher},
     sync::Arc,
@@ -35,6 +36,17 @@ impl From<VMTypeInfo> for RuntimeValue {
     }
 }
 
+impl VM {
+    pub fn member_type_info(&self, member: &VMMemberInfo) -> VMTypeInfo {
+        member
+            .data_type
+            .as_ref()
+            .map(|ty| data_type_info(self, ty))
+            .or_else(|| parse_type_info(self, &member.type_name))
+            .unwrap_or_else(|| named_type_info(self, &member.type_name))
+    }
+}
+
 fn resolve_type(env: &VM, value: RuntimeValue) -> Result<VMTypeInfo, RuntimeError> {
     let host = resolve_host(env, value)?;
     let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
@@ -44,16 +56,6 @@ fn resolve_type(env: &VM, value: RuntimeValue) -> Result<VMTypeInfo, RuntimeErro
         .downcast_ref::<ReflectTypeHost>()
         .map(|host| host.info.clone())
         .ok_or_else(|| RuntimeError::unsupported(RuntimeValue::Null))
-}
-
-fn default_function(info: &VMTypeInfo) -> Option<VariableKey> {
-    let path = &info.type_key.fully_qualified_path;
-    let name = Ustr::from(&format!("{}.default", info.type_key.name()));
-
-    Some(VariableKey {
-        fully_qualified_path: FullyQualifiedPath::combine(path.parent.clone(), name),
-        shadow_counter: None,
-    })
 }
 
 fn tag_value(env: &VM, tag: &VMTag) -> RuntimeValue {
@@ -66,11 +68,162 @@ fn tag_value(env: &VM, tag: &VMTag) -> RuntimeValue {
     )
 }
 
+fn expr_type_info(env: &VM, expr: &TypeExpr) -> Option<VMTypeInfo> {
+    match &expr.kind {
+        TypeExprKind::Optional(inner) => Some(VMTypeInfo::synthetic(
+            &expr.text,
+            VMTypeKind::Option,
+            TypeKey::from(&expr.text),
+            vec![expr_type_info_or(env, inner)],
+        )),
+        TypeExprKind::Result { left, right } => Some(VMTypeInfo::synthetic(
+            &expr.text,
+            VMTypeKind::Result,
+            TypeKey::from(&expr.text),
+            vec![expr_type_info_or(env, right), expr_type_info_or(env, left)],
+        )),
+        TypeExprKind::Applied { name, args } => {
+            let kind = match name.as_str() {
+                "list" => VMTypeKind::List,
+                "option" => VMTypeKind::Option,
+                "result" => VMTypeKind::Result,
+                "tuple" | "function" | "ptr" => VMTypeKind::Other,
+                _ => VMTypeKind::Struct,
+            };
+
+            let type_args = if name == "result" && args.len() == 2 {
+                vec![
+                    expr_type_info_or(env, &args[1]),
+                    expr_type_info_or(env, &args[0]),
+                ]
+            } else {
+                args.iter().map(|arg| expr_type_info_or(env, arg)).collect()
+            };
+
+            Some(VMTypeInfo::synthetic(
+                &expr.text,
+                kind,
+                TypeKey::from(&expr.text),
+                type_args,
+            ))
+        }
+        TypeExprKind::Name => {
+            if let Some(info) = env.find_type_info(&expr.text) {
+                return Some(info);
+            }
+
+            if let Some(kind) = VMTypeKind::from_primitive(&expr.text) {
+                return Some(VMTypeInfo::synthetic(
+                    &expr.text,
+                    kind,
+                    TypeKey::from(&expr.text),
+                    Vec::new(),
+                ));
+            }
+
+            matches!(expr.text.as_str(), "tuple" | "function" | "ptr").then(|| {
+                VMTypeInfo::synthetic(
+                    &expr.text,
+                    VMTypeKind::Other,
+                    TypeKey::from(&expr.text),
+                    Vec::new(),
+                )
+            })
+        }
+    }
+}
+
+fn expr_type_info_or(env: &VM, expr: &TypeExpr) -> VMTypeInfo {
+    expr_type_info(env, expr).unwrap_or_else(|| {
+        VMTypeInfo::synthetic(
+            &expr.text,
+            VMTypeKind::Other,
+            TypeKey::from(&expr.text),
+            Vec::new(),
+        )
+    })
+}
+
+fn parse_type_info(env: &VM, name: &str) -> Option<VMTypeInfo> {
+    let expr = TypeExpr::parse(name)?;
+    expr_type_info(env, &expr)
+}
+
+fn named_type_info(env: &VM, name: &str) -> VMTypeInfo {
+    env.find_type_info(name)
+        .or_else(|| parse_type_info(env, name))
+        .unwrap_or_else(|| {
+            VMTypeInfo::synthetic(name, VMTypeKind::Other, TypeKey::from(name), Vec::new())
+        })
+}
+
+fn data_type_info(env: &VM, data_type: &MirDataType) -> VMTypeInfo {
+    match data_type.unwrap_all_muts() {
+        MirDataType::Struct {
+            identifier,
+            generic_types,
+        } => {
+            if generic_types.is_empty() {
+                env.registry.registered_type(identifier).unwrap_or_else(|| {
+                    VMTypeInfo::synthetic(
+                        &identifier.to_string(),
+                        VMTypeKind::Struct,
+                        identifier.clone(),
+                        Vec::new(),
+                    )
+                })
+            } else {
+                let name = data_type.to_string();
+                VMTypeInfo::synthetic(
+                    &name,
+                    VMTypeKind::Struct,
+                    TypeKey::from(&name),
+                    generic_types
+                        .iter()
+                        .map(|ty| data_type_info(env, ty))
+                        .collect(),
+                )
+            }
+        }
+        MirDataType::List(inner) => VMTypeInfo::synthetic(
+            &data_type.to_string(),
+            VMTypeKind::List,
+            TypeKey::from(data_type.to_string()),
+            vec![data_type_info(env, inner)],
+        ),
+        MirDataType::Option(inner) => VMTypeInfo::synthetic(
+            &data_type.to_string(),
+            VMTypeKind::Option,
+            TypeKey::from(data_type.to_string()),
+            vec![data_type_info(env, inner)],
+        ),
+        MirDataType::Result { ok, err } => VMTypeInfo::synthetic(
+            &data_type.to_string(),
+            VMTypeKind::Result,
+            TypeKey::from(data_type.to_string()),
+            vec![data_type_info(env, ok), data_type_info(env, err)],
+        ),
+        ty => {
+            let name = ty.to_string();
+            let kind = VMTypeKind::from_primitive(&name).unwrap_or(VMTypeKind::Other);
+            VMTypeInfo::synthetic(&name, kind, TypeKey::from(&name), Vec::new())
+        }
+    }
+}
+
+fn type_handle(env: &VM, info: VMTypeInfo) -> RuntimeValue {
+    RuntimeValue::aggregate(
+        env.internal_type_key("reflect::Type"),
+        vec![("inner", RuntimeValue::from(info))],
+    )
+}
+
 fn field_value(env: &VM, member: &VMMemberInfo) -> RuntimeValue {
     RuntimeValue::aggregate(
         env.internal_type_key("reflect::Field"),
         vec![
             ("name", RuntimeValue::Str(Ustr::from(member.name.as_str()))),
+            ("field_type", type_handle(env, env.member_type_info(member))),
             (
                 "type_name",
                 RuntimeValue::Str(Ustr::from(member.type_name.as_str())),
@@ -86,14 +239,25 @@ fn field_value(env: &VM, member: &VMMemberInfo) -> RuntimeValue {
 }
 
 fn variant_value(env: &VM, member: &VMMemberInfo) -> RuntimeValue {
+    let payload_type = if member.type_name.is_empty() {
+        "null"
+    } else {
+        member.type_name.as_str()
+    };
+
+    let payload_info = member
+        .data_type
+        .as_ref()
+        .map(|ty| data_type_info(env, ty))
+        .or_else(|| parse_type_info(env, payload_type))
+        .unwrap_or_else(|| named_type_info(env, payload_type));
+
     RuntimeValue::aggregate(
         env.internal_type_key("reflect::Variant"),
         vec![
             ("name", RuntimeValue::Str(Ustr::from(member.name.as_str()))),
-            (
-                "payload_type",
-                RuntimeValue::Str(Ustr::from(member.type_name.as_str())),
-            ),
+            ("payload", type_handle(env, payload_info)),
+            ("payload_type", RuntimeValue::Str(Ustr::from(payload_type))),
             (
                 "tags",
                 RuntimeValue::List(GcVec::new(
@@ -146,10 +310,15 @@ impl NativeFunction for TypeNamedValue {
 
         let name = resolve_str(env, pop_or_null(&mut args))?;
 
-        Ok(match env.find_type_info(name.as_str()) {
-            Some(info) => RuntimeValue::Option(Some(ValueSlot::new(RuntimeValue::from(info)))),
-            None => RuntimeValue::Option(None),
-        })
+        Ok(
+            match env
+                .find_type_info(name.as_str())
+                .or_else(|| parse_type_info(env, name.as_str()))
+            {
+                Some(info) => RuntimeValue::Option(Some(ValueSlot::new(RuntimeValue::from(info)))),
+                None => RuntimeValue::Option(None),
+            },
+        )
     }
 }
 
@@ -184,6 +353,10 @@ impl NativeFunction for TypeKindValue {
             VMTypeKind::Struct => "struct",
             VMTypeKind::Enum => "enum",
             VMTypeKind::ErrorSet => "error",
+            VMTypeKind::List => "list",
+            VMTypeKind::Option => "option",
+            VMTypeKind::Result => "result",
+            VMTypeKind::Primitive => "primitive",
             VMTypeKind::Other => "other",
         })))
     }
@@ -271,18 +444,19 @@ impl NativeFunction for TypeNewValue {
 
         let info = resolve_type(env, pop_or_null(&mut args))?;
 
-        let Some(key) = default_function(&info) else {
-            return Ok(RuntimeValue::Option(None));
-        };
+        let key = info.type_key.default_function_key();
 
-        let Some(function) = env.registry.functions.get(&key).cloned() else {
-            return Ok(RuntimeValue::Option(None));
-        };
+        if let Some(function) = env.registry.functions.get(&key).cloned() {
+            let function = env.make_runtime_function(function.as_ref());
+            let value = env.call_runtime_callable(function, Vec::new(), true)?;
 
-        let function = env.make_runtime_function(function.as_ref());
-        let value = env.call_runtime_callable(function, Vec::new(), true)?;
+            return Ok(RuntimeValue::Option(Some(ValueSlot::new(value))));
+        }
 
-        Ok(RuntimeValue::Option(Some(ValueSlot::new(value))))
+        Ok(match RuntimeValue::init(env, &info) {
+            Some(value) => RuntimeValue::Option(Some(ValueSlot::new(value))),
+            None => RuntimeValue::Option(None),
+        })
     }
 }
 

@@ -3,7 +3,7 @@ use crate::values::{CompiledValue, CraneliftTypes};
 use crate::{Functions, Globals, RuntimeFunctions};
 use calibre_lir::ast::{BlockId, LirLiteral, LirNodeType, LirTerminator};
 use calibre_lir::environment::{LirFunction, LirRegistry, LirTypeKind};
-use calibre_lir::{FullyQualifiedPath, MirDataType, TypeKey};
+use calibre_lir::{MirDataType, TypeKey};
 use calibre_mir::symbols::VariableKey;
 use calibre_parser::ast::nodes::VarType;
 use cranelift::codegen::ir::{FuncRef, SigRef};
@@ -33,16 +33,6 @@ pub trait CraneliftTranslation {
 }
 
 pub type Variables = FxHashMap<VariableKey, (MirDataType, Variable, Type)>;
-
-fn default_function_key(type_key: &TypeKey) -> VariableKey {
-    VariableKey {
-        fully_qualified_path: FullyQualifiedPath::combine(
-            type_key.fully_qualified_path.parent.clone(),
-            Ustr::from(&format!("{}.default", type_key.name())),
-        ),
-        shadow_counter: None,
-    }
-}
 
 pub struct FunctionTranslator<'a, M: Module> {
     pub types: &'a CraneliftTypes,
@@ -152,21 +142,6 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                     .members
                     .iter()
                     .map(|member| {
-                        // TODO I figure this is more memory efficient than keeping everything seperate but we'll revisit it later
-                        let tags = serde_json::to_string(
-                            &member
-                                .tags
-                                .iter()
-                                .map(|tag| {
-                                    serde_json::json!({
-                                        "name": tag.name.as_str(),
-                                        "args": tag.args,
-                                    })
-                                })
-                                .collect::<Vec<_>>(),
-                        )
-                        .unwrap_or_else(|_| "[]".to_string());
-
                         (
                             member.name,
                             member
@@ -174,7 +149,8 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                                 .as_ref()
                                 .map(|ty| ty.to_string())
                                 .unwrap_or_default(),
-                            tags,
+                            serde_json::to_string(&member.tags)
+                                .unwrap_or_else(|_| "[]".to_string()),
                         )
                     })
                     .collect::<Vec<_>>();
@@ -222,7 +198,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 )?;
             }
 
-            let default_key = default_function_key(&key);
+            let default_key = key.default_function_key();
 
             if let Some(function) = self.registry.functions.get(&default_key)
                 && function.captures.is_empty()
@@ -304,7 +280,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         let (type_id, name) = if let Some(id) = self.registry.get_type_id(data_type) {
             (id as i64, self.int_const(0))
         } else {
-            let descriptor = data_type.clone().descriptor();
+            let descriptor = data_type.clone().unwrap_ffi().to_string();
             let name = LirLiteral::String(Ustr::from(descriptor.as_str()))
                 .translate(self, Some(MirDataType::Str))?;
 
