@@ -721,42 +721,52 @@ impl MirLowering for AstIn {
         }
 
         if let AstNodeType::RangeDeclaration(AstRange {
-            from,
-            to,
+            from: Some(from),
+            to: Some(to),
             inclusive,
         }) = self.value.node_type.clone()
         {
-            let lower = AstNode::new(
-                span,
-                AstNodeType::ComparisonExpression(AstComparison {
-                    left: Box::new(*self.identifier.clone()),
-                    right: from,
-                    operator: ComparisonOperator::GreaterEqual,
-                }),
-            );
+            let ascending = match (
+                env.resolve_int(scope, from.as_ref(), 0),
+                env.resolve_int(scope, to.as_ref(), 0),
+            ) {
+                (Some(from), Some(to)) => from < to || (inclusive && from == to),
+                _ => false,
+            };
 
-            let upper = AstNode::new(
-                span,
-                AstNodeType::ComparisonExpression(AstComparison {
-                    left: Box::new(*self.identifier.clone()),
-                    right: to,
-                    operator: if inclusive {
-                        ComparisonOperator::LesserEqual
-                    } else {
-                        ComparisonOperator::Lesser
-                    },
-                }),
-            );
+            if ascending {
+                let lower = AstNode::new(
+                    span,
+                    AstNodeType::ComparisonExpression(AstComparison {
+                        left: Box::new(*self.identifier.clone()),
+                        right: from,
+                        operator: ComparisonOperator::GreaterEqual,
+                    }),
+                );
 
-            return AstNode::new(
-                span,
-                AstNodeType::BooleanExpression(AstBoolean {
-                    left: Box::new(lower),
-                    right: Box::new(upper),
-                    operator: BooleanOperator::And,
-                }),
-            )
-            .lower(env, scope, span, Some(MirDataType::Bool));
+                let upper = AstNode::new(
+                    span,
+                    AstNodeType::ComparisonExpression(AstComparison {
+                        left: Box::new(*self.identifier.clone()),
+                        right: to,
+                        operator: if inclusive {
+                            ComparisonOperator::LesserEqual
+                        } else {
+                            ComparisonOperator::Lesser
+                        },
+                    }),
+                );
+
+                return AstNode::new(
+                    span,
+                    AstNodeType::BooleanExpression(AstBoolean {
+                        left: Box::new(lower),
+                        right: Box::new(upper),
+                        operator: BooleanOperator::And,
+                    }),
+                )
+                .lower(env, scope, span, Some(MirDataType::Bool));
+            }
         }
 
         if let AstNodeType::ListLiteral(AstList { values, .. }) = self.value.node_type.clone() {
@@ -787,11 +797,27 @@ impl MirLowering for AstIn {
             }
         }
 
+        let left_type = self.identifier.type_of(env, scope, span);
+        let right_type = self.value.type_of(env, scope, span);
+
         let member = AstNode::new(
             span,
             AstNodeType::FieldAccess(AstField {
                 base: Box::new(*self.value.clone()),
-                field: PotentialDollarIdentifier::new(span, "contains"),
+                field: PotentialDollarIdentifier::new(
+                    span,
+                    if left_type
+                        .as_ref()
+                        .is_some_and(|x| x.unwrap_all_muts().is_range())
+                        && right_type
+                            .as_ref()
+                            .is_some_and(|x| x.unwrap_all_muts().is_range())
+                    {
+                        "is_superset"
+                    } else {
+                        "contains"
+                    },
+                ),
             }),
         );
 

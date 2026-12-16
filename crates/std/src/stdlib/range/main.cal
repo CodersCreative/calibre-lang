@@ -18,15 +18,106 @@ impl range {
 	const start := fn(self : range) -> int => return min_or_zero(self);
 
 	@pure
+	const step := fn(self : range) -> int => {
+		if len(self) < 2 => return 1;
+		return self[1]! - self[0]!;
+	};
+
+	@pure
 	const end := fn(self : range) -> int =>
-		return min_or_zero(self) + len(self) as! int;
+		return self.start() + len(self) as! int * self.step();
 
 	@pure
 	const is_empty := fn(self : range) -> bool => return len(self) = 0;
 
 	@pure
-	const contains := fn(self : range, value : int) -> bool =>
-		return (value >= self.start()) && (value < self.end());
+	const is_forward := fn(self : range) -> bool => return self.step() > 0;
+
+	@pure
+	const is_backward := fn(self : range) -> bool => return self.step() < 0;
+
+	@pure
+	const contains := fn(self : range, value : int) -> bool => {
+		let offset := (value - self.start()) * self.step();
+		return (offset >= 0) && (offset < len(self) as! int);
+	};
+
+	@pure
+	const rev := fn(self : range) -> range => {
+		if len(self) <= 1 => return self;
+
+		let s := self.step();
+		return (self.start() + (len(self) as! int - 1) * s)..(self.start() - s);
+	};
+
+	@pure
+	const forward := fn(self : range) -> range => {
+		if len(self) = 0 || self.is_forward() => return self;
+
+		let low := self.start().min(self[-1]!);
+		let high := self.start().max(self[-1]!) + 1;
+		return low..high;
+	};
+
+	@pure
+	const backward := fn(self : range) -> range => {
+		if len(self) <= 1 || self.is_backward() => return self;
+
+		let s := self.step();
+		return (self.start() + (len(self) as! int - 1) * s)..(self.start() - s);
+	};
+
+	@pure
+	const min := fn(self : range) -> int => self.start().min(self[-1]!);
+
+	@pure
+	const max := fn(self : range) -> int => {
+		if len(self) = 0 => return self.min();
+		return self.start().max(self[-1]!) + 1;
+	};
+
+	@pure
+	const union := fn(self other : range) -> list:<int> => {
+		let a := self.forward();
+		let b := other.forward();
+
+		if (a.min() <= b.max()) && (b.min() <= a.max()) => {
+			let low := a.min().min(b.min());
+			let high := a.max().max(b.max());
+			return list:<int>[i for i in low..high];
+		};
+
+		if a.min() <= b.min() =>
+			return list:<int>[i for i in a].concat(list:<int>[i for i in b]);
+
+		return list:<int>[i for i in b].concat(list:<int>[i for i in a]);
+	};
+
+	@pure
+	const intersection := fn(self other : range) -> range => {
+		let low := self.min().max(other.min());
+		let high := self.max().min(other.max());
+
+		if low < high => return low..high else => return low..low;
+	};
+
+	@pure
+	const difference := fn(self other : range) -> list:<int> =>
+		return list:<int>[i for i in self if !other.contains(i)];
+
+	@pure
+	const is_disjoint := fn(self other : range) -> bool =>
+		return self.intersection(other).is_empty();
+
+	@pure
+	const is_subset := fn(self other : range) -> bool => {
+		if self.is_empty() => return true;
+		return (self.min() >= other.min()) && (self.max() <= other.max());
+	};
+
+	@pure
+	const is_superset :=
+		fn(self other : range) -> bool => return other.is_subset(self);
 
 	@pure
 	const sum := fn(self : range) -> int => {

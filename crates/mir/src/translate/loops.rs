@@ -299,10 +299,10 @@ impl MirLowering for AstLoop {
 
                 let explicit_range = match &range.node_type {
                     AstNodeType::RangeDeclaration(AstRange {
-                        from,
-                        to,
+                        from: Some(from),
+                        to: Some(to),
                         inclusive,
-                    }) => Some(((*from.clone()), (*to.clone()), *inclusive)),
+                    }) => Some(((**from).clone(), (**to).clone(), *inclusive)),
                     _ => None,
                 };
 
@@ -313,7 +313,19 @@ impl MirLowering for AstLoop {
                 let idx_node = AstNode::identifier(span, &temp_names.idx);
                 let next_node = AstNode::identifier(span, &temp_names.next);
 
-                let is_count_loop = explicit_range.is_some()
+                let range_direction = explicit_range.as_ref().and_then(|(from, to, _)| {
+                    match (
+                        env.resolve_int(scope, from, 0),
+                        env.resolve_int(scope, to, 0),
+                    ) {
+                        (Some(from), Some(to)) => Some(if to > from { 1 } else { -1 }),
+                        _ => None,
+                    }
+                });
+
+                let count_range = explicit_range.is_some() && range_direction.is_some();
+
+                let is_count_loop = count_range
                     || matches!(
                         range_data_type.as_ref().map(|x| x.unwrap_all_muts()),
                         Some(MirDataType::Int) | Some(MirDataType::UInt) | Some(MirDataType::Byte)
@@ -328,91 +340,199 @@ impl MirLowering for AstLoop {
                             | Some(MirDataType::Range)
                     );
 
-                let (iter_value, idx_initial) = if let Some((from, to, inclusive)) = explicit_range
-                {
-                    let end = if inclusive {
-                        AstNode::binary(span, to, AstNode::int(span, 1), BinaryOperator::Add)
+                let (mut pre_nodes, break_node, next_assign_node, loop_item_value, increment_node) =
+                    if let (Some((from, to, inclusive)), Some(direction)) =
+                        (explicit_range, range_direction)
+                    {
+                        let descending = direction < 0;
+
+                        let iter_value = if inclusive {
+                            AstNode::binary(
+                                span,
+                                to,
+                                AstNode::int(span, 1),
+                                if descending {
+                                    BinaryOperator::Sub
+                                } else {
+                                    BinaryOperator::Add
+                                },
+                            )
+                        } else {
+                            to
+                        };
+
+                        let pre_nodes = vec![
+                            AstNode::var_decl(
+                                span,
+                                temp_names.iter.clone(),
+                                VarType::Immutable,
+                                iter_value,
+                                ParserDataType::auto(span),
+                            ),
+                            AstNode::var_decl(
+                                span,
+                                temp_names.idx.clone(),
+                                VarType::Mutable,
+                                from,
+                                ParserDataType::new(span, ParserInnerType::Int),
+                            ),
+                        ];
+
+                        let break_node = if descending {
+                            AstNode::new(
+                                span,
+                                AstNodeType::IfStatement(AstIf {
+                                    comparison: Box::new(IfComparisonType::If(AstNode::new(
+                                        span,
+                                        AstNodeType::ComparisonExpression(AstComparison {
+                                            left: Box::new(idx_node.clone()),
+                                            right: Box::new(iter_node.clone()),
+                                            operator: ComparisonOperator::LesserEqual,
+                                        }),
+                                    ))),
+                                    then: Box::new(AstNode::new_temp_scope(vec![AstNode::new(
+                                        span,
+                                        AstNodeType::Break(AstBreak {
+                                            label: None,
+                                            value: None,
+                                        }),
+                                    )])),
+                                    otherwise: None,
+                                }),
+                            )
+                        } else {
+                            create_for_loop_break_condition(
+                                span,
+                                &temp_names,
+                                &iter_node,
+                                true,
+                                true,
+                            )
+                        };
+
+                        let increment_node = AstNode::assign(
+                            span,
+                            idx_node.clone(),
+                            AstNode::binary(
+                                span,
+                                idx_node.clone(),
+                                AstNode::int(span, 1),
+                                if descending {
+                                    BinaryOperator::Sub
+                                } else {
+                                    BinaryOperator::Add
+                                },
+                            ),
+                        );
+
+                        (
+                            pre_nodes,
+                            break_node,
+                            None,
+                            idx_node.clone(),
+                            increment_node,
+                        )
                     } else {
-                        to
-                    };
-                    (end, from)
-                } else {
-                    (
-                        if is_indexable_loop {
-                            if let AstNodeType::Mut(AstMut { value, .. }) = &range.node_type {
+                        let (iter_value, idx_initial) = (
+                            if is_indexable_loop {
+                                if let AstNodeType::Mut(AstMut { value, .. }) = &range.node_type {
+                                    *value.clone()
+                                } else {
+                                    range.clone()
+                                }
+                            } else if let AstNodeType::Mut(AstMut { value, .. }) = &range.node_type
+                            {
                                 *value.clone()
                             } else {
                                 range.clone()
-                            }
-                        } else if let AstNodeType::Mut(AstMut { value, .. }) = &range.node_type {
-                            *value.clone()
-                        } else {
-                            range.clone()
-                        },
-                        AstNode::int(span, 0),
-                    )
-                };
+                            },
+                            AstNode::int(span, 0),
+                        );
 
-                let mut pre_nodes = Vec::new();
-                pre_nodes.push(AstNode::var_decl(
-                    span,
-                    temp_names.iter.clone(),
-                    if is_indexable_loop {
-                        VarType::Immutable
-                    } else {
-                        VarType::Mutable
-                    },
-                    iter_value,
-                    ParserDataType::auto(span),
-                ));
-
-                if is_indexable_loop {
-                    pre_nodes.push(AstNode::var_decl(
-                        span,
-                        temp_names.idx.clone(),
-                        VarType::Mutable,
-                        idx_initial,
-                        ParserDataType::new(span, ParserInnerType::Int),
-                    ));
-                } else {
-                    pre_nodes.push(AstNode::var_decl(
-                        span,
-                        temp_names.next.clone(),
-                        VarType::Mutable,
-                        AstNode::call(
+                        let mut pre_nodes = Vec::new();
+                        pre_nodes.push(AstNode::var_decl(
                             span,
-                            AstNode::member(span, iter_node.clone(), "next"),
-                            Vec::new(),
-                        ),
-                        ParserDataType::auto(span),
-                    ));
-                }
+                            temp_names.iter.clone(),
+                            if is_indexable_loop {
+                                VarType::Immutable
+                            } else {
+                                VarType::Mutable
+                            },
+                            iter_value,
+                            ParserDataType::auto(span),
+                        ));
 
-                let break_node = create_for_loop_break_condition(
-                    span,
-                    &temp_names,
-                    &iter_node,
-                    is_indexable_loop,
-                    is_count_loop,
-                );
+                        if is_indexable_loop {
+                            pre_nodes.push(AstNode::var_decl(
+                                span,
+                                temp_names.idx.clone(),
+                                VarType::Mutable,
+                                idx_initial,
+                                ParserDataType::new(span, ParserInnerType::Int),
+                            ));
+                        } else {
+                            pre_nodes.push(AstNode::var_decl(
+                                span,
+                                temp_names.next.clone(),
+                                VarType::Mutable,
+                                AstNode::call(
+                                    span,
+                                    AstNode::member(span, iter_node.clone(), "next"),
+                                    Vec::new(),
+                                ),
+                                ParserDataType::auto(span),
+                            ));
+                        }
 
-                let next_assign_node =
-                    create_next_assign_node(span, &temp_names, &iter_node, is_indexable_loop);
+                        let break_node = create_for_loop_break_condition(
+                            span,
+                            &temp_names,
+                            &iter_node,
+                            is_indexable_loop,
+                            is_count_loop,
+                        );
 
-                let loop_item_value = if is_count_loop {
-                    idx_node.clone()
-                } else if is_indexable_loop {
-                    AstNode::new(
-                        span,
-                        AstNodeType::IndexAccess(AstIndex {
-                            base: Box::new(iter_node.clone()),
-                            index: Box::new(idx_node.clone()),
-                            panic: true,
-                        }),
-                    )
-                } else {
-                    AstNode::member(span, next_node.clone(), "Some")
-                };
+                        let next_assign_node = create_next_assign_node(
+                            span,
+                            &temp_names,
+                            &iter_node,
+                            is_indexable_loop,
+                        );
+
+                        let loop_item_value = if is_count_loop {
+                            idx_node.clone()
+                        } else if is_indexable_loop {
+                            AstNode::new(
+                                span,
+                                AstNodeType::IndexAccess(AstIndex {
+                                    base: Box::new(iter_node.clone()),
+                                    index: Box::new(idx_node.clone()),
+                                    panic: true,
+                                }),
+                            )
+                        } else {
+                            AstNode::member(span, next_node.clone(), "Some")
+                        };
+
+                        let increment_node = AstNode::assign(
+                            span,
+                            idx_node.clone(),
+                            AstNode::binary(
+                                span,
+                                idx_node.clone(),
+                                AstNode::int(span, 1),
+                                BinaryOperator::Add,
+                            ),
+                        );
+
+                        (
+                            pre_nodes,
+                            break_node,
+                            next_assign_node,
+                            loop_item_value,
+                            increment_node,
+                        )
+                    };
 
                 let var_name_node = match name {
                     IdentifierOrDestructure::Identifier {
@@ -433,17 +553,6 @@ impl MirLowering for AstLoop {
                         span,
                     },
                 };
-
-                let increment_node = AstNode::assign(
-                    span,
-                    idx_node.clone(),
-                    AstNode::binary(
-                        span,
-                        idx_node.clone(),
-                        AstNode::int(span, 1),
-                        BinaryOperator::Add,
-                    ),
-                );
 
                 let mut inner_instructions = vec![break_node, var_name_node];
 

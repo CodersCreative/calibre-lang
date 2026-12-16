@@ -189,9 +189,55 @@ impl<'a> PrattParser {
                     .or_not(),
             );
 
+        let slice_range = data
+            .stmt
+            .clone()
+            .or_not()
+            .then(
+                select! {
+                    Token::Range => false,
+                    Token::InclusiveRange => true,
+                }
+                .padded_by(potential_new_line()),
+            )
+            .then(data.stmt.clone().or_not())
+            .padded_by(potential_new_line())
+            .try_map(|((from, inclusive), to), span| {
+                if inclusive && to.is_none() {
+                    return Err(Rich::custom(span, "inclusive range requires an end bound"));
+                }
+
+                Ok(AstNode::new(
+                    span.into(),
+                    AstNodeType::RangeDeclaration(AstRange {
+                        from: from.map(Box::new),
+                        to: to.map(Box::new),
+                        inclusive,
+                    }),
+                ))
+            });
+
         let index = data
             .stmt
             .clone()
+            .then(just(Token::Range).then(data.stmt.clone().or_not()).or_not())
+            .map(|(base, suffix)| {
+                let sp = base.span;
+                match suffix {
+                    Some((_, rhs)) => AstNode::new(
+                        sp,
+                        AstNodeType::RangeDeclaration(AstRange {
+                            from: Some(Box::new(base)),
+                            to: rhs.map(Box::new),
+                            inclusive: false,
+                        }),
+                    ),
+                    None => base,
+                }
+            });
+
+        let index = index
+            .or(slice_range)
             .padded_by(potential_new_line())
             .delimited_by(just(Token::LeftSquare), just(Token::RightSquare))
             .then(select! {Token::Not => ()}.or_not())
@@ -366,8 +412,8 @@ impl<'a> PrattParser {
                     AstNode::new(
                         span.into(),
                         AstNodeType::RangeDeclaration(AstRange {
-                            from: Box::new(l),
-                            to: Box::new(r),
+                            from: Some(Box::new(l)),
+                            to: Some(Box::new(r)),
                             inclusive,
                         }),
                     )

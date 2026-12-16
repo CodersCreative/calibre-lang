@@ -11,6 +11,7 @@ use cranelift::codegen::{
     FxHashMap,
     ir::{InstBuilder, MachMemFlags, types},
 };
+use cranelift::prelude::IntCC;
 use cranelift_module::Module;
 use std::error::Error;
 
@@ -378,7 +379,20 @@ impl CraneliftTranslation for LirRange {
         let to = (*self.to).translate(translator, Some(MirDataType::Int))?;
 
         let from = translator.convert_to_i64(from)?;
-        let to = translator.convert_to_i64(to)?;
+        let mut to = translator.convert_to_i64(to)?;
+
+        if self.inclusive {
+            let is_descending = translator
+                .builder
+                .ins()
+                .icmp(IntCC::SignedLessThan, to, from);
+
+            let neg_one = translator.int_const(-1);
+            let one = translator.int_const(1);
+            let step = translator.builder.ins().select(is_descending, neg_one, one);
+
+            to = translator.builder.ins().iadd(to, step);
+        }
 
         let field_count = translator.int_const(2);
         let range = translator.runtime_call("calibre_gc_alloc_aggregate", &[field_count])?;

@@ -101,7 +101,7 @@ impl VMEvaluation for VMRange {
                 RuntimeValue::List(v) => Ok(v.0.len() as isize),
                 RuntimeValue::Aggregate(_, v) => Ok(v.as_ref().0.0.len() as isize),
                 RuntimeValue::Str(v) => Ok(v.len() as isize),
-                RuntimeValue::Range(from, to) => Ok((to - from).max(0)),
+                RuntimeValue::Range(from, to) => Ok((to - from).unsigned_abs() as isize),
                 other => Err(RuntimeError::ExpectedNumericFound {
                     found: Box::new(other),
                 }),
@@ -112,7 +112,8 @@ impl VMEvaluation for VMRange {
         let to = as_range_bound(to)?;
 
         let range = if self.inclusive {
-            RuntimeValue::Range(from, to + 1)
+            let step = if to >= from { 1 } else { -1 };
+            RuntimeValue::Range(from, to + step)
         } else {
             RuntimeValue::Range(from, to)
         };

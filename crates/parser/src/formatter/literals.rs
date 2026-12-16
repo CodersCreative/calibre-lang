@@ -288,9 +288,15 @@ impl AstFormatting for AstRange {
     fn narrow_format(&self, formatter: &mut Formatter) -> String {
         format!(
             "{}..{}{}",
-            self.from.format(formatter),
+            self.from
+                .as_ref()
+                .map(|x| x.format(formatter))
+                .unwrap_or_default(),
             if self.inclusive { "=" } else { "" },
-            self.to.format(formatter)
+            self.to
+                .as_ref()
+                .map(|x| x.format(formatter))
+                .unwrap_or_default()
         )
     }
 }

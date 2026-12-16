@@ -794,8 +794,8 @@ impl From<MiddleNodeType> for AstNodeType {
                     .map(|otherwise| Box::new((*otherwise).into())),
             }),
             MiddleNodeType::RangeDeclaration(value) => AstNodeType::RangeDeclaration(AstRange {
-                from: Box::new((*value.from).into()),
-                to: Box::new((*value.to).into()),
+                from: Some(Box::new((*value.from).into())),
+                to: Some(Box::new((*value.to).into())),
                 inclusive: value.inclusive,
             }),
             MiddleNodeType::LoopDeclaration(value) => AstNodeType::LoopDeclaration(AstLoop {

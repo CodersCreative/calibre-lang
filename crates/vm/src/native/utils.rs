@@ -130,7 +130,13 @@ pub fn resolve_uint(env: &VM, value: RuntimeValue) -> Result<usize, RuntimeError
 #[inline]
 pub fn resolve_range(env: &VM, value: RuntimeValue) -> Result<Range<isize>, RuntimeError> {
     Ok(match env.resolve_value(value)? {
-        RuntimeValue::Range(from, to) => from..to,
+        RuntimeValue::Range(from, to) => {
+            if to > from {
+                from..to
+            } else {
+                (to + 1)..(from + 1)
+            }
+        }
         v => {
             return Err(RuntimeError::UnexpectedTypeInConversion {
                 value: Box::new(v),

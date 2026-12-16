@@ -99,20 +99,22 @@ impl RuntimeValue {
                     .map(|slot| ValueSlot::new(RuntimeValue::GcRef(slot)))
             }
             RuntimeValue::Range(start, end) => {
-                let len = (end - start).max(0).cast_unsigned();
+                let step = if *end < *start { -1 } else { 1 };
+                let len = (*end - *start).unsigned_abs();
+
                 match index {
                     RuntimeValue::Range(slice_start, slice_end) => {
                         resolve_slice_range(len, *slice_start, *slice_end).map(|(s, e)| {
                             ValueSlot::new(RuntimeValue::Range(
-                                start + s as isize,
-                                start + e as isize,
+                                start + s as isize * step,
+                                start + e as isize * step,
                             ))
                         })
                     }
                     other => {
                         let resolved = resolve_element_index(len, other)?;
                         resolved.map(|i| {
-                            let num = start + i as isize;
+                            let num = start + i as isize * step;
                             ValueSlot::new(RuntimeValue::Int(num))
                         })
                     }

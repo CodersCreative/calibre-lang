@@ -1018,8 +1018,8 @@ impl MirDataType {
             MirDataType::Range => Some(AstNode::new(
                 span,
                 AstNodeType::RangeDeclaration(AstRange {
-                    from: Box::new(AstNode::int(span, 0)),
-                    to: Box::new(AstNode::int(span, 0)),
+                    from: Some(Box::new(AstNode::int(span, 0))),
+                    to: Some(Box::new(AstNode::int(span, 0))),
                     inclusive: true,
                 }),
             )),
@@ -1142,6 +1142,10 @@ impl MirDataType {
 
     pub fn is_result(&self) -> bool {
         matches!(self, Self::Result { .. })
+    }
+
+    pub fn is_range(&self) -> bool {
+        matches!(self, Self::Range { .. })
     }
 
     pub fn is_option(&self) -> bool {

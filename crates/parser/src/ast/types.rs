@@ -509,8 +509,8 @@ impl ParserDataType {
             ParserInnerType::Range => Some(AstNode::new(
                 self.span,
                 AstNodeType::RangeDeclaration(AstRange {
-                    from: Box::new(AstNode::int(self.span, 0)),
-                    to: Box::new(AstNode::int(self.span, 0)),
+                    from: Some(Box::new(AstNode::int(self.span, 0))),
+                    to: Some(Box::new(AstNode::int(self.span, 0))),
                     inclusive: true,
                 }),
             )),

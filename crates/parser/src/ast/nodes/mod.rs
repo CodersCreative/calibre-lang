@@ -152,8 +152,8 @@ impl AstNode {
         AstNode::new(
             span,
             AstNodeType::RangeDeclaration(AstRange {
-                from: Box::new(AstNode::int(span, value.start)),
-                to: Box::new(AstNode::int(span, value.end)),
+                from: Some(Box::new(AstNode::int(span, value.start))),
+                to: Some(Box::new(AstNode::int(span, value.end))),
                 inclusive: false,
             }),
         )
@@ -966,8 +966,8 @@ impl Substitutable for AstNodeType {
                 to,
                 inclusive,
             }) => Self::RangeDeclaration(AstRange {
-                from: Box::new(from.substitute(subst)),
-                to: Box::new(to.substitute(subst)),
+                from: from.map(|x| Box::new(x.substitute(subst))),
+                to: to.map(|x| Box::new(x.substitute(subst))),
                 inclusive,
             }),
             Self::Mut(AstMut { value }) => Self::Mut(AstMut {

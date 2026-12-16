@@ -2,4 +2,15 @@
 const main := fn => {
 	let mut values : gen:<int> = (0..10) as! gen:<int>;
 	print(values.next());
+
+	for i in 0..3 => print(i);
+	print();
+
+	for i in 3..0 => print(i);
+	print();
+
+	for i in 3..=0 => print(i);
+	print();
+	
+	for i in 0..=2 => print(i);
 };

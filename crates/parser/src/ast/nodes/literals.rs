@@ -29,8 +29,8 @@ pub struct AstTuple {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AstRange {
-    pub from: Box<AstNode>,
-    pub to: Box<AstNode>,
+    pub from: Option<Box<AstNode>>,
+    pub to: Option<Box<AstNode>>,
     pub inclusive: bool,
 }
 

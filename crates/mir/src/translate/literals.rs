@@ -694,13 +694,28 @@ impl MirLowering for AstRange {
             .lower(env, scope, span, None);
         }
 
-        let from = self
-            .from
-            .lower_or_empty(env, scope, span, Some(MirDataType::Int));
+        let open_bound = || {
+            MiddleErr::At(
+                span,
+                Box::new(MiddleErr::CannotInferFromExpression(
+                    "open range bound is only allowed in slices".to_string(),
+                )),
+            )
+        };
 
-        let to = self
-            .to
-            .lower_or_empty(env, scope, span, Some(MirDataType::Int));
+        let from = self.from.ok_or_else(open_bound)?.lower_or_empty(
+            env,
+            scope,
+            span,
+            Some(MirDataType::Int),
+        );
+
+        let to = self.to.ok_or_else(open_bound)?.lower_or_empty(
+            env,
+            scope,
+            span,
+            Some(MirDataType::Int),
+        );
 
         if env.context.type_check {
             let from_type = from.mir_type_of(env, scope, span);

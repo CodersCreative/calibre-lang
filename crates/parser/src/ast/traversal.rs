@@ -384,8 +384,8 @@ pub trait NodeVisitor {
                 to,
                 inclusive,
             }) => AstNodeType::RangeDeclaration(AstRange {
-                from: Box::new(self.visit(*from)),
-                to: Box::new(self.visit(*to)),
+                from: from.map(|x| Box::new(self.visit(*x))),
+                to: to.map(|x| Box::new(self.visit(*x))),
                 inclusive,
             }),
             AstNodeType::IterExpression(AstIter {

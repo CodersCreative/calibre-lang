@@ -16,10 +16,12 @@ use calibre_parser::{
         Operator,
         idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
-            AstNode, AstNodeType,
+            AstNode, AstNodeType, VarType,
             access::{AstField, AstIdentifier, AstIndex, AstScope},
+            functions::CallArg,
             literals::{AstEnum, AstRange},
         },
+        types::ParserDataType,
     },
 };
 use tracing::instrument;
@@ -530,8 +532,8 @@ impl MiddleEnvironment {
 
     fn range_len(&mut self, scope: ScopeId, index: &AstNode) -> Option<usize> {
         let AstNodeType::RangeDeclaration(AstRange {
-            from,
-            to,
+            from: Some(from),
+            to: Some(to),
             inclusive,
         }) = &index.node_type
         else {
@@ -545,7 +547,7 @@ impl MiddleEnvironment {
             return None;
         }
 
-        let len = to - from + isize::from(*inclusive);
+        let len = (to - from).unsigned_abs() as isize + isize::from(*inclusive);
         usize::try_from(len).ok()
     }
 }
@@ -563,6 +565,57 @@ impl MirLowering for AstIndex {
             && let AstNodeType::IndexAccess(x) = &mut self.base.node_type
         {
             x.panic = true
+        }
+
+        if let AstNodeType::RangeDeclaration(AstRange {
+            from,
+            to,
+            inclusive,
+        }) = &self.index.node_type
+            && (from.is_none() || to.is_none())
+        {
+            let from = from
+                .as_ref()
+                .map(|x| (**x).clone())
+                .unwrap_or_else(|| AstNode::int(span, 0));
+
+            let to = to.as_ref().map(|x| (**x).clone()).unwrap_or_else(|| {
+                AstNode::call(
+                    span,
+                    AstNode::identifier(span, "len"),
+                    vec![CallArg::Value((*self.base).clone())],
+                )
+            });
+
+            let temp = PotentialDollarIdentifier::new(span, env.context.get_temp("slice_base"));
+
+            let index = AstNode::new(
+                span,
+                AstNodeType::IndexAccess(AstIndex {
+                    base: Box::new(AstNode::identifier(span, &temp)),
+                    index: Box::new(AstNode::new(
+                        span,
+                        AstNodeType::RangeDeclaration(AstRange {
+                            from: Some(Box::new(from)),
+                            to: Some(Box::new(to)),
+                            inclusive: *inclusive,
+                        }),
+                    )),
+                    panic: self.panic,
+                }),
+            );
+
+            return AstNode::new_temp_scope(vec![
+                AstNode::var_decl(
+                    span,
+                    temp,
+                    VarType::Immutable,
+                    (*self.base).clone(),
+                    ParserDataType::auto(span),
+                ),
+                index,
+            ])
+            .lower(env, scope, span, data_type);
         }
 
         if let Some(overloaded) = env.handle_operator_overloads(

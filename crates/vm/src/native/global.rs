@@ -233,7 +233,7 @@ impl NativeFunction for Len {
             match env.resolve_value(pop_or_null(&mut args))? {
                 RuntimeValue::List(data) => data.0.len(),
                 RuntimeValue::Aggregate(_, data) => data.as_ref().0.0.len(),
-                RuntimeValue::Range(from, to) => (to - from).max(0).unsigned_abs(),
+                RuntimeValue::Range(from, to) => (to - from).unsigned_abs(),
                 RuntimeValue::Str(x) => x.len(),
                 RuntimeValue::Null => 0,
                 RuntimeValue::HashMap(map) => map.map.lock().map(|m| m.len()).unwrap_or(0),
