@@ -10,6 +10,9 @@
 
 impl<T> list:<T> {
 	@pure
+	const default := fn -> list:<T> => return list:<T>[];
+
+	@pure
 	const len := fn(self : list:<T>) -> uint => return len(self);
 
 	@pure

@@ -1,6 +1,8 @@
 use crate::instructions::{VMInstruction, registers::VMCopy};
 use calibre_lir::{
-    Key, MirDataType, MirFieldTag, TypeKey, VariableKey, ast::{BlockId, LirLiteral}, environment::{LirFunctionParam, LirGlobal, LirRegistry, LirTypeKind},
+    Key, MirDataType, MirFieldTag, TypeKey, VariableKey,
+    ast::{BlockId, LirLiteral},
+    environment::{LirFunctionParam, LirGlobal, LirRegistry, LirTypeKind},
 };
 use calibre_parser::ast::idents::ParserText;
 use calibre_parser::{Span, ast::nodes::VarType};
@@ -37,12 +39,47 @@ pub struct VMMemberInfo {
     pub tags: Vec<VMTag>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VMTypeKind {
+    Struct,
+    Enum,
+    ErrorSet,
+    Other,
+}
+
+impl From<LirTypeKind> for VMTypeKind {
+    fn from(value: LirTypeKind) -> Self {
+        match value {
+            LirTypeKind::Struct => Self::Struct,
+            LirTypeKind::Enum => Self::Enum,
+            LirTypeKind::ErrorSet => Self::ErrorSet,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VMTypeInfo {
     pub name: String,
-    pub kind: LirTypeKind,
+    pub kind: VMTypeKind,
     pub type_key: TypeKey,
     pub members: Vec<VMMemberInfo>,
+}
+
+impl VMTypeInfo {
+    pub fn synthetic(name: &str, kind: VMTypeKind, type_key: TypeKey) -> VMTypeInfo {
+        VMTypeInfo {
+            name: name.to_string(),
+            kind,
+            type_key,
+            members: Vec::new(),
+        }
+    }
+
+    pub fn matches_name(&self, name: &str) -> bool {
+        self.name == name
+            || self.type_key.name().as_str() == name
+            || self.name.rsplit("::").next() == Some(name)
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -55,6 +92,12 @@ pub struct VMRegistry {
     pub native_aliases: UstrMap<Ustr>,
     #[serde(default)]
     pub scope_to_file: FxHashMap<NodeId, Ustr>,
+}
+
+impl VMRegistry {
+    pub fn registered_type(&self, key: &TypeKey) -> Option<VMTypeInfo> {
+        self.types.get(&key.get_type_id()).cloned()
+    }
 }
 
 impl Display for VMRegistry {
@@ -97,7 +140,7 @@ impl From<LirRegistry> for VMRegistry {
                     key.get_type_id(),
                     VMTypeInfo {
                         name: key.to_string(),
-                        kind,
+                        kind: kind.into(),
                         type_key: key.clone(),
                         members: info
                             .members

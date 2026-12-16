@@ -1,5 +1,5 @@
 use super::*;
-use calibre_bytecode::VMLiteral;
+use calibre_bytecode::{VMLiteral, VMTypeInfo};
 use calibre_lir::MirDataType;
 use calibre_lir::{TypeKey, VariableKey};
 use ustr::Ustr;
@@ -322,5 +322,52 @@ impl VM {
     ) -> Result<&'a TypeKey, RuntimeError> {
         let idx = self.checked_local_type_idx(block, idx)?;
         Ok(&block.local_types[idx])
+    }
+
+    pub fn find_type_info(&self, name: &str) -> Option<VMTypeInfo> {
+        let mut exact = self
+            .registry
+            .types
+            .values()
+            .filter(|info| info.name == name || info.type_key.to_string() == name)
+            .cloned()
+            .collect::<Vec<_>>();
+
+        exact.sort_by(|a, b| a.name.cmp(&b.name));
+
+        if let Some(info) = exact.into_iter().next() {
+            return Some(info);
+        }
+
+        let mut matches = self
+            .registry
+            .types
+            .values()
+            .filter(|info| info.matches_name(name))
+            .cloned()
+            .collect::<Vec<_>>();
+
+        matches.sort_by(|a, b| a.name.cmp(&b.name));
+
+        if matches.len() == 1 {
+            matches.pop()
+        } else {
+            None
+        }
+    }
+
+    pub fn internal_type_key(&self, suffix: &str) -> Option<TypeKey> {
+        let suffix = format!("::{suffix}");
+
+        self.registry
+            .types
+            .values()
+            .filter(|info| {
+                info.name == suffix.trim_start_matches(':')
+                    || info.name.ends_with(&suffix)
+                    || info.type_key.to_string() == suffix.trim_start_matches(':')
+            })
+            .min_by(|a, b| a.name.cmp(&b.name))
+            .map(|info| info.type_key.clone())
     }
 }

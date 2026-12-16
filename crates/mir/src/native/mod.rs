@@ -225,7 +225,6 @@ impl MiddleEnvironment {
 
         add("option", true);
         add("result", true);
-        add("traits", true);
         add("str", true);
         add("time", true);
         add("math", true);
@@ -247,6 +246,7 @@ impl MiddleEnvironment {
         add("net", false);
         add("compression", false);
         add("json", false);
+        add("reflect", true);
         add("database", false);
     }
 

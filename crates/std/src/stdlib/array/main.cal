@@ -20,6 +20,9 @@
 
 impl<T, N> T:<N> {
 	@pure
+	const default := fn -> Self => return [T.default() for N] as! T:<N>;
+
+	@pure
 	const len := fn(self : T:<N>) -> uint => return len(self);
 
 	@pure

@@ -1120,6 +1120,74 @@ impl ParserDataType {
                     ],
                     ParserInnerType::Null,
                 ),
+                (
+                    "reflect.type_of_value",
+                    vec![ParserInnerType::Dynamic],
+                    ParserInnerType::Host,
+                ),
+                (
+                    "reflect.type_named_value",
+                    vec![ParserInnerType::Str],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Host))),
+                ),
+                (
+                    "reflect.type_name_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Str,
+                ),
+                (
+                    "reflect.type_kind_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Str,
+                ),
+                (
+                    "reflect.type_fields_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::List(
+                        Box::new(Self::native_type(ParserInnerType::Dynamic)),
+                    )))),
+                ),
+                (
+                    "reflect.type_field_value",
+                    vec![ParserInnerType::Host, ParserInnerType::Str],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Dynamic))),
+                ),
+                (
+                    "reflect.type_variants_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::List(
+                        Box::new(Self::native_type(ParserInnerType::Dynamic)),
+                    )))),
+                ),
+                (
+                    "reflect.type_new_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Dynamic))),
+                ),
+                (
+                    "reflect.field_get_value",
+                    vec![ParserInnerType::Dynamic, ParserInnerType::Str],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Dynamic))),
+                ),
+                (
+                    "reflect.field_set_value",
+                    vec![
+                        ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::Dynamic))),
+                        ParserInnerType::Str,
+                        ParserInnerType::Dynamic,
+                    ],
+                    ParserInnerType::Bool,
+                ),
+                (
+                    "reflect.enum_variant_value",
+                    vec![ParserInnerType::Dynamic],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Str))),
+                ),
+                (
+                    "reflect.enum_payload_value",
+                    vec![ParserInnerType::Dynamic],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Dynamic))),
+                ),
                 #[cfg(feature = "native")]
                 (
                     "database.sqlite_connect",

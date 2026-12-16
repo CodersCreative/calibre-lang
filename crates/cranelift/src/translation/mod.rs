@@ -2,7 +2,7 @@ use crate::natives::{Natives, build_native_mapping};
 use crate::values::{CompiledValue, CraneliftTypes};
 use crate::{Functions, Globals, RuntimeFunctions};
 use calibre_lir::ast::{BlockId, LirLiteral, LirNodeType, LirTerminator};
-use calibre_lir::environment::{LirFunction, LirRegistry, LirType, LirTypeKind};
+use calibre_lir::environment::{LirFunction, LirRegistry, LirTypeKind};
 use calibre_lir::{MirDataType, TypeKey};
 use calibre_mir::symbols::VariableKey;
 use calibre_parser::ast::nodes::VarType;

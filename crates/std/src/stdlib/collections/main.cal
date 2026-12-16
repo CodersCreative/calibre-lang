@@ -31,6 +31,10 @@ type HashSet:<T> := struct { inner : host };
 
 impl<K, V> HashMap:<K, V> {
 	@pure
+	const default := fn -> HashMap:<K, V> =>
+		return HashMap:<K, V> { inner : hashmap_new(list:<<K, V>>[]) };
+
+	@pure
 	const new := fn(entries : list:<<K, V>>) -> HashMap:<K, V> =>
 		return HashMap:<K, V> { inner : hashmap_new(entries) };
 
@@ -75,6 +79,10 @@ impl<K, V> HashMap:<K, V> {
 };
 
 impl<T> HashSet:<T> {
+	@pure
+	const default := fn -> HashSet:<T> =>
+		return HashSet:<T> { inner : hashset_new(list:<T>[]) };
+
 	@pure
 	const new := fn(entries : list:<T>) -> HashSet:<T> =>
 		return HashSet:<T> { inner : hashset_new(entries) };

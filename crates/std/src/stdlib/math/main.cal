@@ -62,6 +62,8 @@ const format_digits := fn(mut value base : uint, digits : str) -> str => {
 
 @pure
 impl int {
+	const default := fn -> int => return 0;
+
 	const min := fn(a b : int) -> int => {
 		if a < b => return a else => return b;
 	};
@@ -228,6 +230,8 @@ impl int {
 
 @pure
 impl uint {
+	const default := fn -> uint => return 0u;
+
 	const min := fn(a b : uint) -> uint => {
 		if a < b => return a else => return b;
 	};
@@ -332,6 +336,8 @@ impl uint {
 
 @pure
 impl byte {
+	const default := fn -> byte => return 0b;
+
 	const from_hex := fn(text : str) -> byte? => {
 		let value := try uint.from_hex(text) => return none;
 		if value > 255u => return none;
@@ -361,6 +367,8 @@ impl byte {
 
 @pure
 impl char {
+	const default := fn -> char => return '\0';
+
 	const from_hex := fn(text : str) -> char? => {
 		let value := try uint.from_hex(text) => return none;
 		if value > 255u => return none;
@@ -390,6 +398,8 @@ impl char {
 
 @pure
 impl float {
+	const default := fn -> float => return 0f;
+
 	const min := fn(a b : float) -> float => {
 		if a < b => return a else => return b;
 	};

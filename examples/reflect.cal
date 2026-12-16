@@ -1,0 +1,71 @@
+import * from std::reflect;
+
+type Unit := enum {
+	@tag("unit", "cm")
+	Centimeters : int,
+	@tag
+	Grams : int
+};
+
+type Person := struct {
+	@tag("json", "name") @get
+	name : str,
+	@tag("unit", "years") @set
+	age : int
+};
+
+const main := fn => {
+	let mut person := Person { name : "Ada", age : 36 };
+	let person_type := type_of(person);
+
+	print(person_type.name());
+	print(person_type.kind());
+	print(person_type.is_struct());
+
+	match person_type.fields() {
+		.Some : let fields => {
+			for field in fields => {
+				print(field.name & " : " & field.type_name);
+				for tag in field.tags =>
+					print("\t@" & tag.name & " " & tag.args.join(","));
+			};
+		},
+		_ => print("missing fields")
+	};
+
+	match Type.from_name("Person") {
+		.Some : let named => print("named=" & named.name()),
+		_ => print("missing named type")
+	};
+
+	match field_get(person, "name") {
+		.Some : let value => print("field=" & value),
+		_ => print("missing field value")
+	};
+
+	print("set=" & field_set(person, "age", 37));
+	print("age=" & person.age);
+
+	let unit := Unit.Centimeters : 5;
+	let unit_type := type_of(unit);
+
+	print(unit_type.name());
+	print(unit_type.kind());
+	print(enum_variant(unit));
+
+	match enum_payload(unit) {
+		.Some : let payload => print("payload=" & payload),
+		_ => print("missing payload")
+	};
+
+	match unit_type.variants() {
+		.Some : let variants => {
+			for variant in variants => {
+				print(variant.name & " : " & variant.payload_type);
+				for tag in variant.tags =>
+					print("\t@" & tag.name & " " & tag.args.join(", "));
+			};
+		},
+		_ => print("missing variants")
+	};
+};

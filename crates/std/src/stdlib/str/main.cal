@@ -43,6 +43,9 @@ impl char {
 
 impl str {
 	@pure
+	const default := fn -> str => return "";
+
+	@pure
 	const len := fn(self : str) -> uint => return len(self);
 
 	@pure

@@ -111,7 +111,6 @@ impl<'a> From<&'a LirType> for LirTypeKind {
     }
 }
 
-
 impl<'a> From<&'a MiddleTypeDefType> for LirType {
     fn from(value: &'a MiddleTypeDefType) -> Self {
         match value {

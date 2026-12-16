@@ -10,7 +10,7 @@ use crate::{
     },
 };
 use astro_float::{BigFloat, Consts, RoundingMode};
-use calibre_bytecode::{Reg, VMLiteral};
+use calibre_bytecode::{Reg, VMLiteral, VMTypeInfo, VMTypeKind};
 use calibre_lir::{TypeImplKey, TypeKey, VariableKey, ast::BlockId};
 use calibre_parser::ast::ObjectMap;
 use dumpster::sync::Gc;
@@ -405,6 +405,84 @@ impl RuntimeValue {
         }
     }
 
+    pub fn type_info(self, env: &VM) -> Result<VMTypeInfo, RuntimeError> {
+        let value = env.resolve_value(self)?;
+
+        Ok(match value {
+            RuntimeValue::Aggregate(Some(key), _) => {
+                env.registry.registered_type(&key).unwrap_or_else(|| {
+                    VMTypeInfo::synthetic(&key.to_string(), VMTypeKind::Struct, key)
+                })
+            }
+            RuntimeValue::Aggregate(None, _) => {
+                VMTypeInfo::synthetic("tuple", VMTypeKind::Other, TypeKey::from("tuple"))
+            }
+            RuntimeValue::Enum(key, _, _) => env
+                .registry
+                .registered_type(&key)
+                .unwrap_or_else(|| VMTypeInfo::synthetic(&key.to_string(), VMTypeKind::Enum, key)),
+            RuntimeValue::List(_) => {
+                VMTypeInfo::synthetic("list", VMTypeKind::Other, TypeKey::from("list"))
+            }
+            RuntimeValue::Option(_) => {
+                VMTypeInfo::synthetic("option", VMTypeKind::Other, TypeKey::from("option"))
+            }
+            RuntimeValue::Result(_) => {
+                VMTypeInfo::synthetic("result", VMTypeKind::Other, TypeKey::from("result"))
+            }
+            RuntimeValue::HashMap(_) => {
+                VMTypeInfo::synthetic("hashmap", VMTypeKind::Other, TypeKey::from("hashmap"))
+            }
+            RuntimeValue::HashSet(_) => {
+                VMTypeInfo::synthetic("hashset", VMTypeKind::Other, TypeKey::from("hashset"))
+            }
+            RuntimeValue::Function { .. } | RuntimeValue::NativeFunction(_) => {
+                VMTypeInfo::synthetic("function", VMTypeKind::Other, TypeKey::from("function"))
+            }
+            RuntimeValue::Host(_) => {
+                VMTypeInfo::synthetic("host", VMTypeKind::Other, TypeKey::from("host"))
+            }
+            RuntimeValue::Bool(_) => {
+                VMTypeInfo::synthetic("bool", VMTypeKind::Other, TypeKey::from("bool"))
+            }
+            RuntimeValue::Int(_) => {
+                VMTypeInfo::synthetic("int", VMTypeKind::Other, TypeKey::from("int"))
+            }
+            RuntimeValue::UInt(_) => {
+                VMTypeInfo::synthetic("uint", VMTypeKind::Other, TypeKey::from("uint"))
+            }
+            RuntimeValue::Byte(_) => {
+                VMTypeInfo::synthetic("byte", VMTypeKind::Other, TypeKey::from("byte"))
+            }
+            RuntimeValue::Float(_) => {
+                VMTypeInfo::synthetic("float", VMTypeKind::Other, TypeKey::from("float"))
+            }
+            RuntimeValue::Big(_) => {
+                VMTypeInfo::synthetic("big", VMTypeKind::Other, TypeKey::from("big"))
+            }
+            RuntimeValue::Str(_) => {
+                VMTypeInfo::synthetic("str", VMTypeKind::Other, TypeKey::from("str"))
+            }
+            RuntimeValue::Char(_) => {
+                VMTypeInfo::synthetic("char", VMTypeKind::Other, TypeKey::from("char"))
+            }
+            RuntimeValue::Range(_, _) => {
+                VMTypeInfo::synthetic("range", VMTypeKind::Other, TypeKey::from("range"))
+            }
+            RuntimeValue::Ptr(_) => {
+                VMTypeInfo::synthetic("ptr", VMTypeKind::Other, TypeKey::from("ptr"))
+            }
+            RuntimeValue::Null => {
+                VMTypeInfo::synthetic("null", VMTypeKind::Other, TypeKey::from("null"))
+            }
+            other => VMTypeInfo::synthetic(
+                &format!("{other:?}"),
+                VMTypeKind::Other,
+                TypeKey::from("dynamic"),
+            ),
+        })
+    }
+
     pub fn from_vm_literal(value: VMLiteral, cc: &mut Consts) -> Self {
         match value {
             VMLiteral::Bool(x) => Self::Bool(x),
@@ -529,6 +607,18 @@ impl RuntimeValue {
         }
 
         None
+    }
+
+    pub fn aggregate(type_key: Option<TypeKey>, fields: Vec<(&str, RuntimeValue)>) -> RuntimeValue {
+        RuntimeValue::Aggregate(
+            type_key,
+            Arc::new(GcMap::new(ObjectMap(
+                fields
+                    .into_iter()
+                    .map(|(name, value)| (Ustr::from(name), value))
+                    .collect::<Vec<_>>(),
+            ))),
+        )
     }
 
     pub fn enum_value(key: TypeKey, variant: usize, payload: Option<RuntimeValue>) -> RuntimeValue {

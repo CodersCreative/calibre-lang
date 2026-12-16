@@ -11,6 +11,6 @@ const main := fn => {
 
 	for i in 3..=0 => print(i);
 	print();
-	
+
 	for i in 0..=2 => print(i);
 };

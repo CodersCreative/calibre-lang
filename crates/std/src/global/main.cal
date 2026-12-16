@@ -1,3 +1,7 @@
+impl null {
+	const default := fn => return null;
+};
+
 type Package := struct {
 	name version description license repository homepage src root : str
 };

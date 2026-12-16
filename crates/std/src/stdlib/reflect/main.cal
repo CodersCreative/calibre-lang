@@ -1,0 +1,67 @@
+type Tag := struct { name : str, args : list:<str> };
+
+type Field := struct { name type_name : str, tags : list:<Tag> };
+
+type Variant := struct { name payload_type : str, tags : list:<Tag> };
+
+type Type := struct { inner : host };
+
+@pure
+const type_of := fn(value : dyn) -> Type =>
+	return Type { inner : type_of_value(value) };
+
+@pure
+const field_get :=
+	fn(value : dyn, name : str) -> dyn? => return field_get_value(value, name);
+
+const field_set := fn(value : dyn.mut, name : str, field : dyn) -> bool =>
+	return field_set_value(value, name, field);
+
+@pure
+const enum_variant :=
+	fn(value : dyn) -> str? => return enum_variant_value(value);
+
+@pure
+const enum_payload :=
+	fn(value : dyn) -> dyn? => return enum_payload_value(value);
+
+impl Type {
+	const new := fn(self : Type) -> dyn? => return type_new_value(self.inner);
+
+	@pure
+	const from_name := fn(name : str) -> Type? => match type_named_value(name) {
+		.Some : let inner => return some(Type { inner }),
+		.None => return none
+	};
+
+	@pure
+	const name := fn(self : Type) -> str => return type_name_value(self.inner);
+
+	@pure
+	const kind := fn(self : Type) -> str => return type_kind_value(self.inner);
+
+	@pure
+	const is_kind :=
+		fn(self : Type, kind : str) -> bool => return self.kind() = kind;
+
+	@pure
+	const is_struct := fn(self : Type) -> bool => return self.is_kind("struct");
+
+	@pure
+	const is_enum := fn(self : Type) -> bool => return self.is_kind("enum");
+
+	@pure
+	const is_error := fn(self : Type) -> bool => return self.is_kind("error");
+
+	@pure
+	const fields :=
+		fn(self : Type) -> list:<Field>? => return type_fields_value(self.inner);
+
+	@pure
+	const field := fn(self : Type, name : str) -> Field? =>
+		return type_field_value(self.inner, name);
+
+	@pure
+	const variants :=
+		fn(self : Type) -> list:<Variant>? => return type_variants_value(self.inner);
+};

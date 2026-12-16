@@ -12,6 +12,9 @@
 
 impl<T> T? {
 	@pure
+	const default := fn -> T? => return none;
+
+	@pure
 	const is_some := fn(self : T?) -> bool => match self {
 		.Some : _ => return true,
 		.None => return false

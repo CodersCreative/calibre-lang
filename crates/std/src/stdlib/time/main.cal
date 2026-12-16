@@ -1,4 +1,6 @@
 type DateTime := struct { ms : uint };
+
+@default
 type Duration := struct { ms : uint };
 
 type DateParts := struct {
@@ -147,6 +149,8 @@ impl DateParts {
 	return DateTime { ms : self.ms - duration.ms };
 
 impl DateTime {
+	const default := fn -> Self => return DateTime { ms : unix_now() };
+
 	@pure
 	const from_unix_duration :=
 		fn(duration : Duration) -> DateTime => return DateTime { ms : duration.ms };
