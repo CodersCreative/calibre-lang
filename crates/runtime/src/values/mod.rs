@@ -1,9 +1,9 @@
 use crate::{
     gc::{GC_HEAP, GC_STATS, GcHeader, SendPtr, gc_header_at, gc_index_insert},
     native::{calibre_panic, collections::HostHashMap, json::HostJsonValue},
-    registry::{RuntimeTypeInfo, ensure_type_name},
+    registry::{RuntimeTypeInfo, RuntimeTypeKind, ensure_type_name},
     values::{
-        aggregate::GcAggregate,
+        aggregate::{GcAggregate, calibre_dyn_box},
         convert::ptr_heap_get,
         enums::{calibre_option_some, calibre_result_err, calibre_result_ok},
         host::GcHost,
@@ -126,6 +126,15 @@ pub extern "C" fn calibre_deref(val: *mut Value) -> i64 {
         return 0;
     }
     unsafe { i64::from((*val).clone()) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_deref_dyn(val: i64) -> i64 {
+    if val != 0 && gc_header_at(val as usize).is_some() {
+        return val;
+    }
+
+    calibre_deref(val as *mut Value)
 }
 
 #[unsafe(no_mangle)]
@@ -347,6 +356,88 @@ impl From<&Value> for ValueTag {
 }
 
 impl Value {
+    pub fn info(&self) -> (u64, RuntimeTypeInfo) {
+        if let Some(id) = self.get_type_id()
+            && let Some(info) = RuntimeTypeInfo::get(id)
+        {
+            return (id, info);
+        }
+
+        self.synthetic_info()
+    }
+
+    pub fn synthetic_info(&self) -> (u64, RuntimeTypeInfo) {
+        let (name, kind) = match self {
+            Value::Bool(_) => ("bool", RuntimeTypeKind::Other),
+            Value::Int(_) => ("int", RuntimeTypeKind::Other),
+            Value::UInt(_) => ("uint", RuntimeTypeKind::Other),
+            Value::Byte(_) => ("byte", RuntimeTypeKind::Other),
+            Value::Float(_) => ("float", RuntimeTypeKind::Other),
+            Value::Big(_) => ("big", RuntimeTypeKind::Other),
+            Value::String(_) => ("str", RuntimeTypeKind::Other),
+            Value::Char(_) => ("char", RuntimeTypeKind::Other),
+            Value::Struct(_) => ("struct", RuntimeTypeKind::Struct),
+            Value::Tuple(_) => ("tuple", RuntimeTypeKind::Other),
+            Value::Enum(_) => ("enum", RuntimeTypeKind::Enum),
+            Value::Result(_) => ("result", RuntimeTypeKind::Other),
+            Value::Option(_) => ("option", RuntimeTypeKind::Other),
+            Value::List(_) => ("list", RuntimeTypeKind::Other),
+            Value::Range(_) => ("range", RuntimeTypeKind::Other),
+            Value::Host(_) => ("host", RuntimeTypeKind::Other),
+            Value::Func(_) => ("function", RuntimeTypeKind::Other),
+            Value::Reader(_) => ("reader", RuntimeTypeKind::Other),
+            Value::Dynamic(_) => ("dynamic", RuntimeTypeKind::Other),
+            Value::Ptr(_) | Value::Null => ("null", RuntimeTypeKind::Other),
+        };
+
+        (
+            0,
+            RuntimeTypeInfo {
+                name: name.to_string(),
+                kind,
+                members: Vec::new(),
+            },
+        )
+    }
+
+    pub fn get_enum_ptr(&self) -> Option<*mut GcAggregate> {
+        match self {
+            Value::Enum(ptr) if !ptr.is_null() => Some(*ptr),
+            _ => None,
+        }
+    }
+
+    pub fn get_aggregate_ptr(&self) -> Option<*mut GcAggregate> {
+        match self {
+            Value::Struct(ptr) | Value::Tuple(ptr) | Value::Range(ptr) => {
+                (!ptr.is_null()).then_some(*ptr)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn get_aggregate_ptr_typed(&self) -> Option<(*mut GcAggregate, u64)> {
+        self.get_aggregate_ptr()
+            .map(|agg| (agg, self.get_type_id().unwrap_or(0)))
+    }
+
+    pub fn get_address(&self) -> Option<usize> {
+        Some(match self {
+            Value::Big(ptr) => *ptr as usize,
+            Value::String(ptr) => *ptr as usize,
+            Value::Struct(ptr) => *ptr as usize,
+            Value::Tuple(ptr) => *ptr as usize,
+            Value::Enum(ptr) => *ptr as usize,
+            Value::Result(ptr) => *ptr as usize,
+            Value::Option(ptr) => *ptr as usize,
+            Value::List(ptr) => *ptr as usize,
+            Value::Range(ptr) => *ptr as usize,
+            Value::Host(ptr) => *ptr as usize,
+            Value::Reader(ptr) => *ptr as usize,
+            _ => return None,
+        })
+    }
+
     pub fn get_string(&self) -> Option<String> {
         match self.clone() {
             Value::String(ptr) if !ptr.is_null() => Some(unsafe { &(*ptr).data }.clone()),
@@ -371,6 +462,21 @@ impl Value {
             Value::List(x) if !x.is_null() => Some(unsafe { &**x }),
             _ => None,
         }
+    }
+
+    pub fn dyn_value(self) -> Value {
+        if matches!(self, Value::Dynamic(_)) {
+            return self;
+        }
+
+        if let Some(addr) = self.get_address()
+            && ValueTag::from_dyn(addr).is_some_and(|tag| tag != ValueTag::Dynamic)
+        {
+            return self;
+        }
+
+        let (tag, payload) = self.to_tag_and_payload();
+        Value::Dynamic(calibre_dyn_box(tag, payload) as usize)
     }
 
     pub fn unbox_dyn(self) -> Self {

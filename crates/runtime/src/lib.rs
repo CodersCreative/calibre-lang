@@ -47,6 +47,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: values::calibre_deref as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_deref_dyn",
+            ptr: values::calibre_deref_dyn as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_deref_ref",
             ptr: values::calibre_deref_ref as *const u8,
         },
@@ -731,6 +735,59 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
         RuntimeSymbol {
             name: "calibre_json_array_set",
             ptr: json::calibre_json_array_set as *const u8,
+        },
+        // native reflect
+        RuntimeSymbol {
+            name: "calibre_reflect_register_default",
+            ptr: native::reflect::calibre_reflect_register_default as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_type_of_value",
+            ptr: native::reflect::calibre_reflect_type_of_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_type_named_value",
+            ptr: native::reflect::calibre_reflect_type_named_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_type_name_value",
+            ptr: native::reflect::calibre_reflect_type_name_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_type_kind_value",
+            ptr: native::reflect::calibre_reflect_type_kind_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_type_fields_value",
+            ptr: native::reflect::calibre_reflect_type_fields_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_type_field_value",
+            ptr: native::reflect::calibre_reflect_type_field_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_type_variants_value",
+            ptr: native::reflect::calibre_reflect_type_variants_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_type_new_value",
+            ptr: native::reflect::calibre_reflect_type_new_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_field_get_value",
+            ptr: native::reflect::calibre_reflect_field_get_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_field_set_value",
+            ptr: native::reflect::calibre_reflect_field_set_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_enum_variant_value",
+            ptr: native::reflect::calibre_reflect_enum_variant_value as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_reflect_enum_payload_value",
+            ptr: native::reflect::calibre_reflect_enum_payload_value as *const u8,
         },
         // native database
         #[cfg(not(target_arch = "wasm32"))]

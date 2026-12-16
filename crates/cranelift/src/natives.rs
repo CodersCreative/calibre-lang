@@ -175,6 +175,14 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
+                "calibre_deref_dyn",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Dynamic),
+                },
+            ),
+            (
                 "calibre_deref_ref",
                 RuntimeFunction {
                     params: vec![(types::I64, ArgumentKind::Direct)],
@@ -1745,6 +1753,129 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     typed_return: None,
                 },
             ),
+            // reflect
+            (
+                "calibre_reflect_register_default",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_reflect_type_of_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::TagPayload)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_reflect_type_named_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Host))),
+                },
+            ),
+            (
+                "calibre_reflect_type_name_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Str),
+                },
+            ),
+            (
+                "calibre_reflect_type_kind_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Str),
+                },
+            ),
+            (
+                "calibre_reflect_type_fields_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::List(Box::new(
+                        MirDataType::Dynamic,
+                    ))))),
+                },
+            ),
+            (
+                "calibre_reflect_type_field_value",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_reflect_type_variants_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::List(Box::new(
+                        MirDataType::Dynamic,
+                    ))))),
+                },
+            ),
+            (
+                "calibre_reflect_type_new_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_reflect_field_get_value",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::TagPayload),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_reflect_field_set_value",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::TagPayload),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I8),
+                    typed_return: Some(MirDataType::Bool),
+                },
+            ),
+            (
+                "calibre_reflect_enum_variant_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::TagPayload)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Str))),
+                },
+            ),
+            (
+                "calibre_reflect_enum_payload_value",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::TagPayload)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Option(Box::new(MirDataType::Dynamic))),
+                },
+            ),
             (
                 "calibre_database_sqlite_connect",
                 RuntimeFunction {
@@ -2544,6 +2675,37 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("json.array_new", "calibre_json_array_new"),
             ("json.array_push", "calibre_json_array_push"),
             ("json.array_set", "calibre_json_array_set"),
+            // reflect
+            ("reflect.type_of_value", "calibre_reflect_type_of_value"),
+            (
+                "reflect.type_named_value",
+                "calibre_reflect_type_named_value",
+            ),
+            ("reflect.type_name_value", "calibre_reflect_type_name_value"),
+            ("reflect.type_kind_value", "calibre_reflect_type_kind_value"),
+            (
+                "reflect.type_fields_value",
+                "calibre_reflect_type_fields_value",
+            ),
+            (
+                "reflect.type_field_value",
+                "calibre_reflect_type_field_value",
+            ),
+            (
+                "reflect.type_variants_value",
+                "calibre_reflect_type_variants_value",
+            ),
+            ("reflect.type_new_value", "calibre_reflect_type_new_value"),
+            ("reflect.field_get_value", "calibre_reflect_field_get_value"),
+            ("reflect.field_set_value", "calibre_reflect_field_set_value"),
+            (
+                "reflect.enum_variant_value",
+                "calibre_reflect_enum_variant_value",
+            ),
+            (
+                "reflect.enum_payload_value",
+                "calibre_reflect_enum_payload_value",
+            ),
             // database
             ("database.sqlite_connect", "calibre_database_sqlite_connect"),
             ("database.sqlite_close", "calibre_database_sqlite_close"),

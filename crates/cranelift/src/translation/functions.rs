@@ -156,11 +156,31 @@ impl CraneliftTranslation for LirCall {
                 .enumerate()
                 .map(|(i, arg)| {
                     let arg = arg.translate(translator, None)?;
+                    let target_type = param_data_types
+                        .get(i)
+                        .cloned()
+                        .unwrap_or(MirDataType::Dynamic);
 
-                    let arg = translator.unwrap_ref_value(
-                        arg,
-                        param_data_types.get(i).unwrap_or(&MirDataType::Dynamic),
-                    )?;
+                    let mut arg = translator.unwrap_ref_value(arg, &target_type)?;
+
+                    if target_type.is_mut() && !arg.data_type.is_mut() {
+                        let inner = target_type.unwrap_all_muts().clone();
+
+                        let value = if inner.is_dyn() {
+                            translator.coerce_to_dyn(arg)?
+                        } else {
+                            arg
+                        };
+
+                        let value = translator.box_value(&inner, value)?;
+
+                        arg = CompiledValue::new(value, MirDataType::Mut(Box::new(inner)));
+                    } else if target_type.unwrap_all_muts().is_dyn()
+                        && !arg.data_type.is_dyn()
+                        && !arg.data_type.is_mut()
+                    {
+                        arg = translator.coerce_to_dyn(arg)?;
+                    }
 
                     arg_types.push(arg.data_type.clone());
 

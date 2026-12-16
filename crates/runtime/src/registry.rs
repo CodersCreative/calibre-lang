@@ -1,12 +1,13 @@
 use crate::{
     gc::{GcHeader, gc_header_at},
+    native::reflect::reflect_struct,
     values::{Value, dyn_box_inner, string::GcString},
 };
 use rustc_hash::FxHashMap;
 use std::sync::LazyLock;
 use wasm_sync::Mutex;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 #[repr(u64)]
 pub enum RuntimeTypeKind {
     Struct,
@@ -19,6 +20,14 @@ pub enum RuntimeTypeKind {
 pub struct RuntimeTag {
     pub name: String,
     pub args: Vec<String>,
+}
+
+impl<'a> From<&'a RuntimeTag> for Value {
+    fn from(value: &'a RuntimeTag) -> Self {
+        let args = Value::list(value.args.iter().map(Value::string).collect());
+
+        reflect_struct("std::reflect::Tag", vec![Value::string(&value.name), args])
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -58,6 +67,36 @@ pub(crate) fn member_index(id: u64, name: &str) -> Option<usize> {
         registry
             .get(&id)
             .and_then(|info| info.members.iter().position(|member| member.name == name))
+    })?
+}
+
+pub(crate) fn find_by_name(name: &str) -> Option<(u64, RuntimeTypeInfo)> {
+    with_registry(|registry| {
+        let mut exact = registry
+            .iter()
+            .filter(|(_, info)| info.name == name)
+            .map(|(id, info)| (*id, info.clone()))
+            .collect::<Vec<_>>();
+
+        exact.sort_by(|a, b| a.1.name.cmp(&b.1.name));
+
+        if let Some(found) = exact.into_iter().next() {
+            return Some(found);
+        }
+
+        let mut matches = registry
+            .iter()
+            .filter(|(_, info)| info.name.rsplit("::").next() == Some(name))
+            .map(|(id, info)| (*id, info.clone()))
+            .collect::<Vec<_>>();
+
+        matches.sort_by(|a, b| a.1.name.cmp(&b.1.name));
+
+        if matches.len() == 1 {
+            matches.pop()
+        } else {
+            None
+        }
     })?
 }
 

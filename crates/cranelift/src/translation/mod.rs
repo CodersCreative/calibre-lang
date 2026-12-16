@@ -3,7 +3,7 @@ use crate::values::{CompiledValue, CraneliftTypes};
 use crate::{Functions, Globals, RuntimeFunctions};
 use calibre_lir::ast::{BlockId, LirLiteral, LirNodeType, LirTerminator};
 use calibre_lir::environment::{LirFunction, LirRegistry, LirTypeKind};
-use calibre_lir::{MirDataType, TypeKey};
+use calibre_lir::{FullyQualifiedPath, MirDataType, TypeKey};
 use calibre_mir::symbols::VariableKey;
 use calibre_parser::ast::nodes::VarType;
 use cranelift::codegen::ir::{FuncRef, SigRef};
@@ -33,6 +33,16 @@ pub trait CraneliftTranslation {
 }
 
 pub type Variables = FxHashMap<VariableKey, (MirDataType, Variable, Type)>;
+
+fn default_function_key(type_key: &TypeKey) -> VariableKey {
+    VariableKey {
+        fully_qualified_path: FullyQualifiedPath::combine(
+            type_key.fully_qualified_path.parent.clone(),
+            Ustr::from(&format!("{}.default", type_key.name())),
+        ),
+        shadow_counter: None,
+    }
+}
 
 pub struct FunctionTranslator<'a, M: Module> {
     pub types: &'a CraneliftTypes,
@@ -180,7 +190,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             let kind_value = self.int_const(i64::from(kind));
             let count_value = self.int_const(members.len() as i64);
 
-            let name = LirLiteral::String(Ustr::from(key.name().to_string().as_str()))
+            let name = LirLiteral::String(Ustr::from(key.to_string().as_str()))
                 .translate(self, Some(MirDataType::Str))?;
 
             self.runtime_call(
@@ -209,6 +219,27 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                         member_type_name.value,
                         tags_literal.value,
                     ],
+                )?;
+            }
+
+            let default_key = default_function_key(&key);
+
+            if let Some(function) = self.registry.functions.get(&default_key)
+                && function.captures.is_empty()
+                && let Some(&entry_id) = self.function_ids.get(&default_key)
+            {
+                let func_ref = self
+                    .module
+                    .declare_func_in_func(entry_id, self.builder.func);
+
+                let function_ptr = self.builder.ins().func_addr(self.types.ptr(), func_ref);
+
+                let return_tag =
+                    self.int_const(function.return_type.type_tag(self.registry.enums()) as i64);
+
+                self.runtime_call_void(
+                    "calibre_reflect_register_default",
+                    &[id_value, function_ptr, return_tag],
                 )?;
             }
         }
@@ -310,7 +341,16 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             let MirDataType::Mut(inner) = value.data_type.clone() else {
                 break;
             };
-            let payload = self.runtime_call("calibre_deref", &[value.value])?;
+
+            let payload = self.runtime_call(
+                if inner.is_dyn() {
+                    "calibre_deref_dyn"
+                } else {
+                    "calibre_deref"
+                },
+                &[value.value],
+            )?;
+
             value = CompiledValue::new(payload, *inner);
         }
 
@@ -319,7 +359,15 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         }
 
         while let MirDataType::Mut(inner) = value.data_type.clone() {
-            let payload = self.runtime_call("calibre_deref", &[value.value])?;
+            let payload = self.runtime_call(
+                if inner.is_dyn() {
+                    "calibre_deref_dyn"
+                } else {
+                    "calibre_deref"
+                },
+                &[value.value],
+            )?;
+
             value = CompiledValue::new(payload, *inner);
         }
 

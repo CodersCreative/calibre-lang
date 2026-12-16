@@ -12,6 +12,12 @@ pub struct GcString {
     pub data: String,
 }
 
+impl<T : ToString> From<T> for GcString {
+    fn from(value: T) -> Self {
+        Self { data: value.to_string() }
+    }
+}
+
 impl GcString {
     pub fn alloc(self) -> *mut GcString {
         let header = register_alloc(GcObject::String(self));
@@ -28,6 +34,14 @@ impl GcString {
                 std::ptr::null_mut()
             }
         }
+    }
+
+    pub fn get(ptr: *mut GcString) -> Option<&'static str> {
+        if ptr.is_null() {
+            return None;
+        }
+
+        Some(unsafe { &(*ptr).data })
     }
 }
 

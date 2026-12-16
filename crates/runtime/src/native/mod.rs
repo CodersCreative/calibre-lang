@@ -25,6 +25,7 @@ pub mod net;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod process;
 pub mod random;
+pub mod reflect;
 pub mod regex;
 pub mod str;
 pub mod time;
