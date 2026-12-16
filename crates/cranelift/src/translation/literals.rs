@@ -196,12 +196,11 @@ impl CraneliftTranslation for LirAggregate {
             .name
             .as_ref()
             .and_then(|name| match translator.registry.types.get(name) {
-                Some(LirType::Struct(fields)) => Some(
-                    fields
-                        .0
+                Some(LirType::Struct(info)) => Some(
+                    info.members
                         .iter()
                         .enumerate()
-                        .map(|(i, (field, _))| (*field, i))
+                        .map(|(i, member)| (member.name, i))
                         .collect::<FxHashMap<_, _>>(),
                 ),
                 _ => None,

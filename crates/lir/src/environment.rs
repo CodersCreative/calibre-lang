@@ -4,9 +4,9 @@ use calibre_mir::{
     environment::MiddleEnvironment,
     scoping::{FullyQualifiedPath, ScopeId},
     symbols::{TypeKey, VariableKey, resolve::Key},
-    typing::MiddleTypeDefType,
+    typing::{MiddleTypeDefType, MirFieldTag},
 };
-use calibre_parser::ast::{ObjectMap, nodes::VarType};
+use calibre_parser::ast::nodes::VarType;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -17,24 +17,134 @@ use tracing::{debug, instrument};
 use ustr::{Ustr, UstrMap};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum LirType {
-    Enum(Vec<(Ustr, Option<MirDataType>)>),
-    Struct(ObjectMap<MirDataType>),
+pub struct LirMember {
+    pub name: Ustr,
+    pub data_type: Option<MirDataType>,
+    #[serde(default)]
+    pub tags: Vec<MirFieldTag>,
 }
+
+impl LirMember {
+    pub fn new(name: Ustr, data_type: MirDataType) -> Self {
+        Self {
+            name,
+            data_type: Some(data_type),
+            tags: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LirTypeInfo {
+    pub members: Vec<LirMember>,
+}
+
+impl LirTypeInfo {
+    pub fn member(&self, name: &str) -> Option<&LirMember> {
+        self.members
+            .iter()
+            .find(|member| member.name.as_str() == name)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LirTypeKind {
+    Struct,
+    Enum,
+    ErrorSet,
+}
+
+impl From<LirTypeKind> for i64 {
+    fn from(value: LirTypeKind) -> Self {
+        match value {
+            LirTypeKind::Struct => 0,
+            LirTypeKind::Enum => 1,
+            LirTypeKind::ErrorSet => 2,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum LirType {
+    Enum(LirTypeInfo),
+    ErrorSet(LirTypeInfo),
+    Struct(LirTypeInfo),
+}
+
+impl LirType {
+    pub fn to_kind_and_info(&self) -> (LirTypeKind, &LirTypeInfo) {
+        match self {
+            LirType::Enum(x) => (LirTypeKind::Enum, x),
+            LirType::ErrorSet(x) => (LirTypeKind::ErrorSet, x),
+            LirType::Struct(x) => (LirTypeKind::Struct, x),
+        }
+    }
+}
+
+impl From<LirType> for LirTypeInfo {
+    fn from(value: LirType) -> Self {
+        match value {
+            LirType::Enum(x) => x,
+            LirType::ErrorSet(x) => x,
+            LirType::Struct(x) => x,
+        }
+    }
+}
+
+impl<'a> From<&'a LirType> for &'a LirTypeInfo {
+    fn from(value: &'a LirType) -> Self {
+        match value {
+            LirType::Enum(x) => x,
+            LirType::ErrorSet(x) => x,
+            LirType::Struct(x) => x,
+        }
+    }
+}
+
+impl<'a> From<&'a LirType> for LirTypeKind {
+    fn from(value: &'a LirType) -> Self {
+        match value {
+            LirType::Enum(_) => LirTypeKind::Enum,
+            LirType::ErrorSet(_) => LirTypeKind::ErrorSet,
+            LirType::Struct(_) => LirTypeKind::Struct,
+        }
+    }
+}
+
 
 impl<'a> From<&'a MiddleTypeDefType> for LirType {
     fn from(value: &'a MiddleTypeDefType) -> Self {
         match value {
-            MiddleTypeDefType::Enum { variants, .. } => Self::Enum(variants.clone()),
-            MiddleTypeDefType::ErrorSet { variants, .. } => Self::Enum(
-                variants
+            MiddleTypeDefType::Enum { variants, .. } => Self::Enum(LirTypeInfo {
+                members: variants
                     .iter()
-                    .map(|variant| (variant.name, variant.payload.clone()))
+                    .map(|(name, payload, tags)| LirMember {
+                        name: *name,
+                        data_type: payload.clone(),
+                        tags: tags.clone(),
+                    })
                     .collect(),
-            ),
-            MiddleTypeDefType::Struct(x) => {
-                Self::Struct(ObjectMap(x.iter().map(|x| (x.0, x.1.0.clone())).collect()))
-            }
+            }),
+            MiddleTypeDefType::ErrorSet { variants, .. } => Self::ErrorSet(LirTypeInfo {
+                members: variants
+                    .iter()
+                    .map(|variant| LirMember {
+                        name: variant.name,
+                        data_type: variant.payload.clone(),
+                        tags: variant.tags.clone(),
+                    })
+                    .collect(),
+            }),
+            MiddleTypeDefType::Struct(x) => Self::Struct(LirTypeInfo {
+                members: x
+                    .iter()
+                    .map(|(name, (data_type, _, tags))| LirMember {
+                        name: *name,
+                        data_type: Some(data_type.clone()),
+                        tags: tags.clone(),
+                    })
+                    .collect(),
+            }),
             _ => unreachable!(),
         }
     }
@@ -58,7 +168,7 @@ impl LirRegistry {
 
     pub fn enums(&self) -> impl Iterator<Item = &TypeKey> {
         self.types.iter().filter_map(|x| match x.1 {
-            LirType::Enum(_) => Some(x.0),
+            LirType::Enum(_) | LirType::ErrorSet(_) => Some(x.0),
             _ => None,
         })
     }

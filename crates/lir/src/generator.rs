@@ -3,7 +3,7 @@ use crate::{
         BlockId, LirAggregate, LirBlock, LirCall, LirComparison, LirLValue, LirLiteral, LirLoad,
         LirMove, LirNode, LirNodeType, LirRefLoad, LirTerminator,
     },
-    environment::{LirRegistry, LirType},
+    environment::{LirMember, LirRegistry, LirType, LirTypeInfo},
 };
 use calibre_mir::{
     ast::types::MirDataType,
@@ -326,9 +326,15 @@ impl Context {
             type_fields.push((Ustr::from(&format!("v{}", i)), MirDataType::Dynamic));
         }
 
-        registry
-            .types
-            .insert(state_key.clone(), LirType::Struct(ObjectMap(type_fields)));
+        registry.types.insert(
+            state_key.clone(),
+            LirType::Struct(LirTypeInfo {
+                members: type_fields
+                    .into_iter()
+                    .map(|(name, ty)| LirMember::new(name, ty))
+                    .collect(),
+            }),
+        );
 
         for (tag, (index, (head_index, key, node))) in (1..).zip(yields.iter().enumerate()) {
             let head = &mut segments[*head_index];

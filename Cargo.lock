@@ -489,6 +489,7 @@ dependencies = [
  "cranelift-object",
  "libc",
  "rustc-hash",
+ "serde_json",
  "ustr",
 ]
 
@@ -615,6 +616,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "rustls-native-certs",
+ "serde",
  "serde_json",
  "sha2",
  "socket2 0.6.3",

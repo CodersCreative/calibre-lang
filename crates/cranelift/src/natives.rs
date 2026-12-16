@@ -215,6 +215,8 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                         (types::I64, ArgumentKind::Direct),
                         (types::I64, ArgumentKind::Direct),
                         (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
                     ],
                     returns: None,
                     typed_return: None,

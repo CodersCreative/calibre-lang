@@ -33,7 +33,7 @@ impl MiddleEnvironment {
                 default_value,
             } => {
                 if let Some(i) = default_variant {
-                    if let Some((default_variant_name, _)) = variants.get(*i) {
+                    if let Some((default_variant_name, _, _)) = variants.get(*i) {
                         AstNode::new(
                             span,
                             AstNodeType::VariableDeclaration(AstDeclaration {
@@ -91,7 +91,7 @@ impl MiddleEnvironment {
             MiddleTypeDefType::Struct(ObjectMap(fields)) => {
                 let fields = fields
                     .iter()
-                    .map(|(field_name, (resolved, default_value))| {
+                    .map(|(field_name, (resolved, default_value, _))| {
                         if let Some(default) = default_value {
                             (*field_name, *default.clone())
                         } else if let Some(default) = resolved.clone().default_node(span) {

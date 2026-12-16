@@ -92,7 +92,7 @@ fn compute_domain(env: &MiddleEnvironment, data_type: &MirDataType) -> Vec<Strin
             {
                 return variants
                     .iter()
-                    .map(|(name, _)| format!(".{}", name))
+                    .map(|(name, ..)| format!(".{}", name))
                     .collect();
             }
             Vec::new()

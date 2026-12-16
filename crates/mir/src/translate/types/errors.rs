@@ -195,6 +195,7 @@ impl MiddleEnvironment {
                     name,
                     payload: variant.payload.clone(),
                     message: variant.message.clone(),
+                    tags: variant.tags.clone(),
                 });
             }
         }

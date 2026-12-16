@@ -8,4 +8,5 @@ pub use calibre_mir::{
     ast::types::{MirDataType, unify::TypeImplKey},
     scoping::FullyQualifiedPath,
     symbols::{TypeKey, VariableKey, resolve::Key},
+    typing::MirFieldTag,
 };

@@ -2,7 +2,7 @@ use crate::natives::{Natives, build_native_mapping};
 use crate::values::{CompiledValue, CraneliftTypes};
 use crate::{Functions, Globals, RuntimeFunctions};
 use calibre_lir::ast::{BlockId, LirLiteral, LirNodeType, LirTerminator};
-use calibre_lir::environment::{LirFunction, LirRegistry, LirType};
+use calibre_lir::environment::{LirFunction, LirRegistry, LirType, LirTypeKind};
 use calibre_lir::{MirDataType, TypeKey};
 use calibre_mir::symbols::VariableKey;
 use calibre_parser::ast::nodes::VarType;
@@ -131,28 +131,43 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
     }
 
     pub(crate) fn register_types(&mut self) -> Result<(), Box<dyn Error>> {
-        let mut types: Vec<(TypeKey, i64, Vec<Ustr>)> = self
+        let mut types: Vec<(TypeKey, LirTypeKind, Vec<(Ustr, String, String)>)> = self
             .registry
             .types
             .iter()
             .map(|(key, ty)| {
-                let (kind, members) = match ty {
-                    LirType::Struct(fields) => (
-                        0,
-                        fields
-                            .0
-                            .iter()
-                            .map(|(name, _)| name.clone())
-                            .collect::<Vec<_>>(),
-                    ),
-                    LirType::Enum(variants) => (
-                        1,
-                        variants
-                            .iter()
-                            .map(|(name, _)| name.clone())
-                            .collect::<Vec<_>>(),
-                    ),
-                };
+                let (kind, info) = ty.to_kind_and_info();
+
+                let members = info
+                    .members
+                    .iter()
+                    .map(|member| {
+                        // TODO I figure this is more memory efficient than keeping everything seperate but we'll revisit it later
+                        let tags = serde_json::to_string(
+                            &member
+                                .tags
+                                .iter()
+                                .map(|tag| {
+                                    serde_json::json!({
+                                        "name": tag.name.as_str(),
+                                        "args": tag.args,
+                                    })
+                                })
+                                .collect::<Vec<_>>(),
+                        )
+                        .unwrap_or_else(|_| "[]".to_string());
+
+                        (
+                            member.name,
+                            member
+                                .data_type
+                                .as_ref()
+                                .map(|ty| ty.to_string())
+                                .unwrap_or_default(),
+                            tags,
+                        )
+                    })
+                    .collect::<Vec<_>>();
 
                 (key.clone(), kind, members)
             })
@@ -162,7 +177,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
 
         for (key, kind, members) in types {
             let id_value = self.int_const(key.get_type_id() as i64);
-            let kind_value = self.int_const(kind);
+            let kind_value = self.int_const(i64::from(kind));
             let count_value = self.int_const(members.len() as i64);
 
             let name = LirLiteral::String(Ustr::from(key.name().to_string().as_str()))
@@ -173,14 +188,27 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 &[id_value, name.value, kind_value, count_value],
             )?;
 
-            for (index, member) in members.iter().enumerate() {
+            for (index, (member, member_type, tags)) in members.iter().enumerate() {
                 let member_name =
                     LirLiteral::String(member.clone()).translate(self, Some(MirDataType::Str))?;
+
+                let member_type_name = LirLiteral::String(Ustr::from(member_type.as_str()))
+                    .translate(self, Some(MirDataType::Str))?;
+
+                let tags_literal = LirLiteral::String(Ustr::from(tags.as_str()))
+                    .translate(self, Some(MirDataType::Str))?;
+
                 let index_value = self.int_const(index as i64);
 
                 self.runtime_call_void(
                     "calibre_type_register_member",
-                    &[id_value, index_value, member_name.value],
+                    &[
+                        id_value,
+                        index_value,
+                        member_name.value,
+                        member_type_name.value,
+                        tags_literal.value,
+                    ],
                 )?;
             }
         }

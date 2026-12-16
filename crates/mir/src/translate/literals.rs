@@ -219,7 +219,7 @@ impl MirLowering for AstStruct {
                     if let Some(obj) = &obj
                         && let MiddleTypeDefType::Struct(fields) = &obj.object_type
                     {
-                        if let Some((_, (expected_ty, _))) =
+                        if let Some((_, (expected_ty, _, _))) =
                             fields.0.iter().find(|(name, _)| name == &itm.0)
                         {
                             expected_type = Some(expected_ty.clone());
@@ -279,7 +279,7 @@ impl MirLowering for AstStruct {
 
                     if let Some(obj) = &obj
                         && let MiddleTypeDefType::Struct(fields) = &obj.object_type
-                        && let Some((_, (expected_ty, _))) =
+                        && let Some((_, (expected_ty, _, _))) =
                             fields.0.iter().find(|(name, _)| name == &field_name)
                     {
                         expected_type = Some(expected_ty.clone());
@@ -319,7 +319,7 @@ impl MirLowering for AstStruct {
             let mut subst = FxHashMap::default();
 
             for (name, data_type) in &field_types {
-                if let Some((_, (pattern, _))) =
+                if let Some((_, (pattern, _, _))) =
                     fields.0.iter().find(|(field_name, _)| field_name == name)
                 {
                     env.unify_types(

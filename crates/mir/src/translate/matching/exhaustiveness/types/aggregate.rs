@@ -41,7 +41,7 @@ impl ExhaustivenessChecker for EnumExhaustivenessChecker {
 
         let variants: Vec<Ustr> = match &enum_def.object_type {
             MiddleTypeDefType::Enum { variants, .. } => {
-                variants.iter().map(|(name, _)| *name).collect()
+                variants.iter().map(|(name, ..)| *name).collect()
             }
             MiddleTypeDefType::ErrorSet { variants, .. } => {
                 variants.iter().map(|variant| variant.name).collect()
@@ -159,7 +159,7 @@ impl ExhaustivenessChecker for StructExhaustivenessChecker {
                             MatchStructFieldPattern::Value { .. }
                             | MatchStructFieldPattern::AlternativeValues { .. } => {
                                 if let Some(field_name) = field_pattern.field_name()
-                                    && let Some((_, (field_type, _))) =
+                                    && let Some((_, (field_type, _, _))) =
                                         fields.0.iter().find(|(name, _)| *name == field_name)
                                     && field_type.is_infinite()
                                 {

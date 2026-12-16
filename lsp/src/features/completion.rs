@@ -589,7 +589,7 @@ impl CalibreLanguageServer {
         if let Some(obj) = env.typing.find_object_from_type(&base_ty)
             && let MiddleTypeDefType::Struct(fields) = &obj.object_type
         {
-            for (name, (data_type, _)) in &fields.0 {
+            for (name, (data_type, _, _)) in &fields.0 {
                 if !prefix.is_empty() && !name.starts_with(prefix) {
                     continue;
                 }

@@ -63,25 +63,28 @@ impl CraneliftTranslation for LirMember {
 
                 if let Some(lir_type) = translator.registry.types.get(&identifier) {
                     match lir_type {
-                        LirType::Enum(x) => {
-                            data_type = x
-                                .iter()
-                                .find(|x| x.0 == member)
-                                .and_then(|x| x.1.clone())
+                        LirType::Enum(info) | LirType::ErrorSet(info) => {
+                            data_type = info
+                                .member(member)
+                                .and_then(|m| m.data_type.clone())
                                 .map(|x| MirDataType::Mut(Box::new(x)))
                                 .or(data_type);
+
                             true
                         }
-                        LirType::Struct(x) => {
-                            data_type = x
+                        LirType::Struct(info) => {
+                            data_type = info
+                                .members
                                 .iter()
                                 .enumerate()
-                                .find(|x| x.1.0 == member)
-                                .map(|x| {
-                                    index = x.0;
-                                    MirDataType::Mut(Box::new(x.1.1.clone()))
+                                .find(|(_, m)| m.name == member)
+                                .and_then(|(i, m)| {
+                                    index = i;
+                                    m.data_type.clone()
                                 })
+                                .map(|x| MirDataType::Mut(Box::new(x)))
                                 .or(data_type);
+
                             false
                         }
                     }
@@ -344,7 +347,7 @@ impl CraneliftTranslation for LirDiscriminant {
             value.data_type.unwrap_all_muts()
             && let Some(lir_type) = translator.registry.types.get(identifier)
         {
-            matches!(lir_type, LirType::Enum(_))
+            matches!(lir_type, LirType::Enum(_) | LirType::ErrorSet(_))
         } else {
             false
         };

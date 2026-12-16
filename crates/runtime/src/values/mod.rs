@@ -707,7 +707,13 @@ impl Display for Value {
 
                         for (idx, field_value) in value.data.iter().enumerate() {
                             txt.push('\t');
-                            txt.push_str(info.members.get(idx).map_or("", String::as_str));
+
+                            txt.push_str(
+                                info.members
+                                    .get(idx)
+                                    .map_or("", |member| member.name.as_str()),
+                            );
+
                             txt.push_str(" : ");
 
                             txt.push_str(

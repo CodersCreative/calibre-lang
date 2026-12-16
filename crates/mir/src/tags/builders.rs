@@ -39,7 +39,7 @@ impl MiddleEnvironment {
 
         let optional_fields: Vec<_> = fields
             .iter()
-            .map(|(field, (ty, node))| {
+            .map(|(field, (ty, node, _))| {
                 (
                     *field,
                     (
@@ -76,7 +76,7 @@ impl MiddleEnvironment {
         let target_default_id = AstNode::identifier(span, "target");
         let mut methods = Vec::new();
 
-        for (field, (ty, _)) in fields.iter() {
+        for (field, (ty, _, _)) in fields.iter() {
             let value_id = AstNode::identifier(span, "value");
             let setter_fields = [(
                 *field,

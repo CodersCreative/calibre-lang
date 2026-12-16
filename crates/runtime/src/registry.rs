@@ -11,14 +11,28 @@ use wasm_sync::Mutex;
 pub enum RuntimeTypeKind {
     Struct,
     Enum,
+    ErrorSet,
     Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RuntimeTag {
+    pub name: String,
+    pub args: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RuntimeFieldInfo {
+    pub name: String,
+    pub type_name: String,
+    pub tags: Vec<RuntimeTag>,
 }
 
 #[derive(Clone, Debug)]
 pub struct RuntimeTypeInfo {
     pub name: String,
     pub kind: RuntimeTypeKind,
-    pub members: Vec<String>,
+    pub members: Vec<RuntimeFieldInfo>,
 }
 
 impl RuntimeTypeInfo {
@@ -43,7 +57,7 @@ pub(crate) fn member_index(id: u64, name: &str) -> Option<usize> {
     with_registry(|registry| {
         registry
             .get(&id)
-            .and_then(|info| info.members.iter().position(|member| member == name))
+            .and_then(|info| info.members.iter().position(|member| member.name == name))
     })?
 }
 
@@ -106,7 +120,15 @@ pub extern "C" fn calibre_type_register(
     }
 
     let name = unsafe { &*name }.data.clone();
-    let members = vec![String::new(); member_count.max(0) as usize];
+
+    let members = vec![
+        RuntimeFieldInfo {
+            name: String::new(),
+            type_name: String::new(),
+            tags: Vec::new(),
+        };
+        member_count.max(0) as usize
+    ];
 
     with_registry(|registry| {
         registry.insert(
@@ -123,17 +145,40 @@ pub extern "C" fn calibre_type_register(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_type_register_member(id: i64, index: i64, name: *mut GcString) {
+pub extern "C" fn calibre_type_register_member(
+    id: i64,
+    index: i64,
+    name: *mut GcString,
+    type_name: *mut GcString,
+    tags_json: *mut GcString,
+) {
     if id == 0 || index < 0 || name.is_null() {
         return;
     }
 
     let name = unsafe { &*name }.data.clone();
+
+    let type_name = if type_name.is_null() {
+        String::new()
+    } else {
+        unsafe { &*type_name }.data.clone()
+    };
+
+    let tags: Vec<RuntimeTag> = if tags_json.is_null() {
+        Vec::new()
+    } else {
+        serde_json::from_str(unsafe { &*tags_json }.data.as_str()).unwrap_or_default()
+    };
+
     let _ = with_registry(|registry| {
         if let Some(info) = registry.get_mut(&(id as u64))
             && let Some(member) = info.members.get_mut(index as usize)
         {
-            *member = name;
+            *member = RuntimeFieldInfo {
+                name,
+                type_name,
+                tags,
+            };
         }
     });
 }

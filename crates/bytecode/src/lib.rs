@@ -1,8 +1,6 @@
 use crate::instructions::{VMInstruction, registers::VMCopy};
 use calibre_lir::{
-    Key, MirDataType, TypeKey, VariableKey,
-    ast::{BlockId, LirLiteral},
-    environment::{LirFunctionParam, LirGlobal, LirRegistry},
+    Key, MirDataType, MirFieldTag, TypeKey, VariableKey, ast::{BlockId, LirLiteral}, environment::{LirFunctionParam, LirGlobal, LirRegistry, LirTypeKind},
 };
 use calibre_parser::ast::idents::ParserText;
 use calibre_parser::{Span, ast::nodes::VarType};
@@ -17,10 +15,41 @@ pub mod lowering;
 
 pub type Reg = u16;
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VMTag {
+    pub name: String,
+    pub args: Vec<String>,
+}
+
+impl From<&MirFieldTag> for VMTag {
+    fn from(value: &MirFieldTag) -> Self {
+        Self {
+            name: value.name.to_string(),
+            args: value.args.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VMMemberInfo {
+    pub name: String,
+    pub type_name: String,
+    pub tags: Vec<VMTag>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VMTypeInfo {
+    pub name: String,
+    pub kind: LirTypeKind,
+    pub type_key: TypeKey,
+    pub members: Vec<VMMemberInfo>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VMRegistry {
     pub functions: FxHashMap<VariableKey, Arc<VMFunction>>,
     pub globals: FxHashMap<VariableKey, VMGlobal>,
+    pub types: FxHashMap<u64, VMTypeInfo>,
     pub natives: UstrMap<Key>,
     #[serde(default)]
     pub native_aliases: UstrMap<Ustr>,
@@ -58,9 +87,40 @@ impl From<LirRegistry> for VMRegistry {
             globals.insert(k, v.into());
         }
 
+        let types = value
+            .types
+            .iter()
+            .map(|(key, ty)| {
+                let (kind, info) = ty.to_kind_and_info();
+
+                (
+                    key.get_type_id(),
+                    VMTypeInfo {
+                        name: key.to_string(),
+                        kind,
+                        type_key: key.clone(),
+                        members: info
+                            .members
+                            .iter()
+                            .map(|member| VMMemberInfo {
+                                name: member.name.to_string(),
+                                type_name: member
+                                    .data_type
+                                    .as_ref()
+                                    .map(|ty| ty.to_string())
+                                    .unwrap_or_default(),
+                                tags: member.tags.iter().map(VMTag::from).collect(),
+                            })
+                            .collect(),
+                    },
+                )
+            })
+            .collect();
+
         Self {
             functions,
             globals,
+            types,
             natives: value.natives,
             native_aliases: value.native_aliases,
             scope_to_file: value.scope_to_file,

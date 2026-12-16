@@ -309,14 +309,14 @@ impl MirRenamable for MiddleTypeDefType {
                 }
             }
             MiddleTypeDefType::Enum { variants, .. } => {
-                for (_, data_type) in variants {
+                for (_, data_type, _) in variants {
                     if let Some(dt) = data_type {
                         dt.rename(state);
                     }
                 }
             }
             MiddleTypeDefType::Struct(fields) => {
-                for (_, (data_type, _)) in &mut fields.0 {
+                for (_, (data_type, _, _)) in &mut fields.0 {
                     data_type.rename(state);
                 }
             }

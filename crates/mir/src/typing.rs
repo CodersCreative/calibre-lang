@@ -11,6 +11,7 @@ use calibre_parser::{
         ObjectMap, ObjectType,
         nodes::{
             AstNode,
+            misc::StandaloneTag,
             types::{ErrorSetPart, TypeDefType},
         },
     },
@@ -275,6 +276,7 @@ pub struct ErrorVariant {
     pub name: Ustr,
     pub payload: Option<MirDataType>,
     pub message: Option<Box<AstNode>>,
+    pub tags: Vec<MirFieldTag>,
 }
 
 pub(crate) fn qualified_error_variant_name(set_name: &Ustr, variant_name: Ustr) -> Ustr {
@@ -285,6 +287,27 @@ pub(crate) fn qualified_error_variant_name(set_name: &Ustr, variant_name: Ustr) 
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MirFieldTag {
+    pub name: Ustr,
+    pub args: Vec<String>,
+}
+
+impl MirFieldTag {
+    pub fn from_standalone(tags: &[StandaloneTag]) -> Vec<Self> {
+        tags.iter()
+            .map(|tag| Self {
+                name: Ustr::from(tag.tag.text.as_str()),
+                args: tag
+                    .arguments
+                    .iter()
+                    .map(|arg| arg.node_type.to_string())
+                    .collect(),
+            })
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum MiddleTypeDefType {
     ErrorSet {
@@ -292,11 +315,11 @@ pub enum MiddleTypeDefType {
         members: Vec<TypeKey>,
     },
     Enum {
-        variants: Vec<(Ustr, Option<MirDataType>)>,
+        variants: Vec<(Ustr, Option<MirDataType>, Vec<MirFieldTag>)>,
         default_variant: Option<usize>,
         default_value: Option<Box<AstNode>>,
     },
-    Struct(ObjectMap<(MirDataType, Option<Box<AstNode>>)>),
+    Struct(ObjectMap<(MirDataType, Option<Box<AstNode>>, Vec<MirFieldTag>)>),
     NewType(MirDataType),
 }
 
@@ -333,7 +356,7 @@ impl Display for MiddleTypeDefType {
             } => {
                 writeln!(f, "enum {{")?;
 
-                for (i, (name, data_type)) in variants.iter().enumerate() {
+                for (i, (name, data_type, _)) in variants.iter().enumerate() {
                     if let Some(idx) = default_variant
                         && i == *idx
                     {
@@ -368,7 +391,7 @@ impl Display for MiddleTypeDefType {
                 } else if is_tuple {
                     write!(f, "(")?;
 
-                    for (i, (_, (data_type, default_val))) in fields.0.iter().enumerate() {
+                    for (i, (_, (data_type, default_val, _))) in fields.0.iter().enumerate() {
                         if i > 0 {
                             write!(f, ", ")?;
                         }
@@ -384,7 +407,7 @@ impl Display for MiddleTypeDefType {
                 } else {
                     writeln!(f, "struct {{")?;
 
-                    for (name, (data_type, default_val)) in fields.0.iter() {
+                    for (name, (data_type, default_val, _)) in fields.0.iter() {
                         write!(f, "\t{} : {}", name, data_type)?;
 
                         if let Some(val) = default_val {
@@ -410,8 +433,8 @@ impl MiddleTypeDefType {
             MiddleTypeDefType::Enum { variants, .. } => variants
                 .iter()
                 .enumerate()
-                .find(|(_, (variant_name, _))| variant_name.eq_ignore_ascii_case(name))
-                .map(|(index, (variant_name, payload))| (index, *variant_name, payload.clone())),
+                .find(|(_, (variant_name, ..))| variant_name.eq_ignore_ascii_case(name))
+                .map(|(index, (variant_name, payload, _))| (index, *variant_name, payload.clone())),
             MiddleTypeDefType::ErrorSet { variants, .. } => {
                 if let Some((index, variant)) = variants
                     .iter()
@@ -441,7 +464,7 @@ impl MiddleTypeDefType {
 
     pub fn member_type(&self, member: &Ustr) -> Option<MirDataType> {
         match self {
-            MiddleTypeDefType::Struct(fields) => fields.get(member).map(|(ty, _)| ty.clone()),
+            MiddleTypeDefType::Struct(fields) => fields.get(member).map(|(ty, _, _)| ty.clone()),
             MiddleTypeDefType::ErrorSet { .. } | MiddleTypeDefType::Enum { .. } => self
                 .find_variant(member.as_str())
                 .and_then(|(_, _, payload)| payload),
@@ -487,6 +510,7 @@ impl MiddleTypeDefType {
                                     name,
                                     payload,
                                     message: decl.message,
+                                    tags: MirFieldTag::from_standalone(&decl.tags),
                                 });
                             }
                         }
@@ -538,6 +562,7 @@ impl MiddleTypeDefType {
                                         name,
                                         payload: member_variant.payload.clone(),
                                         message: member_variant.message.clone(),
+                                        tags: member_variant.tags.clone(),
                                     });
                                 }
                             }
@@ -555,7 +580,7 @@ impl MiddleTypeDefType {
                 variants: {
                     let mut lst = Vec::with_capacity(variants.len());
 
-                    for (_, k, v) in variants {
+                    for (tags, k, v) in variants {
                         let name = match env.resolve(
                             scope,
                             &k,
@@ -568,7 +593,7 @@ impl MiddleTypeDefType {
                             env.resolve_data_type(scope, &v, ResolutionOptions::typing())
                                 .unwrap_or_else(|_| MirDataType::from(v))
                         });
-                        lst.push((name, ty));
+                        lst.push((name, ty, MirFieldTag::from_standalone(&tags)));
                     }
                     lst
                 },
@@ -579,22 +604,36 @@ impl MiddleTypeDefType {
                 match fields {
                     ObjectType::Map(field_map) => {
                         let mut map = Vec::with_capacity(field_map.len());
-                        for (k, (_, t, v)) in field_map {
+                        for (k, (tags, t, v)) in field_map {
                             let resolved_type = env
                                 .resolve_data_type(scope, &t, ResolutionOptions::typing())
                                 .unwrap_or_else(|_| MirDataType::from(t));
-                            map.push((k, (resolved_type, v.map(Box::new))));
+                            map.push((
+                                k,
+                                (
+                                    resolved_type,
+                                    v.map(Box::new),
+                                    MirFieldTag::from_standalone(&tags),
+                                ),
+                            ));
                         }
                         ObjectMap(map)
                     }
                     ObjectType::Tuple(types) => {
                         let mut map = Vec::with_capacity(types.len());
-                        for (_, t, v) in types {
+                        for (tags, t, v) in types {
                             let resolved_type = env
                                 .resolve_data_type(scope, &t, ResolutionOptions::typing())
                                 .unwrap_or_else(|_| MirDataType::from(t));
                             let idx_str = map.len().to_string();
-                            map.push((Ustr::from(&idx_str), (resolved_type, v.map(Box::new))));
+                            map.push((
+                                Ustr::from(&idx_str),
+                                (
+                                    resolved_type,
+                                    v.map(Box::new),
+                                    MirFieldTag::from_standalone(&tags),
+                                ),
+                            ));
                         }
                         ObjectMap(map)
                     }
