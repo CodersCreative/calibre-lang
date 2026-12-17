@@ -57,7 +57,8 @@ const main := fn => {
 	let users := try users.stringify() : e => panic(e);
 	let users := try JsonValue.parse(users) : e => panic(e);
 	let users := users as! list:<User>;
-	print(users);
+	print(len(users));
+	print(users[0]!.name);
 
 	print(try_parse("{\"circle\":5}"));
 	print(try_parse("{\"Nothing\":null}"));

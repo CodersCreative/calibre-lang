@@ -5,7 +5,6 @@ use crate::{
         NativeFunction,
         utils::{expect_num_args, pop_or_null, resolve_host, resolve_str},
     },
-    type_expr::{TypeExpr, TypeExprKind},
     value::{GcVec, RuntimeValue, ValueSlot},
 };
 use calibre_bytecode::{VMMemberInfo, VMTag, VMTypeInfo, VMTypeKind};
@@ -15,6 +14,7 @@ use std::{
     sync::Arc,
 };
 use ustr::Ustr;
+use calibre_backend::type_expr::{TypeExpr, TypeExprKind};
 use wasm_sync::Mutex;
 
 #[derive(Debug)]

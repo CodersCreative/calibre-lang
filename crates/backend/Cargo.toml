@@ -12,6 +12,7 @@ categories.workspace = true
 license.workspace = true
 
 [dependencies]
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

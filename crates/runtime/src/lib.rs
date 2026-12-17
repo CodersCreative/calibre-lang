@@ -12,7 +12,6 @@ pub mod gc;
 pub mod native;
 pub mod registry;
 pub mod scheduler;
-pub mod type_expr;
 pub mod values;
 
 pub const BIG_PRECISION: usize = 128;

@@ -1,12 +1,12 @@
 use crate::{
     gc::{GcHeader, gc_header_at},
     native::reflect::reflect_struct,
-    type_expr::{TypeExpr, TypeExprKind},
     values::{Value, dyn_box_inner, string::GcString},
 };
 use rustc_hash::FxHashMap;
 use std::sync::LazyLock;
 use wasm_sync::Mutex;
+use calibre_backend::{tags::json_tag_name, type_expr::{TypeExpr, TypeExprKind}};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 #[repr(u64)]
@@ -42,36 +42,14 @@ pub struct RuntimeFieldInfo {
     pub tags: Vec<RuntimeTag>,
 }
 
-pub(crate) fn unquote_tag_arg(arg: &str) -> &str {
-    arg.strip_prefix('"')
-        .and_then(|x| x.strip_suffix('"'))
-        .unwrap_or(arg)
-}
-
 impl RuntimeFieldInfo {
-    pub(crate) fn json_tag_args(&self) -> Option<&[String]> {
-        self.tags.iter().find_map(|tag| {
-            if tag.name == "json" {
-                Some(tag.args.as_slice())
-            } else if tag.name == "tag"
-                && tag
-                    .args
-                    .first()
-                    .is_some_and(|arg| unquote_tag_arg(arg) == "json")
-            {
-                Some(&tag.args[1..])
-            } else {
-                None
-            }
-        })
-    }
-
     pub(crate) fn tagged_json_name(&self) -> Option<String> {
-        let name = self
-            .json_tag_args()
-            .and_then(|args| args.first())
-            .map(|arg| unquote_tag_arg(arg).to_string())
-            .unwrap_or_else(|| self.name.clone());
+        let name = json_tag_name(
+            self.tags
+                .iter()
+                .map(|tag| (tag.name.as_str(), tag.args.as_slice())),
+        )
+        .unwrap_or_else(|| self.name.clone());
 
         (name != "skip").then_some(name)
     }

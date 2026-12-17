@@ -1,12 +1,112 @@
 use crate::{
     VM,
     error::RuntimeError,
-    value::{BIG_PRECISION, GcVec, RuntimeValue, ValueSlot, json_tag_name},
+    value::{BIG_PRECISION, GcVec, RuntimeValue, ValueSlot},
+};
+use calibre_backend::{
+    json::{self, JsonBackend, JsonKind},
+    tags::json_tag_name,
 };
 use calibre_bytecode::{VMMemberInfo, VMTypeInfo, VMTypeKind};
 use calibre_lir::MirDataType;
 use serde_json::Value as JsonValue;
 use ustr::Ustr;
+
+impl JsonBackend for VM {
+    type Value = RuntimeValue;
+    type TypeInfo = VMTypeInfo;
+    type MemberInfo = VMMemberInfo;
+    type Error = RuntimeError;
+
+    fn kind(info: &Self::TypeInfo) -> JsonKind {
+        match info.kind {
+            VMTypeKind::Primitive => JsonKind::Primitive,
+            VMTypeKind::List => JsonKind::List,
+            VMTypeKind::Option => JsonKind::Option,
+            VMTypeKind::Result => JsonKind::Result,
+            VMTypeKind::Struct => JsonKind::Struct,
+            VMTypeKind::Enum | VMTypeKind::ErrorSet => JsonKind::Enum,
+            VMTypeKind::Other => JsonKind::Other,
+        }
+    }
+
+    fn info_name(info: &Self::TypeInfo) -> &str {
+        &info.name
+    }
+
+    fn info_type_args(info: &Self::TypeInfo) -> Vec<Self::TypeInfo> {
+        info.type_args.clone()
+    }
+
+    fn info_members(info: &Self::TypeInfo) -> &[Self::MemberInfo] {
+        &info.members
+    }
+
+    fn member_name(member: &Self::MemberInfo) -> &str {
+        &member.name
+    }
+
+    fn member_json_name(member: &Self::MemberInfo) -> Option<String> {
+        json_tag_name(member.tags.iter().map(|tag| {
+            (tag.name.as_str(), tag.args.as_slice())
+        }))
+    }
+
+    fn member_has_payload(member: &Self::MemberInfo) -> bool {
+        member.data_type.is_some()
+            || (!member.type_name.is_empty() && member.type_name != "null")
+    }
+
+    fn member_info(&self, member: &Self::MemberInfo) -> Self::TypeInfo {
+        self.member_type_info(member)
+    }
+
+    fn member_default(&self, member: &Self::MemberInfo) -> Self::Value {
+        let info = self.member_type_info(member);
+        RuntimeValue::init(self, &info).unwrap_or(RuntimeValue::Null)
+    }
+
+    fn primitive(&self, json: &JsonValue, name: &str) -> Result<Self::Value, Self::Error> {
+        RuntimeValue::primitive_from_json(json, name)
+    }
+
+    fn dynamic(&self, json: &JsonValue) -> Result<Self::Value, Self::Error> {
+        json_dynamic(json)
+    }
+
+    fn list(&self, items: Vec<Self::Value>) -> Self::Value {
+        RuntimeValue::List(GcVec::new(items))
+    }
+
+    fn none(&self) -> Self::Value {
+        RuntimeValue::Option(None)
+    }
+
+    fn some(&self, value: Self::Value) -> Self::Value {
+        RuntimeValue::Option(Some(ValueSlot::new(value)))
+    }
+
+    fn ok(&self, value: Self::Value) -> Self::Value {
+        RuntimeValue::Result(Ok(ValueSlot::new(value)))
+    }
+
+    fn struct_value(
+        &self,
+        info: &Self::TypeInfo,
+        fields: Vec<(&str, Self::Value)>,
+    ) -> Self::Value {
+        RuntimeValue::aggregate(Some(info.type_key.clone()), fields)
+    }
+
+    fn enum_value(
+        &self,
+        info: &Self::TypeInfo,
+        index: usize,
+        payload: Option<Self::Value>,
+    ) -> Self::Value {
+        RuntimeValue::Enum(info.type_key.clone(), index, payload.map(ValueSlot::new))
+    }
+}
 
 impl RuntimeValue {
     pub(crate) fn from_json(
@@ -14,54 +114,7 @@ impl RuntimeValue {
         json: &JsonValue,
         info: &VMTypeInfo,
     ) -> Result<RuntimeValue, RuntimeError> {
-        match info.kind {
-            VMTypeKind::Primitive => Self::primitive_from_json(json, &info.name),
-            VMTypeKind::List => {
-                let JsonValue::Array(items) = json else {
-                    return Err(RuntimeError::Json(format!(
-                        "expected a json array, found {json}"
-                    )));
-                };
-
-                let element = info.type_args.first();
-
-                let mut out = Vec::with_capacity(items.len());
-                for item in items {
-                    let value = match element {
-                        Some(element) => Self::from_json(env, item, element)?,
-                        None => json_dynamic(item)?,
-                    };
-                    out.push(value);
-                }
-
-                Ok(RuntimeValue::List(GcVec::new(out)))
-            }
-            VMTypeKind::Option => {
-                if json.is_null() {
-                    return Ok(RuntimeValue::Option(None));
-                }
-
-                let inner = info.type_args.first();
-                let value = match inner {
-                    Some(inner) => Self::from_json(env, json, inner)?,
-                    None => json_dynamic(json)?,
-                };
-
-                Ok(RuntimeValue::Option(Some(ValueSlot::new(value))))
-            }
-            VMTypeKind::Result => {
-                let ok = info.type_args.first();
-                let value = match ok {
-                    Some(ok) => Self::from_json(env, json, ok)?,
-                    None => json_dynamic(json)?,
-                };
-
-                Ok(RuntimeValue::Result(Ok(ValueSlot::new(value))))
-            }
-            VMTypeKind::Struct => Self::struct_from_json(env, json, info),
-            VMTypeKind::Enum | VMTypeKind::ErrorSet => Self::enum_from_json(env, json, info),
-            _ => json_dynamic(json),
-        }
+        json::from_json(env, json, info)
     }
 
     pub fn primitive_from_json(json: &JsonValue, name: &str) -> Result<RuntimeValue, RuntimeError> {
@@ -123,86 +176,6 @@ impl RuntimeValue {
 
         Ok(value)
     }
-
-    pub fn struct_from_json(
-        env: &VM,
-        json: &JsonValue,
-        info: &VMTypeInfo,
-    ) -> Result<RuntimeValue, RuntimeError> {
-        let JsonValue::Object(map) = json else {
-            return Err(RuntimeError::Json(format!(
-                "expected a json object for {}, found {json}",
-                info.name
-            )));
-        };
-
-        let mut fields = Vec::with_capacity(info.members.len());
-
-        for member in info.members.iter() {
-            let member_info = env.member_type_info(member);
-
-            let value = match member_field(map, member) {
-                Some(child) => RuntimeValue::from_json(env, child, &member_info)?,
-                None => RuntimeValue::init(env, &member_info).unwrap_or(RuntimeValue::Null),
-            };
-
-            fields.push((member.name.as_str(), value));
-        }
-
-        Ok(RuntimeValue::aggregate(Some(info.type_key.clone()), fields))
-    }
-
-    pub fn enum_from_json(
-        env: &VM,
-        json: &JsonValue,
-        info: &VMTypeInfo,
-    ) -> Result<RuntimeValue, RuntimeError> {
-        let JsonValue::Object(map) = json else {
-            return Err(RuntimeError::Json(format!(
-                "expected a json object for {}, found {json}",
-                info.name
-            )));
-        };
-
-        let Some((key, payload)) = map.iter().next() else {
-            return Err(RuntimeError::Json(format!(
-                "expected a json object for {}",
-                info.name
-            )));
-        };
-
-        let member = info
-            .members
-            .iter()
-            .position(|member| {
-                json_tag_name(member).as_deref() == Some(key.as_str())
-                    || member.name == key.as_str()
-            })
-            .and_then(|index| info.members.get(index).map(|member| (index, member)));
-
-        let Some((index, member)) = member else {
-            return Err(RuntimeError::Json(format!(
-                "unknown variant \"{key}\" for {}",
-                info.name
-            )));
-        };
-
-        let has_payload = member.data_type.is_some()
-            || (!member.type_name.is_empty() && member.type_name != "null");
-
-        let payload = if has_payload {
-            let member_info = env.member_type_info(member);
-            Some(ValueSlot::new(RuntimeValue::from_json(
-                env,
-                payload,
-                &member_info,
-            )?))
-        } else {
-            None
-        };
-
-        Ok(RuntimeValue::Enum(info.type_key.clone(), index, payload))
-    }
 }
 
 pub(crate) fn json_dynamic(json: &JsonValue) -> Result<RuntimeValue, RuntimeError> {
@@ -234,20 +207,6 @@ pub(crate) fn json_dynamic(json: &JsonValue) -> Result<RuntimeValue, RuntimeErro
                 .collect::<Result<Vec<_>, RuntimeError>>()?,
         ),
     })
-}
-
-fn member_field<'a>(
-    map: &'a serde_json::Map<String, JsonValue>,
-    member: &VMMemberInfo,
-) -> Option<&'a JsonValue> {
-    if let Some(name) = json_tag_name(member)
-        && name != "skip"
-        && let Some(value) = map.get(&name)
-    {
-        return Some(value);
-    }
-
-    map.get(&member.name)
 }
 
 pub(crate) fn target_type_info(env: &VM, data_type: &MirDataType) -> Option<VMTypeInfo> {

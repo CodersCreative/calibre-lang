@@ -147,6 +147,12 @@ pub enum RuntimeError {
     UnexpectedType(Box<RuntimeValue>),
 }
 
+impl From<String> for RuntimeError {
+    fn from(value: String) -> Self {
+        Self::Json(value)
+    }
+}
+
 impl From<ParseFloatError> for RuntimeError {
     fn from(value: ParseFloatError) -> Self {
         Self::ParseFloat(value)

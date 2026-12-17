@@ -6,56 +6,166 @@ use crate::{
     values::{Value, ValueTag, aggregate::GcAggregate, big::alloc_big, enums::calibre_option_none},
 };
 use astro_float::BigFloat;
+use calibre_backend::{
+    json::{self, JsonBackend, JsonKind},
+    tags::json_tag_name,
+};
 use serde_json::Value as JsonValue;
 
-impl Value {
-    pub fn from_json(json: &JsonValue, id: u64, info: &RuntimeTypeInfo) -> Result<Value, String> {
-        Ok(match info.kind {
-            RuntimeTypeKind::Primitive => Self::primitive_from_json(json, &info.name)?,
-            RuntimeTypeKind::List => {
-                let JsonValue::Array(items) = json else {
-                    return Err(format!("expected a json array, found {json}"));
-                };
+#[derive(Clone)]
+pub struct RuntimeTypeRef {
+    pub id: u64,
+    pub info: RuntimeTypeInfo,
+}
 
-                let element = info.type_args.first();
-                let mut out = Vec::with_capacity(items.len());
+fn resolve_type_ref(type_name: &str) -> Option<RuntimeTypeRef> {
+    let registered = RuntimeTypeInfo::parse_with_id(type_name);
+    let parsed = RuntimeTypeInfo::parse(type_name);
 
-                for item in items {
-                    let value = match element {
-                        Some(element) => Value::from_json(item, 0, element)?,
-                        None => Value::json(item.clone()),
-                    };
-                    out.push(value);
-                }
+    match (registered, parsed) {
+        (Some((id, info)), _) if info.kind != RuntimeTypeKind::Other => {
+            Some(RuntimeTypeRef { id, info })
+        }
+        (_, Some(info)) => Some(RuntimeTypeRef { id: 0, info }),
+        (Some((id, info)), None) => Some(RuntimeTypeRef { id, info }),
+        (None, None) => None,
+    }
+}
 
-                Value::list(out)
-            }
-            RuntimeTypeKind::Option => {
-                if json.is_null() {
-                    Value::Option(calibre_option_none())
-                } else {
-                    let inner = info.type_args.first();
-                    let value = match inner {
-                        Some(inner) => Value::from_json(json, 0, inner)?,
-                        None => Value::json(json.clone()),
-                    };
-                    Value::Option(value.some())
-                }
-            }
-            RuntimeTypeKind::Result => {
-                let ok = info.type_args.first();
-                let value = match ok {
-                    Some(ok) => Value::from_json(json, 0, ok)?,
-                    None => Value::json(json.clone()),
-                };
-                Value::Result(value.ok())
-            }
-            RuntimeTypeKind::Struct => Self::struct_from_json(json, id, info)?,
-            RuntimeTypeKind::Enum | RuntimeTypeKind::ErrorSet => {
-                Self::enum_from_json(json, id, info)?
-            }
-            _ => Value::json(json.clone()),
+pub struct RuntimeJson;
+
+impl JsonBackend for RuntimeJson {
+    type Value = Value;
+    type TypeInfo = RuntimeTypeRef;
+    type MemberInfo = RuntimeFieldInfo;
+    type Error = String;
+
+    fn kind(info: &Self::TypeInfo) -> JsonKind {
+        match info.info.kind {
+            RuntimeTypeKind::Primitive => JsonKind::Primitive,
+            RuntimeTypeKind::List => JsonKind::List,
+            RuntimeTypeKind::Option => JsonKind::Option,
+            RuntimeTypeKind::Result => JsonKind::Result,
+            RuntimeTypeKind::Struct => JsonKind::Struct,
+            RuntimeTypeKind::Enum | RuntimeTypeKind::ErrorSet => JsonKind::Enum,
+            RuntimeTypeKind::Other => JsonKind::Other,
+        }
+    }
+
+    fn info_name(info: &Self::TypeInfo) -> &str {
+        &info.info.name
+    }
+
+    fn info_type_args(info: &Self::TypeInfo) -> Vec<Self::TypeInfo> {
+        info.info
+            .type_args
+            .iter()
+            .map(|arg| resolve_type_ref(&arg.name).unwrap_or(RuntimeTypeRef {
+                id: 0,
+                info: arg.clone(),
+            }))
+            .collect()
+    }
+
+    fn info_members(info: &Self::TypeInfo) -> &[Self::MemberInfo] {
+        &info.info.members
+    }
+
+    fn member_name(member: &Self::MemberInfo) -> &str {
+        &member.name
+    }
+
+    fn member_json_name(member: &Self::MemberInfo) -> Option<String> {
+        json_tag_name(member.tags.iter().map(|tag| {
+            (tag.name.as_str(), tag.args.as_slice())
+        }))
+    }
+
+    fn member_has_payload(member: &Self::MemberInfo) -> bool {
+        !member.type_name.is_empty()
+    }
+
+    fn member_info(&self, member: &Self::MemberInfo) -> Self::TypeInfo {
+        resolve_type_ref(&member.type_name).unwrap_or(RuntimeTypeRef {
+            id: 0,
+            info: RuntimeTypeInfo::parse(&member.type_name).unwrap_or_else(|| {
+                RuntimeTypeInfo::new(&member.type_name, RuntimeTypeKind::Other, Vec::new())
+            }),
         })
+    }
+
+    fn member_default(&self, member: &Self::MemberInfo) -> Self::Value {
+        Value::default_value(&member.type_name)
+    }
+
+    fn primitive(&self, json: &JsonValue, name: &str) -> Result<Self::Value, Self::Error> {
+        Value::primitive_from_json(json, name)
+    }
+
+    fn dynamic(&self, json: &JsonValue) -> Result<Self::Value, Self::Error> {
+        Ok(Value::json(json.clone()))
+    }
+
+    fn list(&self, items: Vec<Self::Value>) -> Self::Value {
+        Value::list(items)
+    }
+
+    fn none(&self) -> Self::Value {
+        Value::Option(calibre_option_none())
+    }
+
+    fn some(&self, value: Self::Value) -> Self::Value {
+        Value::Option(value.some())
+    }
+
+    fn ok(&self, value: Self::Value) -> Self::Value {
+        Value::Result(value.ok())
+    }
+
+    fn struct_value(
+        &self,
+        info: &Self::TypeInfo,
+        fields: Vec<(&str, Self::Value)>,
+    ) -> Self::Value {
+        typed_aggregate(
+            info.id,
+            ValueTag::Struct,
+            fields.into_iter().map(|(_, v)| v).collect(),
+        )
+    }
+
+    fn enum_value(
+        &self,
+        info: &Self::TypeInfo,
+        index: usize,
+        payload: Option<Self::Value>,
+    ) -> Self::Value {
+        typed_aggregate(
+            info.id,
+            ValueTag::Enum,
+            vec![Value::Int(index as i64), payload.unwrap_or(Value::Null)],
+        )
+    }
+}
+
+impl Value {
+    pub fn from_json_named(json: &JsonValue, type_name: &str) -> Result<Value, String> {
+        let Some(target) = resolve_type_ref(type_name) else {
+            return Ok(Value::json(json.clone()));
+        };
+
+        json::from_json(&RuntimeJson, json, &target)
+    }
+
+    pub fn from_json(json: &JsonValue, id: u64, info: &RuntimeTypeInfo) -> Result<Value, String> {
+        json::from_json(
+            &RuntimeJson,
+            json,
+            &RuntimeTypeRef {
+                id,
+                info: info.clone(),
+            },
+        )
     }
 
     pub fn primitive_from_json(json: &JsonValue, name: &str) -> Result<Value, String> {
@@ -127,108 +237,6 @@ impl Value {
             }
             _ => None,
         }
-    }
-
-    pub fn struct_from_json(
-        json: &JsonValue,
-        id: u64,
-        info: &RuntimeTypeInfo,
-    ) -> Result<Value, String> {
-        let JsonValue::Object(map) = json else {
-            return Err(format!(
-                "expected a json object for {}, found {json}",
-                info.name
-            ));
-        };
-
-        let mut fields = Vec::with_capacity(info.members.len());
-
-        for member in info.members.iter() {
-            let value = match member_json_lookup(map, member) {
-                Some(child) => json_to_value_named(child, &member.type_name)?,
-                None => Value::default_value(&member.type_name),
-            };
-
-            fields.push(value);
-        }
-
-        Ok(typed_aggregate(id, ValueTag::Struct, fields))
-    }
-
-    pub fn enum_from_json(
-        json: &JsonValue,
-        id: u64,
-        info: &RuntimeTypeInfo,
-    ) -> Result<Value, String> {
-        let JsonValue::Object(map) = json else {
-            return Err(format!(
-                "expected a json object for {}, found {json}",
-                info.name
-            ));
-        };
-
-        let Some((key, payload)) = map.iter().next() else {
-            return Err(format!("expected a json object for {}", info.name));
-        };
-
-        let member = info
-            .members
-            .iter()
-            .position(|member| {
-                member.tagged_json_name().as_deref() == Some(key.as_str())
-                    || member.name == key.as_str()
-            })
-            .and_then(|index| info.members.get(index));
-
-        let Some(member) = member else {
-            return Err(format!("unknown variant \"{key}\" for {}", info.name));
-        };
-
-        let index = info
-            .members
-            .iter()
-            .position(|m| std::ptr::eq(m, member))
-            .unwrap_or(0);
-
-        let payload = if member.type_name.is_empty() {
-            Value::Null
-        } else {
-            json_to_value_named(payload, &member.type_name)?
-        };
-
-        Ok(typed_aggregate(
-            id,
-            ValueTag::Enum,
-            vec![Value::Int(index as i64), payload],
-        ))
-    }
-}
-
-fn json_to_value_named(json: &JsonValue, type_name: &str) -> Result<Value, String> {
-    let registered = RuntimeTypeInfo::parse_with_id(type_name);
-    let parsed = RuntimeTypeInfo::parse(type_name);
-
-    let (id, info) = match (registered, parsed) {
-        (Some((id, info)), _) if info.kind != RuntimeTypeKind::Other => (id, info),
-        (_, Some(info)) => (0, info),
-        (Some(pair), None) => pair,
-        (None, None) => return Ok(Value::json(json.clone())),
-    };
-
-    Value::from_json(json, id, &info)
-}
-
-fn member_json_lookup<'a>(
-    map: &'a serde_json::Map<String, JsonValue>,
-    member: &RuntimeFieldInfo,
-) -> Option<&'a JsonValue> {
-    match member.tagged_json_name() {
-        Some(name) => map.get(&name).or_else(|| {
-            (name != member.name)
-                .then(|| map.get(&member.name))
-                .flatten()
-        }),
-        None => None,
     }
 }
 

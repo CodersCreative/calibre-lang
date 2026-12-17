@@ -19,6 +19,7 @@ tracing = { workspace = true }
 calibre-lir = { workspace = true }
 calibre-parser = { workspace = true }
 calibre-bytecode = { workspace = true }
+calibre-backend = { workspace = true }
 fastrand = { workspace = true }
 rustc-hash = { workspace = true }
 wasm_thread = { workspace = true }

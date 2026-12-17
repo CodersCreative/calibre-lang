@@ -1,5 +1,3 @@
-// TODO Create a shared crate with the cranelift runtime and the VM and move this there
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeExpr {
     pub text: String,

@@ -2,9 +2,9 @@ use crate::{
     BIG_PRECISION,
     native::calibre_panic,
     registry::{RuntimeTypeInfo, RuntimeTypeKind},
-    type_expr::{TypeExpr, TypeExprKind},
     values::{Value, ValueTag, big::alloc_big, enums::calibre_option_none, string::GcString},
 };
+use calibre_backend::type_expr::{TypeExpr, TypeExprKind};
 use astro_float::BigFloat;
 use std::{
     collections::{HashMap, VecDeque},

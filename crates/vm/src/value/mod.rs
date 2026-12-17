@@ -307,29 +307,13 @@ pub enum RuntimeValue {
     Host(Host),
 }
 
-fn unquote_tag_arg(arg: &str) -> &str {
-    arg.strip_prefix('"')
-        .and_then(|x| x.strip_suffix('"'))
-        .unwrap_or(arg)
-}
-
 pub(crate) fn json_tag_name(member: &VMMemberInfo) -> Option<String> {
-    member.tags.iter().find_map(|tag| {
-        let args: &[String] = if tag.name == "json" {
-            tag.args.as_slice()
-        } else if tag.name == "tag"
-            && tag
-                .args
-                .first()
-                .is_some_and(|arg| unquote_tag_arg(arg) == "json")
-        {
-            &tag.args[1..]
-        } else {
-            return None;
-        };
-
-        args.first().map(|arg| unquote_tag_arg(arg).to_string())
-    })
+    calibre_backend::tags::json_tag_name(
+        member
+            .tags
+            .iter()
+            .map(|tag| (tag.name.as_str(), tag.args.as_slice())),
+    )
 }
 
 unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
@@ -627,7 +611,7 @@ impl RuntimeValue {
                     && name.as_str() == "inner"
                 {
                     let inner = env.resolve_value(slot.get().clone())?;
-                    if matches!(inner, RuntimeValue::HashMap(_)) {
+                    if matches!(inner, RuntimeValue::HashMap(_) | RuntimeValue::Host(_)) {
                         return inner.to_json(env);
                     }
                 }
