@@ -493,6 +493,11 @@ impl RuntimeValue {
                     "database.sqlite_query",
                     Arc::new(stdlib::database::SqliteQuery),
                 ),
+                #[cfg(feature = "native")]
+                (
+                    "database.sql_row_value",
+                    Arc::new(stdlib::database::SqlRowValue),
+                ),
             ];
 
             lst.into_iter()

@@ -153,22 +153,7 @@ pub extern "C" fn calibre_dyn_field(agg: usize, name: *mut GcString) -> i64 {
         return 0;
     };
 
-    match value {
-        Value::Struct(_)
-        | Value::Tuple(_)
-        | Value::Enum(_)
-        | Value::Result(_)
-        | Value::Option(_)
-        | Value::List(_)
-        | Value::String(_)
-        | Value::Host(_)
-        | Value::Reader(_)
-        | Value::Big(_) => i64::from(value.clone()),
-        scalar => {
-            let (tag, payload) = scalar.clone().to_tag_and_payload();
-            calibre_dyn_box(tag, payload) as i64
-        }
-    }
+    i64::from(value.clone().dyn_value())
 }
 
 #[unsafe(no_mangle)]

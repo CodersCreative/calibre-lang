@@ -302,4 +302,15 @@ impl SqlResult {
 
 		return out;
 	};
+
+	const row_object := fn(self : Self, row : list:<SqlValue>) -> dyn =>
+		return sql_row_value(self.column_names(), row);
+
+	const objects := fn(self : Self) -> list:<dyn> => {
+		let mut out : list:<dyn> = [];
+
+		for row in self.rows => out <<= self.row_object(row);
+
+		return out;
+	};
 };

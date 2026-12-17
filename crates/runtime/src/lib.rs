@@ -810,6 +810,11 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_database_sqlite_query",
             ptr: native::database::calibre_database_sqlite_query as *const u8,
         },
+        #[cfg(not(target_arch = "wasm32"))]
+        RuntimeSymbol {
+            name: "calibre_database_sql_row_value",
+            ptr: native::database::calibre_database_sql_row_value as *const u8,
+        },
         // native collections
         RuntimeSymbol {
             name: "calibre_hashmap_new",

@@ -18,7 +18,7 @@ impl CraneliftTranslation for LirLoad {
         _data_type: Option<MirDataType>,
     ) -> Result<CompiledValue, Box<dyn Error>> {
         // TODO Find a way to handle this more gracefully
-        if let Some(Key::VariableKey(_)) = translator.registry.natives.get(&self.value.name()) {
+        if let Some(Key::VariableKey(_)) = translator.registry.natives.get(self.value.name()) {
             let name_str = self.value.name().as_str();
 
             match name_str {

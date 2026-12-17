@@ -437,16 +437,21 @@ impl Value {
     fn convert_named(self, name: &str) -> Result<Value, String> {
         match self.try_convert_user_type(name) {
             Some(result) => result,
-            None => match self {
-                Value::Struct(_)
-                | Value::Tuple(_)
-                | Value::Enum(_)
-                | Value::Option(_)
-                | Value::Result(_)
-                | Value::List(_)
-                | Value::Range(_)
-                | Value::Host(_) => Ok(self),
-                _ => Err(format!("cannot convert {self} to {name}")),
+            None => match TargetType::parse(name) {
+                Some(target) if !matches!(target, TargetType::Unsupported(_)) => {
+                    self.convert_value(&target)
+                }
+                _ => match self {
+                    Value::Struct(_)
+                    | Value::Tuple(_)
+                    | Value::Enum(_)
+                    | Value::Option(_)
+                    | Value::Result(_)
+                    | Value::List(_)
+                    | Value::Range(_)
+                    | Value::Host(_) => Ok(self),
+                    _ => Err(format!("cannot convert {self} to {name}")),
+                },
             },
         }
     }

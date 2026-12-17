@@ -1938,6 +1938,17 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     }),
                 },
             ),
+            (
+                "calibre_database_sql_row_value",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::TagPayload),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Dynamic),
+                },
+            ),
             // collections
             (
                 "calibre_hashmap_new",
@@ -2719,6 +2730,7 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("database.sqlite_close", "calibre_database_sqlite_close"),
             ("database.sqlite_execute", "calibre_database_sqlite_execute"),
             ("database.sqlite_query", "calibre_database_sqlite_query"),
+            ("database.sql_row_value", "calibre_database_sql_row_value"),
             // collections
             ("collections.hashmap_new", "calibre_hashmap_new"),
             ("collections.hashmap_set", "calibre_hashmap_set"),

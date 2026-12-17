@@ -97,7 +97,7 @@ impl CompilerData {
                 signature.returns.push(AbiParam::new(*ty));
             }
 
-            let func_id = module.declare_function(*name, Linkage::Import, &signature)?;
+            let func_id = module.declare_function(name, Linkage::Import, &signature)?;
             self.runtime_functions.insert(*name, func_id);
         }
 
@@ -399,7 +399,7 @@ impl CompilerData {
                     .copied()
                     .unwrap_or_else(|| translator.int_const(0));
 
-                let args = block_params.get(1).copied().unwrap_or_else(|| env);
+                let args = block_params.get(1).copied().unwrap_or(env);
 
                 let (param_types, return_type) = self
                     .extern_functions
@@ -745,7 +745,7 @@ impl CompilerData {
                 let kind = extern_fn
                     .parameters
                     .get(i)
-                    .map(|x| ffi::ffi_kind(x))
+                    .map(ffi::ffi_kind)
                     .unwrap_or_else(|| ffi::ffi_kind(param));
 
                 let kind_val = builder.ins().iconst(types::I64, kind as i64);

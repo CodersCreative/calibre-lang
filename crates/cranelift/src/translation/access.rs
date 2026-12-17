@@ -299,7 +299,7 @@ impl CraneliftTranslation for LirIndex {
                     "calibre_string_index_option"
                 }
             }
-            x => unimplemented!("slicing a {}", x),
+            x => unreachable!("slicing a {}", x),
         };
 
         let func_id = translator

@@ -1239,6 +1239,15 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Dynamic)),
                     },
                 ),
+                #[cfg(feature = "native")]
+                (
+                    "database.sql_row_value",
+                    vec![
+                        ParserInnerType::Dynamic,
+                        ParserInnerType::Dynamic,
+                    ],
+                    ParserInnerType::Dynamic,
+                ),
             ];
 
             lst.into_iter()

@@ -58,6 +58,7 @@ pub struct FunctionTranslator<'a, M: Module> {
 }
 
 impl<'a, M: Module> FunctionTranslator<'a, M> {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         builder: FunctionBuilder<'a>,
         module: &'a mut M,
@@ -131,6 +132,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
     }
 
     pub(crate) fn register_types(&mut self) -> Result<(), Box<dyn Error>> {
+        #[allow(clippy::type_complexity)]
         let mut types: Vec<(TypeKey, LirTypeKind, Vec<(Ustr, String, String)>)> = self
             .registry
             .types
@@ -159,7 +161,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             })
             .collect();
 
-        types.sort_by(|a, b| a.0.to_string().cmp(&b.0.to_string()));
+        types.sort_by_key(|a| a.0.to_string());
 
         for (key, kind, members) in types {
             let id_value = self.int_const(key.get_type_id() as i64);
@@ -176,7 +178,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
 
             for (index, (member, member_type, tags)) in members.iter().enumerate() {
                 let member_name =
-                    LirLiteral::String(member.clone()).translate(self, Some(MirDataType::Str))?;
+                    LirLiteral::String(*member).translate(self, Some(MirDataType::Str))?;
 
                 let member_type_name = LirLiteral::String(Ustr::from(member_type.as_str()))
                     .translate(self, Some(MirDataType::Str))?;
@@ -477,13 +479,12 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             .blocks
             .iter()
             .flatten()
-            .map(|block| {
+            .flat_map(|block| {
                 block
                     .instructions
                     .iter()
                     .filter_map(|node| node.node_type.local_name().cloned())
             })
-            .flatten()
             .collect();
 
         self.mutable_captures = self

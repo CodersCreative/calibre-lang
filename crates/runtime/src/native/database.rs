@@ -1,6 +1,9 @@
-use crate::values::{
-    Value, ValueTag, aggregate::GcAggregate, enums::calibre_option_none, host::GcHost,
-    string::GcString,
+use crate::{
+    registry::{self, RuntimeFieldInfo, RuntimeTypeInfo, RuntimeTypeKind},
+    values::{
+        Value, ValueTag, aggregate::GcAggregate, enums::calibre_option_none, host::GcHost,
+        json::typed_aggregate, string::GcString,
+    },
 };
 use rusqlite::{Connection, params_from_iter, types::Value as SqliteValue};
 use std::hash::{Hash, Hasher};
@@ -115,8 +118,76 @@ fn resolve_params(value: Value) -> Option<Vec<SqliteValue>> {
         .collect::<Option<_>>()
 }
 
-fn sql_column(name: &str, type_name: &str) -> Value {
-    Value::Struct(GcAggregate::new(vec![Value::string(name), Value::string(type_name)]).alloc())
+fn sql_cell_value(value: Value) -> Value {
+    let value = value.resolve_key();
+
+    if let Value::Enum(agg) = value
+        && !agg.is_null()
+    {
+        let data = unsafe { &(*agg).data };
+
+        match data.first() {
+            Some(Value::Int(_)) | Some(Value::UInt(_)) => {},
+            _ => return value,
+        }
+
+        return data
+            .get(1)
+            .cloned()
+            .unwrap_or(Value::Null)
+            .resolve_key();
+    }
+
+    value
+}
+
+fn sql_list_values(value: Value) -> Vec<Value> {
+    match value.resolve_key() {
+        Value::List(list) if !list.is_null() => unsafe { &(*list).data }.iter().cloned().collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_database_sql_row_value(
+    names_tag: ValueTag,
+    names_payload: i64,
+    row_tag: ValueTag,
+    row_payload: i64,
+) -> i64 {
+    let names = Value::from_tag(names_tag, names_payload);
+    let row = Value::from_tag(row_tag, row_payload);
+
+    let names = sql_list_values(names);
+    let cells = sql_list_values(row);
+
+    let len = names.len().min(cells.len());
+    let mut members = Vec::with_capacity(len);
+    let mut fields = Vec::with_capacity(len);
+
+    for index in 0..len {
+        let name = match names[index].clone().resolve_key() {
+            Value::String(name) if !name.is_null() => unsafe { &(*name).data }.clone(),
+            _ => format!("column_{index}"),
+        };
+
+        members.push(RuntimeFieldInfo {
+            name: name.clone(),
+            type_name: "dyn".to_string(),
+            tags: Vec::new(),
+        });
+        
+        fields.push(sql_cell_value(cells[index].clone()));
+    }
+
+    let id = registry::register_synthetic_type(RuntimeTypeInfo {
+        name: "sql::row".to_string(),
+        kind: RuntimeTypeKind::Struct,
+        members,
+        type_args: Vec::new(),
+    });
+
+    i64::from(typed_aggregate(id, ValueTag::Struct, fields))
 }
 
 fn sql_result(
@@ -133,7 +204,7 @@ fn sql_result(
 
     Value::Struct(
         GcAggregate::new(vec![
-            Value::list(columns.iter().map(|(n, t)| sql_column(n, t)).collect()),
+            Value::list(columns.iter().map(|(n, t)| Value::Struct(GcAggregate::new(vec![Value::string(n), Value::string(t)]).alloc())).collect()),
             Value::list(rows.into_iter().map(Value::list).collect()),
             Value::UInt(affected_rows),
             last_insert_id,

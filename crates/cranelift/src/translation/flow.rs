@@ -41,7 +41,7 @@ impl CraneliftTranslation for LirClosure {
                 || translator
                     .registry
                     .natives
-                    .contains_key(&capture.name.name())
+                    .contains_key(capture.name.name())
             {
                 let tag = translator
                     .int_const(MirDataType::Null.type_tag(translator.registry.enums()) as i64);

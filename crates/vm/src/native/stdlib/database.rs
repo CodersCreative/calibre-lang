@@ -166,6 +166,74 @@ fn resolve_sql_value(
     ))
 }
 
+fn sql_cell_value(env: &VM, value: RuntimeValue) -> Result<RuntimeValue, RuntimeError> {
+    let value = env.resolve_value(value)?;
+
+    if let RuntimeValue::Enum(_, variant, payload) = value {
+        return Ok(match (variant, payload) {
+            (VARIANT_NULL, _) => RuntimeValue::Null,
+            (_, Some(payload)) => RuntimeValue::from(payload),
+            _ => RuntimeValue::Null,
+        });
+    }
+
+    Ok(value)
+}
+
+fn sql_list_values(env: &VM, value: RuntimeValue) -> Result<Vec<RuntimeValue>, RuntimeError> {
+    match env.resolve_value(value)? {
+        RuntimeValue::List(list) => Ok(list
+            .0
+            .iter()
+            .map(RuntimeValue::from)
+            .collect()),
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn sql_row_object(
+    env: &VM,
+    names: RuntimeValue,
+    row: RuntimeValue,
+) -> Result<RuntimeValue, RuntimeError> {
+    let names = sql_list_values(env, names)?;
+    let cells = sql_list_values(env, row)?;
+    
+    let len = names.len().min(cells.len());
+    let mut fields = Vec::with_capacity(len);
+
+    for index in 0..len {
+        let name = match names[index].clone() {
+            RuntimeValue::Str(name) => name,
+            _ => Ustr::from(&format!("column_{index}")),
+        };
+
+        fields.push((name, sql_cell_value(env, cells[index].clone())?));
+    }
+
+    Ok(RuntimeValue::Aggregate(
+        None,
+        Arc::new(GcMap::new(ObjectMap(fields))),
+    ))
+}
+
+pub struct SqlRowValue;
+
+impl NativeFunction for SqlRowValue {
+    fn name(&self) -> String {
+        String::from("database.sql_row_value")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[2])?;
+
+        let row = pop_or_null(&mut args);
+        let names = pop_or_null(&mut args);
+
+        sql_row_object(env, names, row)
+    }
+}
+
 fn sql_column(name: String, type_name: String) -> RuntimeValue {
     RuntimeValue::Aggregate(
         None,
