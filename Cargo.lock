@@ -462,6 +462,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "calibre-backend"
+version = "0.1.0"
+
+[[package]]
 name = "calibre-bytecode"
 version = "0.1.0"
 dependencies = [

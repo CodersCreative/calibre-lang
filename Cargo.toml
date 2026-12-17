@@ -5,7 +5,7 @@ members = [
     "lsp",
     "crates/parser",
     "fmt", "crates/mir", "crates/std", "crates/lir", "crates/vm",
-    "crates/frontend", "crates/bytecode", "crates/runtime", "crates/cranelift",
+    "crates/frontend", "crates/bytecode", "crates/runtime", "crates/cranelift", "crates/backend",
 ]
 
 [workspace.package]
@@ -30,6 +30,7 @@ calibre-vm = { path="./crates/vm", default-features = false }
 calibre-cranelift = { path="./crates/cranelift" }
 calibre-runtime = { path="./crates/runtime" }
 calibre-frontend = { path="./crates/frontend", default-features = false }
+calibre-backend = { path="./crates/backend" }
 calibre-std = { path="./crates/std" }
 calibre-fmt = { path = "./fmt" }
 
