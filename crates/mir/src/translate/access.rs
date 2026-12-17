@@ -18,7 +18,6 @@ use calibre_parser::{
         nodes::{
             AstNode, AstNodeType, VarType,
             access::{AstField, AstIdentifier, AstIndex, AstScope},
-            functions::CallArg,
             literals::{AstEnum, AstRange},
         },
         types::ParserDataType,
@@ -579,13 +578,10 @@ impl MirLowering for AstIndex {
                 .map(|x| (**x).clone())
                 .unwrap_or_else(|| AstNode::int(span, 0));
 
-            let to = to.as_ref().map(|x| (**x).clone()).unwrap_or_else(|| {
-                AstNode::call(
-                    span,
-                    AstNode::identifier(span, "len"),
-                    vec![CallArg::Value((*self.base).clone())],
-                )
-            });
+            let to = to
+                .as_ref()
+                .map(|x| (**x).clone())
+                .unwrap_or_else(|| self.base.clone().len());
 
             let temp = PotentialDollarIdentifier::new(span, env.context.get_temp("slice_base"));
 

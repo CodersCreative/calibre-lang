@@ -863,14 +863,11 @@ impl From<MiddleNodeType> for AstNodeType {
                 string_fn: None,
                 generic_types: Vec::new(),
                 caller: Box::new((*value.caller).into()),
-                args: {
-                    let mut lst = Vec::new();
-
-                    for arg in value.args {
-                        lst.push(CallArg::Value(arg.into()));
-                    }
-                    lst
-                },
+                args: value
+                    .args
+                    .into_iter()
+                    .map(|arg| CallArg::Value(arg.into()))
+                    .collect(),
                 reverse_args: Vec::new(),
             }),
             MiddleNodeType::BinaryExpression(value) => AstNodeType::BinaryExpression(AstBinary {

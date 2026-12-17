@@ -403,18 +403,8 @@ impl AstNode {
         )
     }
 
-    // Stopped here
     pub fn call(span: Span, caller: AstNode, args: Vec<CallArg>) -> Self {
-        Self::new(
-            span,
-            AstNodeType::CallExpression(AstCall {
-                string_fn: None,
-                caller: Box::new(caller),
-                generic_types: Vec::new(),
-                args,
-                reverse_args: Vec::new(),
-            }),
-        )
+        Self::call_with_generics(span, caller, Vec::new(), args)
     }
 
     pub fn call_with_generics(
@@ -435,11 +425,11 @@ impl AstNode {
         )
     }
 
-    pub fn len(span: Span, node: AstNode) -> Self {
+    pub fn len(self) -> Self {
         Self::call(
-            span,
-            Self::identifier(span, "len"),
-            vec![CallArg::Value(node)],
+            self.span,
+            Self::identifier(self.span, "len"),
+            vec![CallArg::Value(self)],
         )
     }
 
@@ -1070,10 +1060,12 @@ impl Substitutable for AstNodeType {
 impl Display for AstNodeType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut formatter = Formatter::default();
+
         let fake_node = AstNode {
             node_type: self.clone(),
             span: Span::default(),
         };
+
         write!(f, "{}", fake_node.format(&mut formatter))
     }
 }

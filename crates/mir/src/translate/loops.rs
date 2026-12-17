@@ -19,7 +19,6 @@ use calibre_parser::{
             conditionals::{AstIf, IfComparisonType},
             declaration::AstDeclareDestructure,
             flow::AstBreak,
-            functions::CallArg,
             literals::AstRange,
             loops::{AstLoop, LoopType},
             memory::AstMut,
@@ -34,10 +33,13 @@ use ustr::Ustr;
 
 fn wrap_loop_body(target_body: AstNode, injection: AstNode, at_start: bool) -> AstNode {
     let mut instructions = target_body.nodes();
+
     if at_start {
         let mut reversed = Vec::with_capacity(instructions.len() + 1);
+
         reversed.append(&mut injection.nodes());
         reversed.extend(instructions);
+
         instructions = reversed;
     } else {
         instructions.append(&mut injection.nodes());
@@ -126,11 +128,7 @@ fn create_for_loop_break_condition(
                 right: Box::new(if is_count_loop {
                     iter_node.clone()
                 } else {
-                    AstNode::call(
-                        span,
-                        AstNode::identifier(span, "len"),
-                        vec![CallArg::Value(iter_node.clone())],
-                    )
+                    iter_node.clone().len()
                 }),
                 operator: ComparisonOperator::GreaterEqual,
             }),

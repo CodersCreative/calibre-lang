@@ -37,17 +37,11 @@ pub fn transform_spawn_iter(
     conditionals: Vec<AstNode>,
     until: Option<Box<AstNode>>,
 ) -> AstNode {
-    let chan_ident: PotentialDollarIdentifier =
-        ParserText::from(String::from("anon_iter_chan")).into();
-
-    let wg_ident: PotentialDollarIdentifier = ParserText::from(String::from("anon_iter_wg")).into();
-
-    let list_ident: PotentialDollarIdentifier =
-        ParserText::from(String::from("anon_iter_list")).into();
-    let item_ident: PotentialDollarIdentifier =
-        ParserText::from(String::from("anon_iter_item")).into();
-    let value_ident: PotentialDollarIdentifier =
-        ParserText::from(String::from("anon_iter_value")).into();
+    let chan_ident = PotentialDollarIdentifier::new(span, "anon_iter_chan");
+    let wg_ident = PotentialDollarIdentifier::new(span, "anon_iter_wg");
+    let list_ident = PotentialDollarIdentifier::new(span, "anon_iter_list");
+    let item_ident = PotentialDollarIdentifier::new(span, "anon_iter_item");
+    let value_ident = PotentialDollarIdentifier::new(span, "anon_iter_value");
 
     let list_ident_node = AstNode::identifier(span, &list_ident);
 

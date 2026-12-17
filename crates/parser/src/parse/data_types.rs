@@ -87,14 +87,12 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                             .or_not(),
                     )
                     .map_with_span(|(parameters, ret), span| {
-                        ParserDataType::new(
+                        ParserDataType::function(
                             span,
-                            ParserInnerType::Function {
-                                return_type: Box::new(ret.unwrap_or_else(|| {
-                                    ParserDataType::new(span, ParserInnerType::Null)
-                                })),
-                                parameters : parameters.unwrap_or_default(),
-                            },
+                            parameters.unwrap_or_default(),
+                        ret.unwrap_or_else(|| {
+                                ParserDataType::null(span)
+                            })
                         )
                     })
                     .boxed();
@@ -257,7 +255,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                     .boxed();
 
                 let null_parser = just(Token::Null).map_with_span(|_, sp| {
-                    ParserDataType::new(sp, ParserInnerType::Null)
+                    ParserDataType::null(sp)
                 }).boxed();
 
                 let atom = choice((
@@ -348,10 +346,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                         },
                     ),
                     postfix(100, just(Token::Dot).ignore_then(just(Token::Mut)), |inner : ParserDataType, _, _| {
-                        ParserDataType::new(
-                            inner.span,
-                            ParserInnerType::Mut(Box::new(inner)),
-                        )
+                        inner.mutable()
                     })
                 )), atom,
                 )).boxed()

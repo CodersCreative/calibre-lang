@@ -73,7 +73,7 @@ impl PatternTranslator for ListPatternTranslator {
         let len_check = AstNode::new(
             span,
             AstNodeType::ComparisonExpression(AstComparison {
-                left: Box::new(AstNode::len(span, value.clone())),
+                left: Box::new(value.clone().len()),
                 right: Box::new(AstNode::int(span, min_len as i64)),
                 operator: if has_rest {
                     ComparisonOperator::GreaterEqual

@@ -88,11 +88,7 @@ impl BindingExtractor {
                                         span,
                                         AstNodeType::RangeDeclaration(AstRange {
                                             from: Some(Box::new(AstNode::int(span, rest_index))),
-                                            to: Some(Box::new(AstNode::call(
-                                                span,
-                                                AstNode::identifier(span, "len"),
-                                                vec![CallArg::Value(value.clone())],
-                                            ))),
+                                            to: Some(Box::new(value.clone().len())),
                                             inclusive: false,
                                         }),
                                     )),

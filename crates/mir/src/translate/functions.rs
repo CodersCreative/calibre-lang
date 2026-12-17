@@ -47,13 +47,7 @@ impl MiddleEnvironment {
         let state_name = self.context.get_temp("gen_state_obj");
         let param_name = self.context.get_temp("gen_state");
 
-        let dyn_ref_type = ParserDataType::new(
-            span,
-            ParserInnerType::Mut(Box::new(ParserDataType::new(
-                span,
-                ParserInnerType::Dynamic,
-            ))),
-        );
+        let dyn_ref_type = ParserDataType::new(span, ParserInnerType::Dynamic).mutable();
 
         let next_body = AstNode::new_temp_scope(
             body.nodes()

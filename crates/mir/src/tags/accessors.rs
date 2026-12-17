@@ -30,7 +30,7 @@ fn self_param(span: Span, type_name: &str, is_mutable: bool) -> FunctionParam {
         },
         identifier: PotentialDollarIdentifier::new(span, "self"),
         data_type: Some(if is_mutable {
-            ParserDataType::mutable(span, ParserDataType::object(span, type_name))
+            ParserDataType::object(span, type_name).mutable()
         } else {
             ParserDataType::object(span, type_name)
         }),
@@ -151,7 +151,7 @@ impl MiddleEnvironment {
                             span,
                             format!("get_{field}_mut"),
                             vec![self_param(span, &name, true)],
-                            ParserDataType::mutable(span, ty.clone()),
+                            ty.clone().mutable(),
                             AstNode::new(
                                 span,
                                 AstNodeType::Mut(AstMut {
@@ -212,7 +212,7 @@ impl MiddleEnvironment {
                         String::from("_mut"),
                         true,
                         match payload {
-                            Some(ty) => ParserDataType::mutable(span, ty.clone()),
+                            Some(ty) => ty.clone().mutable(),
                             None => ParserDataType::new(span, ParserInnerType::Bool),
                         },
                         AstNode::new(

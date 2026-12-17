@@ -371,8 +371,8 @@ impl ParserDataType {
         }
     }
 
-    pub fn mutable(span: Span, inner: ParserDataType) -> ParserDataType {
-        ParserDataType::new(span, ParserInnerType::Mut(Box::new(inner)))
+    pub fn mutable(self) -> ParserDataType {
+        ParserDataType::new(self.span, ParserInnerType::Mut(Box::new(self)))
     }
 
     pub fn function(

@@ -130,17 +130,15 @@ impl MiddleEnvironment {
                         } else {
                             let index_expr = AstNode::binary(
                                 span,
-                                AstNode::len(
+                                AstNode::new(
                                     span,
-                                    AstNode::new(
-                                        span,
-                                        AstNodeType::Identifier(AstIdentifier {
-                                            value: PotentialGenericTypeIdentifier::Identifier(
-                                                tmp_ident.clone(),
-                                            ),
-                                        }),
-                                    ),
-                                ),
+                                    AstNodeType::Identifier(AstIdentifier {
+                                        value: PotentialGenericTypeIdentifier::Identifier(
+                                            tmp_ident.clone(),
+                                        ),
+                                    }),
+                                )
+                                .len(),
                                 AstNode::int(span, total_tail - i as i64),
                                 BinaryOperator::Sub,
                             );
