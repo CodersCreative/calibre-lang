@@ -5,7 +5,7 @@ use crate::{
         LirLoad, LirMember, LirMove, LirNodeType, LirRange, LirRef, LirRefLoad, LirSpawn,
         LirTerminator,
     },
-    environment::{LirFunction, LirGlobal, LirRegistry},
+    environment::{LirFunction, LirGlobal, LirRegistry, LirTypeInfo},
 };
 use calibre_mir::{
     ast::types::MirDataType,
@@ -16,6 +16,7 @@ use rustc_hash::FxHashSet;
 enum WorkItem {
     Function(VariableKey),
     Global(VariableKey),
+    Type(TypeKey),
 }
 
 #[derive(Default)]
@@ -55,6 +56,7 @@ impl WorkList {
         }
 
         self.seen_types.insert(value.clone());
+        self.stack.push(WorkItem::Type(value));
     }
 }
 
@@ -160,6 +162,23 @@ impl LirRegistry {
                             &mut reachable_types,
                             &mut worklist,
                         );
+                    }
+                }
+                WorkItem::Type(type_name) => {
+                    if let Some(info) = self
+                        .types
+                        .get(&type_name)
+                        .map(|ty| -> &LirTypeInfo { ty.into() })
+                    {
+                        for member in &info.members {
+                            if let Some(data_type) = &member.data_type {
+                                collect_data_type_types(
+                                    data_type,
+                                    &mut reachable_types,
+                                    &mut worklist,
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -439,6 +458,61 @@ impl LirNodeType {
             | LirNodeType::Drop(_)
             | LirNodeType::ExternFunction(_) => {}
         }
+    }
+}
+
+fn collect_data_type_types(
+    data_type: &MirDataType,
+    referenced_types: &mut FxHashSet<TypeKey>,
+    worklist: &mut WorkList,
+) {
+    match data_type {
+        MirDataType::Struct {
+            identifier,
+            generic_types,
+        } => {
+            if referenced_types.insert(identifier.clone()) {
+                worklist.push_type(identifier.clone());
+            }
+
+            for ty in generic_types {
+                collect_data_type_types(ty, referenced_types, worklist);
+            }
+        }
+        MirDataType::List(inner)
+        | MirDataType::Option(inner)
+        | MirDataType::Mut(inner)
+        | MirDataType::Ptr(inner) => {
+            collect_data_type_types(inner, referenced_types, worklist);
+        }
+        MirDataType::Result { ok, err } => {
+            collect_data_type_types(ok, referenced_types, worklist);
+            collect_data_type_types(err, referenced_types, worklist);
+        }
+        MirDataType::Tuple(items) => {
+            for item in items {
+                collect_data_type_types(item, referenced_types, worklist);
+            }
+        }
+        MirDataType::Array {
+            element,
+            dimensions,
+        } => {
+            collect_data_type_types(element, referenced_types, worklist);
+            for dimension in dimensions {
+                collect_data_type_types(dimension, referenced_types, worklist);
+            }
+        }
+        MirDataType::Function {
+            return_type,
+            parameters,
+        } => {
+            collect_data_type_types(return_type, referenced_types, worklist);
+            for parameter in parameters {
+                collect_data_type_types(parameter, referenced_types, worklist);
+            }
+        }
+        _ => {}
     }
 }
 

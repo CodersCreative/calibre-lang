@@ -9,6 +9,7 @@ use crate::{
         convert::ptr_heap_get,
         enums::{calibre_option_some, calibre_result_err, calibre_result_ok},
         host::GcHost,
+        json::typed_struct_json,
         list::GcList,
         reader::GcReader,
         string::GcString,
@@ -29,6 +30,7 @@ pub mod enums;
 pub mod ffi;
 pub mod hasher;
 pub mod host;
+pub mod json;
 pub mod list;
 pub mod operation;
 pub mod range;
@@ -688,7 +690,51 @@ impl TryFrom<Value> for JsonValue {
                     }
                 }
             }
-            Value::Tuple(agg) | Value::Struct(agg) => {
+            Value::Enum(agg) => {
+                if agg.is_null() {
+                    return Err(());
+                }
+
+                let data = unsafe { &*agg }.data.as_slice();
+
+                let index = match data.first() {
+                    Some(Value::Int(i)) => usize::try_from(*i).map_err(|_| ())?,
+                    Some(Value::UInt(i)) => usize::try_from(*i).map_err(|_| ())?,
+                    _ => return Err(()),
+                };
+
+                let type_id = gc_header_at(agg as usize)
+                    .and_then(|header| unsafe { (*header).type_id })
+                    .ok_or(())?;
+
+                let info = RuntimeTypeInfo::get(type_id).ok_or(())?;
+                let member = info.members.get(index).ok_or(())?;
+
+                let name = member
+                    .tagged_json_name()
+                    .unwrap_or_else(|| member.name.clone());
+
+                let payload = data.get(1).cloned().unwrap_or(Value::Null);
+
+                let mut obj = serde_json::Map::new();
+                obj.insert(name, JsonValue::try_from(payload)?);
+                JsonValue::Object(obj)
+            }
+            Value::Tuple(agg) => {
+                if agg.is_null() {
+                    JsonValue::Array(Vec::new())
+                } else {
+                    let data = unsafe { &*agg }.data.as_slice();
+
+                    let items = data
+                        .iter()
+                        .map(|field| JsonValue::try_from(field.clone()))
+                        .collect::<Result<Vec<_>, _>>()?;
+
+                    JsonValue::Array(items)
+                }
+            }
+            Value::Struct(agg) => {
                 if agg.is_null() {
                     JsonValue::Array(Vec::new())
                 } else {
@@ -699,6 +745,8 @@ impl TryFrom<Value> for JsonValue {
                         && HostHashMap::from_ptr(h).is_some()
                     {
                         JsonValue::try_from(field.clone())?
+                    } else if let Some(obj) = typed_struct_json(agg)? {
+                        obj
                     } else {
                         let mut items = Vec::with_capacity(data.len());
                         for field in data.iter() {

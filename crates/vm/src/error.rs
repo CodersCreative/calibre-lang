@@ -35,6 +35,7 @@ pub enum RuntimeError {
     DanglingRef(String),
     InvalidBytecode(String),
     Io(String),
+    Json(String),
     Panic(Option<String>),
     // Boolean operation type errors (codes 410-419)
     UnexpectedTypeInBooleanOp {
@@ -190,6 +191,7 @@ impl std::fmt::Display for RuntimeError {
             RuntimeError::DanglingRef(name) => write!(f, "Dangling reference: {name}"),
             RuntimeError::InvalidBytecode(msg) => write!(f, "Invalid bytecode: {msg}"),
             RuntimeError::Io(msg) => write!(f, "I/O error: {msg}"),
+            RuntimeError::Json(msg) => write!(f, "json error: {msg}"),
             RuntimeError::Panic(Some(msg)) => write!(f, "panic: {msg}"),
             RuntimeError::Panic(None) => write!(f, "panic"),
             // Boolean operation type errors
@@ -346,6 +348,7 @@ impl calibre_parser::CalibreError for RuntimeError {
             Self::DanglingRef(_) => "V094",
             Self::InvalidBytecode(_) => "V095",
             Self::Io(_) => "V096",
+            Self::Json(_) => "V098",
             Self::Panic(_) => "V097",
             // Boolean operation type errors (codes V010-V019)
             Self::UnexpectedTypeInBooleanOp { .. } => "V010",
@@ -439,6 +442,9 @@ impl calibre_parser::CalibreError for RuntimeError {
             ),
             Self::Io(_) => Some(
                 "Check file permissions, terminal availability, or input/output state.".to_string(),
+            ),
+            Self::Json(_) => Some(
+                "Check that the json value matches the shape of the target type.".to_string(),
             ),
             Self::Panic(_) => Some(
                 "A panic was triggered. If this is unexpected, inspect the call stack.".to_string(),

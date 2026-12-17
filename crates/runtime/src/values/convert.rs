@@ -1,6 +1,7 @@
 use crate::{
     BIG_PRECISION,
     native::calibre_panic,
+    registry::{RuntimeTypeInfo, RuntimeTypeKind},
     type_expr::{TypeExpr, TypeExprKind},
     values::{Value, ValueTag, big::alloc_big, enums::calibre_option_none, string::GcString},
 };
@@ -455,7 +456,20 @@ pub extern "C" fn calibre_as(
 
     let target = TargetType::parse(&descriptor).unwrap_or(TargetType::Unsupported);
 
-    match value.convert_value(&target) {
+    // TODO Remove the backup Json converter eventually
+    let converted = if matches!(target, TargetType::Unsupported)
+        && let Some(json) = value.to_json()
+        && let Some((id, info)) = RuntimeTypeInfo::parse_with_id(&descriptor)
+        && matches!(
+            info.kind,
+            RuntimeTypeKind::Struct | RuntimeTypeKind::Enum | RuntimeTypeKind::ErrorSet
+        ) {
+        Value::from_json(&json, id, &info)
+    } else {
+        value.convert_value(&target)
+    };
+
+    match converted {
         Ok(value) => match failure_mode {
             0 => value.ok() as i64,
             2 => value.some() as i64,

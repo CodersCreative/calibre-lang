@@ -157,7 +157,7 @@ fn named_type_info(env: &VM, name: &str) -> VMTypeInfo {
         })
 }
 
-fn data_type_info(env: &VM, data_type: &MirDataType) -> VMTypeInfo {
+pub(crate) fn data_type_info(env: &VM, data_type: &MirDataType) -> VMTypeInfo {
     match data_type.unwrap_all_muts() {
         MirDataType::Struct {
             identifier,

@@ -122,6 +122,8 @@ const to_json := fn<T>(value : T) -> JsonError!JsonValue => {
 
 @overload("as") fn<E, O>(value : O!E) -> JsonError!JsonValue => return to_json(value);
 
+@overload("as") fn<T>(value : T) -> JsonError!JsonValue => return to_json(value);
+
 @overload("as") fn(self : JsonValue) -> JsonError!bool => match as_bool_value(self.inner) {
 	.Some : let b => return ok(b),
 	.None =>

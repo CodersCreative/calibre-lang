@@ -1,0 +1,66 @@
+import JsonValue from std::json;
+
+type Address := struct { city : str, zip : int };
+
+type User := struct {
+	@tag("json", "user_name")
+	name : str,
+	age : int,
+	address : Address,
+	@tag("json", "skip")
+	secret : str,
+	tags : list:<str>,
+	admin : bool?
+};
+
+type Shape := enum {
+	@tag("json", "circle")
+	Circle : int,
+	Nothing,
+	Rect : list:<int>
+};
+
+const describe := fn(s : Shape) -> str => match s {
+	.Circle : let r => "circle " & r,
+	.Nothing => "nothing",
+	.Rect : let l => "rect"
+};
+
+const try_parse := fn(json : str) -> str => {
+	let j := try JsonValue.parse(json) : e => return "parse err";
+
+	match j as? Shape {
+		.Some : let s => return describe(s),
+		_ => return "none"
+	};
+};
+
+const main := fn => {
+	let user := User {
+		name : "ada",
+		age : 36,
+		address : Address { city : "London", zip : 123 },
+		secret : "hidden",
+		tags : ["a", "b"],
+		admin : some(true)
+	};
+
+	let j : JsonValue = user as! JsonValue;
+	let text := try j.stringify() : e => panic(e);
+	print(text);
+
+	let j := try JsonValue.parse(text) : e => panic(e);
+	let user := j as! User;
+	print(user);
+
+	let users : JsonValue = [user, user] as! JsonValue;
+	let users := try users.stringify() : e => panic(e);
+	let users := try JsonValue.parse(users) : e => panic(e);
+	let users := users as! list:<User>;
+	print(users);
+
+	print(try_parse("{\"circle\":5}"));
+	print(try_parse("{\"Nothing\":null}"));
+	print(try_parse("{\"Rect\":[1,2]}"));
+	print(try_parse("{\"bad\":1}"));
+};

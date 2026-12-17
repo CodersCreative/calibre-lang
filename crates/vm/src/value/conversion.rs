@@ -1,7 +1,7 @@
 use crate::{
     VM,
     error::RuntimeError,
-    value::{BIG_PRECISION, GcVec, RuntimeValue, ValueSlot},
+    value::{BIG_PRECISION, GcVec, RuntimeValue, ValueSlot, json::target_type_info},
 };
 use astro_float::BigFloat;
 use calibre_lir::MirDataType;
@@ -22,6 +22,14 @@ impl RuntimeValue {
         }
 
         self = env.resolve_value(self)?;
+
+        // TODO Remove
+        if matches!(data_type, MirDataType::Struct { .. })
+            && let Ok(json) = self.to_json(env)
+            && let Some(info) = target_type_info(env, data_type)
+        {
+            return RuntimeValue::from_json(env, &json, &info);
+        }
 
         if let MirDataType::Array {
             element,

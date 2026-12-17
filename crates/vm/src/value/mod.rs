@@ -10,7 +10,7 @@ use crate::{
     },
 };
 use astro_float::{BigFloat, Consts, RoundingMode};
-use calibre_bytecode::{Reg, VMLiteral, VMTypeInfo, VMTypeKind};
+use calibre_bytecode::{Reg, VMLiteral, VMMemberInfo, VMTypeInfo, VMTypeKind};
 use calibre_lir::{TypeImplKey, TypeKey, VariableKey, ast::BlockId};
 use calibre_parser::ast::ObjectMap;
 use dumpster::sync::Gc;
@@ -34,6 +34,7 @@ pub mod conversion;
 mod display;
 pub mod embedded;
 pub mod hashable;
+pub mod json;
 pub mod natives;
 pub mod spawn;
 
@@ -306,6 +307,31 @@ pub enum RuntimeValue {
     Host(Host),
 }
 
+fn unquote_tag_arg(arg: &str) -> &str {
+    arg.strip_prefix('"')
+        .and_then(|x| x.strip_suffix('"'))
+        .unwrap_or(arg)
+}
+
+pub(crate) fn json_tag_name(member: &VMMemberInfo) -> Option<String> {
+    member.tags.iter().find_map(|tag| {
+        let args: &[String] = if tag.name == "json" {
+            tag.args.as_slice()
+        } else if tag.name == "tag"
+            && tag
+                .args
+                .first()
+                .is_some_and(|arg| unquote_tag_arg(arg) == "json")
+        {
+            &tag.args[1..]
+        } else {
+            return None;
+        };
+
+        args.first().map(|arg| unquote_tag_arg(arg).to_string())
+    })
+}
+
 unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
     fn accept(&self, visitor: &mut V) -> Result<(), ()> {
         match self {
@@ -574,7 +600,29 @@ impl RuntimeValue {
 
                 JsonValue::Object(obj)
             }
-            RuntimeValue::Aggregate(_, map) => {
+            RuntimeValue::Enum(key, index, payload) => {
+                let info = env.registry.registered_type(&key);
+                let member = info.as_ref().and_then(|info| info.members.get(index));
+
+                let name = member
+                    .and_then(json_tag_name)
+                    .filter(|name| name != "skip")
+                    .unwrap_or_else(|| {
+                        member
+                            .map(|member| member.name.clone())
+                            .unwrap_or_else(|| key.to_string())
+                    });
+
+                let value = match payload {
+                    Some(slot) => slot.to_json(env)?,
+                    None => JsonValue::Null,
+                };
+
+                let mut obj = serde_json::Map::new();
+                obj.insert(name, value);
+                JsonValue::Object(obj)
+            }
+            RuntimeValue::Aggregate(type_key, map) => {
                 if let [(name, slot)] = map.0.0.as_slice()
                     && name.as_str() == "inner"
                 {
@@ -584,10 +632,24 @@ impl RuntimeValue {
                     }
                 }
 
+                let info = type_key
+                    .as_ref()
+                    .and_then(|key| env.registry.registered_type(key));
+
                 let mut obj = serde_json::Map::new();
 
                 for (name, slot) in map.0.0.iter() {
-                    obj.insert(name.to_string(), slot.to_json(env)?);
+                    let json_name = info
+                        .as_ref()
+                        .and_then(|info| info.members.iter().find(|m| m.name == name.as_str()))
+                        .and_then(json_tag_name)
+                        .unwrap_or_else(|| name.to_string());
+
+                    if json_name == "skip" {
+                        continue;
+                    }
+
+                    obj.insert(json_name, slot.to_json(env)?);
                 }
 
                 JsonValue::Object(obj)

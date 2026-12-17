@@ -42,6 +42,41 @@ pub struct RuntimeFieldInfo {
     pub tags: Vec<RuntimeTag>,
 }
 
+pub(crate) fn unquote_tag_arg(arg: &str) -> &str {
+    arg.strip_prefix('"')
+        .and_then(|x| x.strip_suffix('"'))
+        .unwrap_or(arg)
+}
+
+impl RuntimeFieldInfo {
+    pub(crate) fn json_tag_args(&self) -> Option<&[String]> {
+        self.tags.iter().find_map(|tag| {
+            if tag.name == "json" {
+                Some(tag.args.as_slice())
+            } else if tag.name == "tag"
+                && tag
+                    .args
+                    .first()
+                    .is_some_and(|arg| unquote_tag_arg(arg) == "json")
+            {
+                Some(&tag.args[1..])
+            } else {
+                None
+            }
+        })
+    }
+
+    pub(crate) fn tagged_json_name(&self) -> Option<String> {
+        let name = self
+            .json_tag_args()
+            .and_then(|args| args.first())
+            .map(|arg| unquote_tag_arg(arg).to_string())
+            .unwrap_or_else(|| self.name.clone());
+
+        (name != "skip").then_some(name)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct RuntimeTypeInfo {
     pub name: String,
