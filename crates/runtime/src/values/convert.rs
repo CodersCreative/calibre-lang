@@ -9,7 +9,7 @@ use crate::{
 };
 use astro_float::BigFloat;
 use calibre_backend::{
-    tags::json_tag_name,
+    tags::{json_tag_name, sql_tag_name},
     type_expr::{TypeExpr, TypeExprKind},
 };
 use std::{
@@ -484,15 +484,20 @@ impl Value {
 fn member_names(member: &RuntimeFieldInfo, include_skip: bool) -> Vec<String> {
     let mut names = vec![member.name.clone()];
 
-    if let Some(json) = json_tag_name(
+    let tags = || {
         member
             .tags
             .iter()
-            .map(|tag| (tag.name.as_str(), tag.args.as_slice())),
-    ) && (include_skip || json != "skip")
-        && json != member.name
+            .map(|tag| (tag.name.as_str(), tag.args.as_slice()))
+    };
+
+    for alias in [json_tag_name(tags()), sql_tag_name(tags())]
+        .into_iter()
+        .flatten()
     {
-        names.push(json);
+        if (include_skip || alias != "skip") && alias != member.name {
+            names.push(alias);
+        }
     }
 
     names

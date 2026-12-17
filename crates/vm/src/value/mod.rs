@@ -308,12 +308,18 @@ pub enum RuntimeValue {
 }
 
 pub(crate) fn json_tag_name(member: &VMMemberInfo) -> Option<String> {
-    calibre_backend::tags::json_tag_name(
-        member
-            .tags
-            .iter()
-            .map(|tag| (tag.name.as_str(), tag.args.as_slice())),
-    )
+    calibre_backend::tags::json_tag_name(member_tags(member))
+}
+
+pub(crate) fn sql_tag_name(member: &VMMemberInfo) -> Option<String> {
+    calibre_backend::tags::sql_tag_name(member_tags(member))
+}
+
+fn member_tags(member: &VMMemberInfo) -> impl Iterator<Item = (&str, &[String])> {
+    member
+        .tags
+        .iter()
+        .map(|tag| (tag.name.as_str(), tag.args.as_slice()))
 }
 
 unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {

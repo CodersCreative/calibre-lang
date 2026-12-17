@@ -3,9 +3,9 @@ import * from std::database::sql;
 import * from std::database::drivers::sqlite;
 
 type User := struct {
-	@tag("json", "user_name")
+	@tag("sql", "user_name")
 	name : str,
-	@tag("json", "user_age")
+	@tag("sql", "user_age")
 	age : int
 };
 

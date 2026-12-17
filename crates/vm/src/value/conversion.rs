@@ -1,7 +1,7 @@
 use crate::{
     VM,
     error::RuntimeError,
-    value::{BIG_PRECISION, GcVec, RuntimeValue, ValueSlot, json_tag_name},
+    value::{BIG_PRECISION, GcVec, RuntimeValue, ValueSlot, json_tag_name, sql_tag_name},
 };
 use astro_float::BigFloat;
 use calibre_bytecode::{VMMemberInfo, VMTypeInfo, VMTypeKind};
@@ -398,10 +398,15 @@ impl RuntimeValue {
                         .members
                         .iter()
                         .find(|member| member.name == name.as_str())
-                    && let Some(json) = json_tag_name(member)
-                    && json != "skip"
                 {
-                    names.push(json);
+                    for alias in [json_tag_name(member), sql_tag_name(member)]
+                        .into_iter()
+                        .flatten()
+                    {
+                        if alias != "skip" {
+                            names.push(alias);
+                        }
+                    }
                 }
 
                 (names, Some(slot.clone()))
@@ -492,11 +497,13 @@ impl RuntimeValue {
 fn member_lookup_names(member: &VMMemberInfo) -> Vec<String> {
     let mut names = vec![member.name.clone()];
 
-    if let Some(json) = json_tag_name(member)
-        && json != "skip"
-        && json != member.name
+    for alias in [json_tag_name(member), sql_tag_name(member)]
+        .into_iter()
+        .flatten()
     {
-        names.push(json);
+        if alias != "skip" && alias != member.name {
+            names.push(alias);
+        }
     }
 
     names
