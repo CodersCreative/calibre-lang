@@ -38,7 +38,7 @@ impl New {
 
         let main_path = path.join("src/main.cal");
 
-        fs::create_dir_all(main_path.parent().unwrap()).await?;
+        fs::create_dir_all(main_path.parent().expect("Unreachable")).await?;
         fs::write(main_path, DEFAULT_MAIN).await?;
 
         fs::create_dir_all(path.join("include")).await?;

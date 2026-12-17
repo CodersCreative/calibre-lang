@@ -206,7 +206,7 @@ impl<'a> RunSource<'a> {
         match value {
             RuntimeValue::Null => Ok((None, String::new())),
             other => {
-                let txt = other.display(&mut vm);
+                let txt = other.display(&vm);
                 Ok((Some(other), txt))
             }
         }

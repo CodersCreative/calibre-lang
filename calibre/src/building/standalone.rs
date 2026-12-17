@@ -527,7 +527,7 @@ impl CalibreStandalone for CalibreEngine {
             )
         };
 
-        let mir_elapsed = start.elapsed() - ast_elapsed;
+        let mir_elapsed = start.elapsed().saturating_sub(ast_elapsed);
 
         let mir_errors = env.context.take_errors();
         if !mir_errors.is_empty() {
@@ -581,7 +581,7 @@ impl CalibreStandalone for CalibreEngine {
             include_tests,
         );
 
-        let lir_elapsed = start.elapsed() - mir_elapsed;
+        let lir_elapsed = start.elapsed().saturating_sub(mir_elapsed);
 
         let deps = self.collect_deps(&env, &path);
 

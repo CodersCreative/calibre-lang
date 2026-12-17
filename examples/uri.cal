@@ -42,9 +42,9 @@ const main :=
 		expect(network_path.host = "cdn.example.com");
 		expect(network_path.path = "/lib.js");
 
-		print(u as! str);
-		print(resolved as! str);
-		print(updated as! str);
+		print(u);
+		print(resolved);
+		print(updated);
 
 		exit(0u);
 	};

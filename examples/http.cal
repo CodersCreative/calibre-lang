@@ -122,7 +122,7 @@ const notes_add :=
 			) : e => panic(e);
 
 			if let .Some : let id <- result.last_insert_id => return ok(
-				HttpResponse.new(HttpStatus.OK, "added note " & (id as! int) as! str).with_content_type(
+				HttpResponse.new(HttpStatus.OK, "added note " & (id as! int)).with_content_type(
 					MimeType.Text
 				)
 			);
@@ -277,9 +277,7 @@ const main :=
 		let resp :=
 			try Http.get(ctx, "https://jsonplaceholder.typicode.com/posts/1") : e => panic(e);
 
-		print(
-			"jsonplaceholder status => " & (resp.status as! uint) & " " & (resp.status as! str)
-		);
+		print("jsonplaceholder status => " & (resp.status as! uint) & " " & resp.status);
 
 		print("jsonplaceholder headers => " & resp.headers.data.join("\n"));
 		print(resp.body);

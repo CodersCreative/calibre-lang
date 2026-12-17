@@ -22,10 +22,9 @@ use calibre_parser::{
             AstNode, AstNodeType, VarType,
             access::AstField,
             binary::{AsFailureMode, AstAs},
-            declaration::AstDeclaration,
             functions::{AstCall, AstExtern, AstFunction, CallArg, FunctionHeader, FunctionParam},
             lists::AstList,
-            literals::{AstDataType, AstString, AstStruct},
+            literals::{AstDataType, AstStruct},
             memory::AstMut,
             scopes::AstScopeDef,
         },
@@ -59,56 +58,47 @@ impl MiddleEnvironment {
         let next_body = AstNode::new_temp_scope(
             body.nodes()
                 .into_iter()
-                .chain(std::iter::once(AstNode::identifier(span, "none")))
+                .chain(std::iter::once(AstNode::none(span)))
                 .collect(),
         );
 
-        let next_decl = AstNode::new(
+        let next_decl = AstNode::var_decl(
             span,
-            AstNodeType::VariableDeclaration(AstDeclaration {
-                var_type: VarType::Immutable,
-                identifier: PotentialDollarIdentifier::new(span, next_name.clone()),
-                data_type: ParserDataType::function(
-                    span,
-                    vec![dyn_ref_type.clone()],
-                    ParserDataType::new(span, ParserInnerType::Option(Box::new(elem_type.clone()))),
-                ),
-                value: Box::new(AstNode::new(
-                    span,
-                    AstNodeType::FunctionDeclaration(AstFunction {
-                        header: FunctionHeader {
-                            generics: GenericTypes::default(),
-                            parameters: vec![FunctionParam {
-                                var_type: VarType::Mutable,
-                                identifier: PotentialDollarIdentifier::new(
-                                    span,
-                                    param_name.clone(),
-                                ),
-                                data_type: Some(dyn_ref_type),
-                                default: None,
-                            }],
-                            return_type: ParserDataType::new(
-                                span,
-                                ParserInnerType::Option(Box::new(elem_type.clone())),
-                            ),
-                            param_destructures: Vec::new(),
-                        },
-                        body: Box::new(next_body),
-                    }),
-                )),
-                declared: false,
-            }),
+            PotentialDollarIdentifier::new(span, next_name.clone()),
+            VarType::Immutable,
+            AstNode::new(
+                span,
+                AstNodeType::FunctionDeclaration(AstFunction {
+                    header: FunctionHeader {
+                        generics: GenericTypes::default(),
+                        parameters: vec![FunctionParam {
+                            var_type: VarType::Mutable,
+                            identifier: PotentialDollarIdentifier::new(span, param_name.clone()),
+                            data_type: Some(dyn_ref_type.clone()),
+                            default: None,
+                        }],
+                        return_type: ParserDataType::new(
+                            span,
+                            ParserInnerType::Option(Box::new(elem_type.clone())),
+                        ),
+                        param_destructures: Vec::new(),
+                    },
+                    body: Box::new(next_body),
+                }),
+            ),
+            ParserDataType::function(
+                span,
+                vec![dyn_ref_type.clone()],
+                ParserDataType::new(span, ParserInnerType::Option(Box::new(elem_type.clone()))),
+            ),
         );
 
-        let state_decl = AstNode::new(
+        let state_decl = AstNode::var_decl(
             span,
-            AstNodeType::VariableDeclaration(AstDeclaration {
-                var_type: VarType::Mutable,
-                identifier: PotentialDollarIdentifier::new(span, state_name.clone()),
-                data_type: ParserDataType::new(span, ParserInnerType::Dynamic),
-                value: Box::new(AstNode::null(span)),
-                declared: false,
-            }),
+            PotentialDollarIdentifier::new(span, state_name.clone()),
+            VarType::Mutable,
+            AstNode::null(span),
+            ParserDataType::new(span, ParserInnerType::Dynamic),
         );
 
         let gen_value = AstNode::new(
@@ -131,23 +121,13 @@ impl MiddleEnvironment {
             }),
         );
 
-        AstNode::new_temp_scope_with_create(
-            vec![state_decl, next_decl, AstNode::ret(gen_value)],
-            true,
-        )
+        AstNode::new_temp_scope_with_create(vec![state_decl, next_decl, gen_value.ret()], true)
     }
 
     pub fn get_caller_context(&self, scope: ScopeId, span: Span) -> Option<AstNode> {
         let scope_ref = self.scoping.scope_or_err(scope).ok()?;
 
-        let value = |v: Ustr| {
-            AstNode::new(
-                span,
-                AstNodeType::StringLiteral(AstString {
-                    value: ParserText::new(span, v),
-                }),
-            )
-        };
+        let value = |v: Ustr| AstNode::string(span, v);
 
         let current_function_name = if scope_ref.namespace.parse::<u64>().is_ok() {
             Ustr::from("main")
@@ -494,6 +474,7 @@ impl MirLowering for AstFunction {
                 }) => {
                     let mut new_body = destructures;
                     new_body.append(&mut inner);
+
                     AstNode::new(
                         body.span,
                         AstNodeType::ScopeDeclaration(AstScopeDef {

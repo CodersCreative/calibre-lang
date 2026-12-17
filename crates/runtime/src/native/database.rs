@@ -127,15 +127,11 @@ fn sql_cell_value(value: Value) -> Value {
         let data = unsafe { &(*agg).data };
 
         match data.first() {
-            Some(Value::Int(_)) | Some(Value::UInt(_)) => {},
+            Some(Value::Int(_)) | Some(Value::UInt(_)) => {}
             _ => return value,
         }
 
-        return data
-            .get(1)
-            .cloned()
-            .unwrap_or(Value::Null)
-            .resolve_key();
+        return data.get(1).cloned().unwrap_or(Value::Null).resolve_key();
     }
 
     value
@@ -176,7 +172,7 @@ pub extern "C" fn calibre_database_sql_row_value(
             type_name: "dyn".to_string(),
             tags: Vec::new(),
         });
-        
+
         fields.push(sql_cell_value(cells[index].clone()));
     }
 
@@ -204,7 +200,16 @@ fn sql_result(
 
     Value::Struct(
         GcAggregate::new(vec![
-            Value::list(columns.iter().map(|(n, t)| Value::Struct(GcAggregate::new(vec![Value::string(n), Value::string(t)]).alloc())).collect()),
+            Value::list(
+                columns
+                    .iter()
+                    .map(|(n, t)| {
+                        Value::Struct(
+                            GcAggregate::new(vec![Value::string(n), Value::string(t)]).alloc(),
+                        )
+                    })
+                    .collect(),
+            ),
             Value::list(rows.into_iter().map(Value::list).collect()),
             Value::UInt(affected_rows),
             last_insert_id,

@@ -435,11 +435,9 @@ impl MirLowering for AstTry {
         };
 
         let return_call = |name: &str, args: Vec<CallArg>| {
-            AstNode::new_temp_scope(vec![AstNode::ret(AstNode::call(
-                span,
-                AstNode::identifier(span, name),
-                args,
-            ))])
+            AstNode::new_temp_scope(vec![
+                AstNode::call(span, AstNode::identifier(span, name), args).ret(),
+            ])
         };
 
         let emit_call = |name: &str, args: Vec<CallArg>| {
@@ -471,7 +469,7 @@ impl MirLowering for AstTry {
                                 AstNodeType::Return(AstReturn { value: None }),
                             ))
                         } else {
-                            wildcard_arm(AstNode::ret(AstNode::identifier(span, "none")))
+                            wildcard_arm(AstNode::none(span).ret())
                         };
 
                         MatchBody {
@@ -514,7 +512,7 @@ impl MirLowering for AstTry {
                                 return_call("err", vec![CallArg::Value(value)]),
                             )
                         } else {
-                            enum_arm("Err", None, AstNode::ret(AstNode::identifier(span, "none")))
+                            enum_arm("Err", None, AstNode::none(span).ret())
                         };
 
                         MatchBody {
@@ -543,7 +541,7 @@ impl MirLowering for AstTry {
                     let err_arm = enum_arm(
                         "Err",
                         None,
-                        AstNode::new_temp_scope(vec![AstNode::identifier(span, "none").emit()]),
+                        AstNode::new_temp_scope(vec![AstNode::none(span).emit()]),
                     );
 
                     AstNode {
@@ -946,7 +944,7 @@ impl MirLowering for AstReturn {
                                 }
                             }
                             None => {
-                                self.value = Some(Box::new(AstNode::identifier(span, "none")));
+                                self.value = Some(Box::new(AstNode::none(span)));
                                 return self.lower(env, scope, span, data_type);
                             }
                             _ => {}
@@ -1270,26 +1268,20 @@ impl MirLowering for AstPipe {
 
                             prior_mappings.insert(ident, get_mapping(env, &ident)?);
 
-                            AstNode::new(
+                            AstNode::var_decl(
                                 span,
-                                AstNodeType::VariableDeclaration(AstDeclaration {
-                                    var_type: VarType::Mutable,
-                                    identifier: PotentialDollarIdentifier::new(span, ident),
-                                    value: Box::new(value),
-                                    data_type: ParserDataType::auto(span),
-                                    declared: false,
-                                }),
+                                PotentialDollarIdentifier::new(span, ident),
+                                VarType::Mutable,
+                                value,
+                                ParserDataType::auto(span),
                             )
                         }
-                        _ => AstNode::new(
+                        _ => AstNode::var_decl(
                             span,
-                            AstNodeType::VariableDeclaration(AstDeclaration {
-                                var_type: VarType::Mutable,
-                                identifier: ParserText::from("$".to_string()).into(),
-                                value: Box::new(value),
-                                data_type: ParserDataType::auto(span),
-                                declared: false,
-                            }),
+                            ParserText::from("$".to_string()).into(),
+                            VarType::Mutable,
+                            value,
+                            ParserDataType::auto(span),
                         ),
                     };
 
@@ -1317,18 +1309,7 @@ impl MirLowering for AstPipe {
                                 ..point
                             }
                         }
-                        _ => AstNode::new(
-                            span,
-                            AstNodeType::ScopeDeclaration(AstScopeDef {
-                                body: vec![var_dec, point],
-                                named: None,
-                                is_temp: true,
-                                create_new_scope: !keep_scope,
-
-                                is_function_body: false,
-                                define: false,
-                            }),
-                        ),
+                        _ => AstNode::new_temp_scope_with_create(vec![var_dec, point], !keep_scope),
                     }
                 }
             }

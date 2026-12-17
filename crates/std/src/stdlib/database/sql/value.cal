@@ -129,6 +129,9 @@ impl SqlValue {
 		return err(.InvalidType : "sql value is not a blob")
 };
 
+@pure
+@overload("as") fn<T>(self : SqlResult) -> SqlError!list:<T> => return ok(self.objects() as! list:<T>);
+
 impl SqlColumn {
 	@pure
 	const new :=
@@ -306,11 +309,6 @@ impl SqlResult {
 	const row_object := fn(self : Self, row : list:<SqlValue>) -> dyn =>
 		return sql_row_value(self.column_names(), row);
 
-	const objects := fn(self : Self) -> list:<dyn> => {
-		let mut out : list:<dyn> = [];
-
-		for row in self.rows => out <<= self.row_object(row);
-
-		return out;
-	};
+	const objects := fn(self : Self) -> list:<dyn> =>
+		return list:<dyn>[self.row_object(row) for row in self.rows];
 };

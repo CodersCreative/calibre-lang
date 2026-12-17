@@ -470,12 +470,7 @@ impl MirLowering for AstEnum {
             match (variant.as_str(), expected_type) {
                 ("Ok", Some(MirDataType::Result { .. })) => {
                     if let Some(data) = self.data {
-                        return AstNode::call(
-                            span,
-                            AstNode::identifier(span, "ok"),
-                            vec![CallArg::Value(*data)],
-                        )
-                        .lower(env, scope, span, data_type);
+                        return data.ok().lower(env, scope, span, data_type);
                     } else {
                         return Err(MiddleErr::At(
                             span,
@@ -487,12 +482,7 @@ impl MirLowering for AstEnum {
                 }
                 ("Err", Some(MirDataType::Result { .. })) => {
                     if let Some(data) = self.data {
-                        return AstNode::call(
-                            span,
-                            AstNode::identifier(span, "err"),
-                            vec![CallArg::Value(*data)],
-                        )
-                        .lower(env, scope, span, data_type);
+                        return data.err().lower(env, scope, span, data_type);
                     } else {
                         return Err(MiddleErr::At(
                             span,

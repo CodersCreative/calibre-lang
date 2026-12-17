@@ -429,7 +429,7 @@ impl Value {
                     Err(Value::Ptr(id).cannot_convert(target_ty))
                 }
             }
-            (value, TargetType::Unsupported(name)) => value.convert_named(&name),
+            (value, TargetType::Unsupported(name)) => value.convert_named(name),
             _ => Err(self.cannot_convert(target)),
         }
     }

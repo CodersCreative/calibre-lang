@@ -13,7 +13,6 @@ use calibre_parser::{
         nodes::{
             AstNode, AstNodeType, VarType,
             access::{AstField, AstIdentifier, AstIndex, AstScope},
-            declaration::AstDeclaration,
             memory::{AstClone, AstDrop, AstMove, AstMut},
         },
         types::ParserDataType,
@@ -97,20 +96,17 @@ impl MirLowering for AstMove {
             AstNodeType::FieldAccess(AstField { base, field }) => {
                 let tmp_ident = PotentialDollarIdentifier::new(span, env.context.get_temp("move"));
 
-                let tmp_decl = AstNode::new(
+                let tmp_decl = AstNode::var_decl(
                     span,
-                    AstNodeType::VariableDeclaration(AstDeclaration {
-                        var_type: VarType::Immutable,
-                        identifier: tmp_ident.clone(),
-                        data_type: ParserDataType::auto(span),
-                        value: Box::new(AstNode::new(
-                            span,
-                            AstNodeType::MoveExpression(AstMove {
-                                value: Box::new(*base),
-                            }),
-                        )),
-                        declared: false,
-                    }),
+                    tmp_ident.clone(),
+                    VarType::Immutable,
+                    AstNode::new(
+                        span,
+                        AstNodeType::MoveExpression(AstMove {
+                            value: Box::new(*base),
+                        }),
+                    ),
+                    ParserDataType::auto(span),
                 );
 
                 let moved_base = AstNode::new(
@@ -133,20 +129,17 @@ impl MirLowering for AstMove {
             AstNodeType::ScopeAccess(AstScope { base, field }) => {
                 let tmp_ident = PotentialDollarIdentifier::new(span, env.context.get_temp("move"));
 
-                let tmp_decl = AstNode::new(
+                let tmp_decl = AstNode::var_decl(
                     span,
-                    AstNodeType::VariableDeclaration(AstDeclaration {
-                        var_type: VarType::Immutable,
-                        identifier: tmp_ident.clone(),
-                        data_type: ParserDataType::auto(span),
-                        value: Box::new(AstNode::new(
-                            span,
-                            AstNodeType::MoveExpression(AstMove {
-                                value: Box::new(*base),
-                            }),
-                        )),
-                        declared: false,
-                    }),
+                    tmp_ident.clone(),
+                    VarType::Immutable,
+                    AstNode::new(
+                        span,
+                        AstNodeType::MoveExpression(AstMove {
+                            value: Box::new(*base),
+                        }),
+                    ),
+                    ParserDataType::auto(span),
                 );
 
                 let moved_base = AstNode::new(
@@ -168,20 +161,17 @@ impl MirLowering for AstMove {
             AstNodeType::IndexAccess(AstIndex { base, index, panic }) => {
                 let tmp_ident = PotentialDollarIdentifier::new(span, env.context.get_temp("move"));
 
-                let tmp_decl = AstNode::new(
+                let tmp_decl = AstNode::var_decl(
                     span,
-                    AstNodeType::VariableDeclaration(AstDeclaration {
-                        var_type: VarType::Immutable,
-                        identifier: tmp_ident.clone(),
-                        data_type: ParserDataType::auto(span),
-                        value: Box::new(AstNode::new(
-                            span,
-                            AstNodeType::MoveExpression(AstMove {
-                                value: Box::new(*base),
-                            }),
-                        )),
-                        declared: false,
-                    }),
+                    tmp_ident.clone(),
+                    VarType::Immutable,
+                    AstNode::new(
+                        span,
+                        AstNodeType::MoveExpression(AstMove {
+                            value: Box::new(*base),
+                        }),
+                    ),
+                    ParserDataType::auto(span),
                 );
 
                 let moved_base = AstNode::new(

@@ -52,5 +52,5 @@ const main := fn => {
 
 	print(time::Duration.from_ms(7).as_ms());
 	clear_console();
-	print(Arguments.nth(0) as! str);
+	print(Arguments.nth(0));
 };

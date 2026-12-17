@@ -31,18 +31,20 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .map(|x: &std::ffi::OsStr| x.to_string_lossy().to_string())
                 .unwrap_or(String::from("calibre.log")),
         );
+
         let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
 
         let fmt_layer = fmt::Layer::default()
             .with_ansi(false)
             .pretty()
             .with_writer(non_blocking);
+
         let filter_layer = EnvFilter::from_str(&args.log)?;
 
         (
             Some(guard),
             if args.flamegraph {
-                let (flame_layer, flame_guard) = FlameLayer::with_file("./tracing.folded").unwrap();
+                let (flame_layer, flame_guard) = FlameLayer::with_file("./tracing.folded")?;
                 let subscriber = Registry::default()
                     .with(fmt_layer)
                     .with(flame_layer)

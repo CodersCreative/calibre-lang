@@ -5,7 +5,6 @@ use crate::{ast::MiddleNode, errors::MiddleErr, typing::MiddleTypeDefType};
 use calibre_parser::ast::idents::{
     ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier,
 };
-use calibre_parser::ast::nodes::declaration::AstDeclaration;
 use calibre_parser::ast::nodes::functions::{AstFunction, FunctionHeader};
 use calibre_parser::ast::nodes::types::AstImpl;
 use calibre_parser::ast::nodes::{
@@ -34,46 +33,41 @@ impl MiddleEnvironment {
             } => {
                 if let Some(i) = default_variant {
                     if let Some((default_variant_name, _, _)) = variants.get(*i) {
-                        AstNode::new(
+                        AstNode::var_decl(
                             span,
-                            AstNodeType::VariableDeclaration(AstDeclaration {
-                                var_type: VarType::Constant,
-                                identifier: PotentialDollarIdentifier::Identifier(
-                                    ParserText::from("default".to_string()),
-                                ),
-                                data_type: ParserDataType::auto(span),
-                                value: Box::new(AstNode::new(
-                                    span,
-                                    AstNodeType::FunctionDeclaration(AstFunction {
-                                        header: FunctionHeader {
-                                            generics: GenericTypes::default(),
-                                            parameters: Vec::new(),
-                                            return_type: ParserDataType::object(
-                                                span,
-                                                &identifier.text,
-                                            ),
+                            PotentialDollarIdentifier::Identifier(ParserText::from(
+                                "default".to_string(),
+                            )),
+                            VarType::Constant,
+                            AstNode::new(
+                                span,
+                                AstNodeType::FunctionDeclaration(AstFunction {
+                                    header: FunctionHeader {
+                                        generics: GenericTypes::default(),
+                                        parameters: Vec::new(),
+                                        return_type: ParserDataType::object(span, &identifier.text),
 
-                                            param_destructures: Vec::new(),
-                                        },
-                                        body: Box::new(AstNode::new_temp_scope(vec![
-                                            AstNode::ret(AstNode::new(
-                                                span,
-                                                AstNodeType::EnumExpression(AstEnum {
-                                                    identifier: Some(
-                                                        PotentialGenericTypeIdentifier::new(
-                                                            span,
-                                                            &identifier.text,
-                                                        ),
+                                        param_destructures: Vec::new(),
+                                    },
+                                    body: Box::new(AstNode::new_temp_scope(vec![
+                                        AstNode::new(
+                                            span,
+                                            AstNodeType::EnumExpression(AstEnum {
+                                                identifier: Some(
+                                                    PotentialGenericTypeIdentifier::new(
+                                                        span,
+                                                        &identifier.text,
                                                     ),
-                                                    value: (*default_variant_name).into(),
-                                                    data: default_value.clone(),
-                                                }),
-                                            )),
-                                        ])),
-                                    }),
-                                )),
-                                declared: false,
-                            }),
+                                                ),
+                                                value: (*default_variant_name).into(),
+                                                data: default_value.clone(),
+                                            }),
+                                        )
+                                        .ret(),
+                                    ])),
+                                }),
+                            ),
+                            ParserDataType::auto(span),
                         )
                     } else {
                         return Err(MiddleErr::At(
@@ -114,40 +108,36 @@ impl MiddleEnvironment {
                     })
                     .collect();
 
-                AstNode::new(
+                AstNode::var_decl(
                     span,
-                    AstNodeType::VariableDeclaration(AstDeclaration {
-                        var_type: VarType::Constant,
-                        identifier: PotentialDollarIdentifier::Identifier(ParserText::from(
-                            "default".to_string(),
-                        )),
-                        data_type: ParserDataType::auto(span),
-                        value: Box::new(AstNode::new(
-                            span,
-                            AstNodeType::FunctionDeclaration(AstFunction {
-                                header: FunctionHeader {
-                                    generics: GenericTypes::default(),
-                                    parameters: Vec::new(),
-                                    return_type: ParserDataType::object(span, &identifier.text),
-                                    param_destructures: Vec::new(),
-                                },
-                                body: Box::new(AstNode::new_temp_scope(vec![AstNode::ret(
-                                    AstNode::new(
-                                        span,
-                                        AstNodeType::StructLiteral(AstStruct {
-                                            update: None,
-                                            identifier: Some(PotentialGenericTypeIdentifier::new(
-                                                span,
-                                                &identifier.text,
-                                            )),
-                                            value: ObjectType::Map(fields),
-                                        }),
-                                    ),
-                                )])),
-                            }),
-                        )),
-                        declared: false,
-                    }),
+                    PotentialDollarIdentifier::Identifier(ParserText::from("default".to_string())),
+                    VarType::Constant,
+                    AstNode::new(
+                        span,
+                        AstNodeType::FunctionDeclaration(AstFunction {
+                            header: FunctionHeader {
+                                generics: GenericTypes::default(),
+                                parameters: Vec::new(),
+                                return_type: ParserDataType::object(span, &identifier.text),
+                                param_destructures: Vec::new(),
+                            },
+                            body: Box::new(AstNode::new_temp_scope(vec![
+                                AstNode::new(
+                                    span,
+                                    AstNodeType::StructLiteral(AstStruct {
+                                        update: None,
+                                        identifier: Some(PotentialGenericTypeIdentifier::new(
+                                            span,
+                                            &identifier.text,
+                                        )),
+                                        value: ObjectType::Map(fields),
+                                    }),
+                                )
+                                .ret(),
+                            ])),
+                        }),
+                    ),
+                    ParserDataType::auto(span),
                 )
             }
             _ => {

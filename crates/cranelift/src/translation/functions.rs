@@ -202,9 +202,7 @@ impl CraneliftTranslation for LirCall {
             }
 
             let call = translator.builder.ins().call(func_ref, &arg_values);
-            let return_type = function
-                .map(|x| x.return_type.clone())
-                .or(data_type);
+            let return_type = function.map(|x| x.return_type.clone()).or(data_type);
 
             if let Some(return_type) = return_type
                 && self.returns_value

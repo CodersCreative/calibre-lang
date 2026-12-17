@@ -14,11 +14,8 @@ use calibre_parser::{
         idents::PotentialDollarIdentifier,
         nodes::{
             AstNode, AstNodeType, VarType,
-            access::AstField,
-            assignment::AstAssignment,
             binary::{AstBoolean, AstComparison},
             conditionals::{AstIf, IfComparisonType},
-            declaration::AstDeclaration,
             flow::AstBreak,
             functions::{AstFunction, CallArg, FunctionHeader},
             loops::{AstLoop, LoopType},
@@ -44,15 +41,12 @@ impl MirLowering for AstSelect {
     ) -> Result<MiddleNode, MiddleErr> {
         let done_ident = PotentialDollarIdentifier::new(span, env.context.get_temp("select_done"));
 
-        let done_decl = AstNode::new(
+        let done_decl = AstNode::var_decl(
             span,
-            AstNodeType::VariableDeclaration(AstDeclaration {
-                var_type: VarType::Mutable,
-                identifier: done_ident.clone(),
-                data_type: ParserDataType::new(span, ParserInnerType::Bool),
-                value: Box::new(AstNode::bool(span, false)),
-                declared: false,
-            }),
+            done_ident.clone(),
+            VarType::Mutable,
+            AstNode::bool(span, false),
+            ParserDataType::new(span, ParserInnerType::Bool),
         );
 
         let mut loop_body = Vec::new();
@@ -70,15 +64,7 @@ impl MirLowering for AstSelect {
             )
         };
 
-        let set_done_node = || {
-            AstNode::new(
-                span,
-                AstNodeType::AssignmentExpression(AstAssignment {
-                    identifier: Box::new(done_ident_node()),
-                    value: Box::new(AstNode::bool(span, true)),
-                }),
-            )
-        };
+        let set_done_node = || AstNode::assign(span, done_ident_node(), AstNode::bool(span, true));
 
         let fold_guards = |initial: AstNode, guards: &[AstNode]| -> AstNode {
             let mut cond = initial;
@@ -112,15 +98,12 @@ impl MirLowering for AstSelect {
                             vec![CallArg::Value(AstNode::int(span, "10u"))],
                         );
 
-                        loop_body.push(AstNode::new(
+                        loop_body.push(AstNode::var_decl(
                             span,
-                            AstNodeType::VariableDeclaration(AstDeclaration {
-                                var_type: VarType::Immutable,
-                                identifier: tmp_ident.clone(),
-                                data_type: ParserDataType::auto(span),
-                                value: Box::new(get_call),
-                                declared: false,
-                            }),
+                            tmp_ident.clone(),
+                            VarType::Immutable,
+                            get_call,
+                            ParserDataType::auto(span),
                         ));
 
                         let cond = AstNode::new(
@@ -135,49 +118,31 @@ impl MirLowering for AstSelect {
                             }),
                         );
 
-                        let extracted = AstNode::new(
+                        let extracted = AstNode::member(
                             span,
-                            AstNodeType::FieldAccess(AstField {
-                                base: Box::new(AstNode::new(
-                                    span,
-                                    AstNodeType::Identifier(tmp_ident.clone().into()),
-                                )),
-                                field: PotentialDollarIdentifier::new(span, "Some"),
-                            }),
+                            AstNode::new(span, AstNodeType::Identifier(tmp_ident.clone().into())),
+                            "Some",
                         );
 
                         let bind_node = match left.node_type {
-                            AstNodeType::Identifier(ident) => AstNode::new(
+                            AstNodeType::Identifier(ident) => AstNode::var_decl(
                                 span,
-                                AstNodeType::VariableDeclaration(AstDeclaration {
-                                    var_type: VarType::Immutable,
-                                    identifier: ident.value.into(),
-                                    data_type: ParserDataType::auto(span),
-                                    value: Box::new(extracted),
-                                    declared: false,
-                                }),
+                                ident.value.into(),
+                                VarType::Immutable,
+                                extracted,
+                                ParserDataType::auto(span),
                             ),
-                            _ => AstNode::new(
-                                span,
-                                AstNodeType::AssignmentExpression(AstAssignment {
-                                    identifier: Box::new(left),
-                                    value: Box::new(extracted),
-                                }),
-                            ),
+                            _ => AstNode::assign(span, left, extracted),
                         };
 
                         let mut body_items = vec![bind_node];
-                        let done_and_arm = AstNode::new(
-                            span,
-                            AstNodeType::ScopeDeclaration(AstScopeDef {
-                                body: vec![set_done_node(), arm.body.clone(), break_node()],
-                                named: None,
-                                is_temp: true,
-                                create_new_scope: true,
-                                define: false,
-                                is_function_body: false,
-                            }),
-                        );
+
+                        let done_and_arm = AstNode::new_temp_scope(vec![
+                            set_done_node(),
+                            arm.body.clone(),
+                            break_node(),
+                        ]);
+
                         if arm.conditionals.is_empty() {
                             body_items.push(done_and_arm);
                         } else {
@@ -202,17 +167,7 @@ impl MirLowering for AstSelect {
                             ));
                         }
 
-                        let body = AstNode::new(
-                            span,
-                            AstNodeType::ScopeDeclaration(AstScopeDef {
-                                body: body_items,
-                                named: None,
-                                is_temp: true,
-                                create_new_scope: true,
-                                define: false,
-                                is_function_body: false,
-                            }),
-                        );
+                        let body = AstNode::new_temp_scope(body_items);
 
                         loop_body.push(AstNode::new(
                             span,
@@ -236,17 +191,11 @@ impl MirLowering for AstSelect {
                             &arm.conditionals,
                         );
 
-                        let body = AstNode::new(
-                            span,
-                            AstNodeType::ScopeDeclaration(AstScopeDef {
-                                body: vec![set_done_node(), arm.body.clone(), break_node()],
-                                named: None,
-                                is_temp: true,
-                                create_new_scope: true,
-                                define: false,
-                                is_function_body: false,
-                            }),
-                        );
+                        let body = AstNode::new_temp_scope(vec![
+                            set_done_node(),
+                            arm.body.clone(),
+                            break_node(),
+                        ]);
 
                         loop_body.push(AstNode::new(
                             span,
@@ -259,26 +208,18 @@ impl MirLowering for AstSelect {
                     }
                     SelectArmKind::Default => {
                         has_default = true;
-                        let mut body_items = vec![AstNode::new(
+
+                        let mut body_items = vec![AstNode::assign(
                             span,
-                            AstNodeType::AssignmentExpression(AstAssignment {
-                                identifier: Box::new(done_ident_node()),
-                                value: Box::new(AstNode::bool(span, true)),
-                            }),
+                            done_ident_node(),
+                            AstNode::bool(span, true),
                         )];
+
                         body_items.push(arm.body.clone());
                         body_items.push(break_node());
-                        let default_body = AstNode::new(
-                            span,
-                            AstNodeType::ScopeDeclaration(AstScopeDef {
-                                body: body_items,
-                                named: None,
-                                is_temp: true,
-                                create_new_scope: true,
-                                define: false,
-                                is_function_body: false,
-                            }),
-                        );
+
+                        let default_body = AstNode::new_temp_scope(body_items);
+
                         let cond = fold_guards(
                             AstNode::new(
                                 span,
@@ -288,6 +229,7 @@ impl MirLowering for AstSelect {
                             ),
                             &arm.conditionals,
                         );
+
                         loop_body.push(AstNode::new(
                             span,
                             AstNodeType::IfStatement(AstIf {
@@ -330,17 +272,7 @@ impl MirLowering for AstSelect {
             ));
         }
 
-        let loop_body = AstNode::new(
-            span,
-            AstNodeType::ScopeDeclaration(AstScopeDef {
-                body: loop_body,
-                named: None,
-                is_temp: true,
-                create_new_scope: true,
-                define: false,
-                is_function_body: false,
-            }),
-        );
+        let loop_body = AstNode::new_temp_scope(loop_body);
 
         let select_loop = AstNode::new(
             span,
@@ -379,21 +311,18 @@ impl MirLowering for AstSpawn {
 
             AstNode::new_temp_scope_with_create(
                 vec![
-                    AstNode::new(
+                    AstNode::var_decl(
                         span,
-                        AstNodeType::VariableDeclaration(AstDeclaration {
-                            var_type: VarType::Immutable,
-                            identifier: ident.clone(),
-                            data_type: ParserDataType::object(span, "WaitGroup"),
-                            value: Box::new(AstNode::new(
-                                span,
-                                AstNodeType::Spawn(AstSpawn {
-                                    items: self.items,
-                                    auto_wait: false,
-                                }),
-                            )),
-                            declared: false,
-                        }),
+                        ident.clone(),
+                        VarType::Immutable,
+                        AstNode::new(
+                            span,
+                            AstNodeType::Spawn(AstSpawn {
+                                items: self.items,
+                                auto_wait: false,
+                            }),
+                        ),
+                        ParserDataType::object(span, "WaitGroup"),
                     ),
                     AstNode::call(
                         span,
@@ -442,23 +371,16 @@ impl MirLowering for AstSpawn {
                     let ident =
                         PotentialDollarIdentifier::new(span, env.context.get_temp("spawn_wg"));
 
-                    let decl = AstNode::new(
+                    let decl = AstNode::var_decl(
                         span,
-                        AstNodeType::VariableDeclaration(AstDeclaration {
-                            var_type: VarType::Mutable,
-                            identifier: ident.clone(),
-                            data_type: ParserDataType::auto(span),
-                            value: Box::new(AstNode::call(
-                                span,
-                                AstNode::member(
-                                    span,
-                                    AstNode::identifier(span, "WaitGroup"),
-                                    "new",
-                                ),
-                                Vec::new(),
-                            )),
-                            declared: false,
-                        }),
+                        ident.clone(),
+                        VarType::Mutable,
+                        AstNode::call(
+                            span,
+                            AstNode::member(span, AstNode::identifier(span, "WaitGroup"), "new"),
+                            Vec::new(),
+                        ),
+                        ParserDataType::auto(span),
                     );
 
                     let join_call = AstNode::call(
@@ -523,19 +445,16 @@ impl MirLowering for AstSpawn {
         } else {
             let ident = PotentialDollarIdentifier::new(span, env.context.get_temp("spawn_wg"));
 
-            let mut body = vec![AstNode::new(
+            let mut body = vec![AstNode::var_decl(
                 span,
-                AstNodeType::VariableDeclaration(AstDeclaration {
-                    var_type: VarType::Mutable,
-                    identifier: ident.clone(),
-                    data_type: ParserDataType::object(span, "WaitGroup"),
-                    value: Box::new(AstNode::call(
-                        span,
-                        AstNode::member(span, AstNode::identifier(span, "WaitGroup"), "new"),
-                        Vec::new(),
-                    )),
-                    declared: false,
-                }),
+                ident.clone(),
+                VarType::Mutable,
+                AstNode::call(
+                    span,
+                    AstNode::member(span, AstNode::identifier(span, "WaitGroup"), "new"),
+                    Vec::new(),
+                ),
+                ParserDataType::object(span, "WaitGroup"),
             )];
 
             for item in self.items {

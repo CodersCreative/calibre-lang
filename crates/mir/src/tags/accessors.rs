@@ -6,14 +6,10 @@ use calibre_parser::{
     Span,
     ast::{
         ObjectType,
-        comparison::ComparisonOperator,
         idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
             AstNode, AstNodeType, VarType,
-            assignment::AstAssignment,
-            binary::AstComparison,
             conditionals::{AstIf, IfComparisonType},
-            declaration::AstDeclaration,
             functions::{AstFunction, CallArg, FunctionHeader, FunctionParam},
             literals::AstStruct,
             memory::AstMut,
@@ -58,26 +54,23 @@ fn method(
     return_type: ParserDataType,
     body: AstNode,
 ) -> AstNode {
-    AstNode::new(
+    AstNode::var_decl(
         span,
-        AstNodeType::VariableDeclaration(AstDeclaration {
-            var_type: VarType::Constant,
-            identifier: PotentialDollarIdentifier::new(span, name),
-            data_type: ParserDataType::auto(span),
-            value: Box::new(AstNode::new(
-                span,
-                AstNodeType::FunctionDeclaration(AstFunction {
-                    header: FunctionHeader {
-                        generics: GenericTypes::default(),
-                        parameters,
-                        return_type,
-                        param_destructures: Vec::new(),
-                    },
-                    body: Box::new(AstNode::new_temp_scope(vec![body])),
-                }),
-            )),
-            declared: false,
-        }),
+        PotentialDollarIdentifier::new(span, name),
+        VarType::Constant,
+        AstNode::new(
+            span,
+            AstNodeType::FunctionDeclaration(AstFunction {
+                header: FunctionHeader {
+                    generics: GenericTypes::default(),
+                    parameters,
+                    return_type,
+                    param_destructures: Vec::new(),
+                },
+                body: Box::new(AstNode::new_temp_scope(vec![body])),
+            }),
+        ),
+        ParserDataType::auto(span),
     )
 }
 
@@ -107,7 +100,7 @@ impl MiddleEnvironment {
                             format!("get_{field}"),
                             vec![self_param(span, &name, false)],
                             ty.clone(),
-                            AstNode::ret(self_member(span, *field)),
+                            self_member(span, *field).ret(),
                         );
 
                         methods.push(method);
@@ -118,13 +111,12 @@ impl MiddleEnvironment {
                             format!("set_{field}"),
                             vec![self_param(span, &name, true), value_param(span, ty)],
                             ty.clone(),
-                            AstNode::ret(AstNode::new(
+                            AstNode::assign(
                                 span,
-                                AstNodeType::AssignmentExpression(AstAssignment {
-                                    identifier: Box::new(self_member(span, *field)),
-                                    value: Box::new(AstNode::identifier(span, "value")),
-                                }),
-                            )),
+                                self_member(span, *field),
+                                AstNode::identifier(span, "value"),
+                            )
+                            .ret(),
                         );
 
                         methods.push(method);
@@ -139,7 +131,7 @@ impl MiddleEnvironment {
                             format!("with_{field}"),
                             vec![self_param(span, &name, false), value_param(span, ty)],
                             ParserDataType::object(span, &name),
-                            AstNode::ret(AstNode::new(
+                            AstNode::new(
                                 span,
                                 AstNodeType::StructLiteral(AstStruct {
                                     update: Some(Box::new(AstNode::self_identifier(span))),
@@ -148,7 +140,8 @@ impl MiddleEnvironment {
                                     )),
                                     value: ObjectType::Map(fields),
                                 }),
-                            )),
+                            )
+                            .ret(),
                         );
 
                         methods.push(method);
@@ -159,12 +152,13 @@ impl MiddleEnvironment {
                             format!("get_{field}_mut"),
                             vec![self_param(span, &name, true)],
                             ParserDataType::mutable(span, ty.clone()),
-                            AstNode::ret(AstNode::new(
+                            AstNode::new(
                                 span,
                                 AstNodeType::Mut(AstMut {
                                     value: Box::new(self_member(span, *field)),
                                 }),
-                            )),
+                            )
+                            .ret(),
                         );
 
                         methods.push(method);
@@ -240,29 +234,21 @@ impl MiddleEnvironment {
                 let return_type =
                     ParserDataType::new(span, ParserInnerType::Option(Box::new(payload_type)));
 
-                let condition = AstNode::new(
-                    span,
-                    AstNodeType::ComparisonExpression(AstComparison {
-                        left: Box::new(AstNode::call(
-                            span,
-                            AstNode::identifier(span, "discriminant"),
-                            vec![CallArg::Value(AstNode::self_identifier(span))],
-                        )),
-                        right: Box::new(AstNode::int(span, format!("{index}u"))),
-                        operator: ComparisonOperator::Equal,
-                    }),
-                );
+                let condition = AstNode::self_identifier(span).discriminant_eq(index);
 
                 let body = AstNode::new(
                     span,
                     AstNodeType::IfStatement(AstIf {
                         comparison: Box::new(IfComparisonType::If(condition)),
-                        then: Box::new(AstNode::ret(AstNode::call(
-                            span,
-                            AstNode::identifier(span, "some"),
-                            vec![CallArg::Value(payload_value)],
-                        ))),
-                        otherwise: Some(Box::new(AstNode::ret(AstNode::none(span)))),
+                        then: Box::new(
+                            AstNode::call(
+                                span,
+                                AstNode::identifier(span, "some"),
+                                vec![CallArg::Value(payload_value)],
+                            )
+                            .ret(),
+                        ),
+                        otherwise: Some(Box::new(AstNode::none(span).ret())),
                     }),
                 );
 

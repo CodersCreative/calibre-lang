@@ -20,9 +20,9 @@ const main := fn => {
 
 	print(
 		"lst : ",
-		lst as! str,
+		lst,
 		"\nlst2 : ",
-		lst2 as! str,
+		lst2,
 		"\nlst3 : ",
 		lst3,
 		"\n"
@@ -31,9 +31,9 @@ const main := fn => {
 	lst3 <<= 900;
 	print(
 		"lst : ",
-		lst as! str,
+		lst,
 		"\nlst2 : ",
-		lst2 as! str,
+		lst2,
 		"\nlst3 : ",
 		lst3,
 		"\n"
@@ -42,9 +42,9 @@ const main := fn => {
 	lst2[2]! := 400;
 	print(
 		"lst : ",
-		lst as! str,
+		lst,
 		"\nlst2 : ",
-		lst2 as! str,
+		lst2,
 		"\nlst3 : ",
 		lst3,
 		"\n"
@@ -53,9 +53,9 @@ const main := fn => {
 	insert_to_lst_mut(lst2.mut, 1, 20);
 	print(
 		"lst : ",
-		lst as! str,
+		lst,
 		"\nlst2 : ",
-		lst2 as! str,
+		lst2,
 		"\nlst3 : ",
 		lst3,
 		"\n"
@@ -64,9 +64,9 @@ const main := fn => {
 	lst3 := insert_to_lst(lst3, 3, 90);
 	print(
 		"lst : ",
-		lst as! str,
+		lst,
 		"\nlst2 : ",
-		lst2 as! str,
+		lst2,
 		"\nlst3 : ",
 		lst3,
 		"\n"

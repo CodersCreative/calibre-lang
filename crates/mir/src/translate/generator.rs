@@ -14,7 +14,7 @@ use calibre_parser::{
             AstNode, AstNodeType,
             binary::AstBoolean,
             conditionals::{AstIf, IfComparisonType},
-            flow::{AstContinue, AstReturn},
+            flow::AstContinue,
             functions::{AstFunction, FunctionHeader},
             generator::AstGenerator,
             loops::AstLoop,
@@ -55,12 +55,7 @@ impl MirLowering for AstGenerator {
         });
 
         let mut loop_body_items = Vec::new();
-        let yield_node = AstNode::new(
-            span,
-            AstNodeType::Return(AstReturn {
-                value: Some(self.map),
-            }),
-        );
+        let yield_node = self.map.ret();
 
         if let Some(guard) = guard {
             loop_body_items.push(AstNode::new(

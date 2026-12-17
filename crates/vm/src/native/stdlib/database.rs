@@ -182,11 +182,7 @@ fn sql_cell_value(env: &VM, value: RuntimeValue) -> Result<RuntimeValue, Runtime
 
 fn sql_list_values(env: &VM, value: RuntimeValue) -> Result<Vec<RuntimeValue>, RuntimeError> {
     match env.resolve_value(value)? {
-        RuntimeValue::List(list) => Ok(list
-            .0
-            .iter()
-            .map(RuntimeValue::from)
-            .collect()),
+        RuntimeValue::List(list) => Ok(list.0.iter().map(RuntimeValue::from).collect()),
         _ => Ok(Vec::new()),
     }
 }
@@ -198,7 +194,7 @@ fn sql_row_object(
 ) -> Result<RuntimeValue, RuntimeError> {
     let names = sql_list_values(env, names)?;
     let cells = sql_list_values(env, row)?;
-    
+
     let len = names.len().min(cells.len());
     let mut fields = Vec::with_capacity(len);
 

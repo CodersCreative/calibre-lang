@@ -16,7 +16,7 @@ use calibre_parser::{
             AstNode, AstNodeType,
             functions::CallArg,
             lists::AstList,
-            literals::{AstChar, AstRange, AstString, AstStruct, AstTuple},
+            literals::{AstChar, AstString, AstStruct, AstTuple},
         },
         types::{ParserDataType, ParserInnerType},
     },
@@ -956,8 +956,8 @@ impl MirDataType {
                 span,
                 AstNodeType::CharLiteral(AstChar { value: '\0' }),
             )),
-            MirDataType::Dynamic => Some(AstNode::new(span, AstNodeType::Null)),
-            MirDataType::Null => Some(AstNode::new(span, AstNodeType::Null)),
+            MirDataType::Dynamic => Some(AstNode::null(span)),
+            MirDataType::Null => Some(AstNode::null(span)),
             MirDataType::List(t) => Some(AstNode::new(
                 span,
                 AstNodeType::ListLiteral(AstList {
@@ -965,14 +965,7 @@ impl MirDataType {
                     values: Vec::new(),
                 }),
             )),
-            MirDataType::Range => Some(AstNode::new(
-                span,
-                AstNodeType::RangeDeclaration(AstRange {
-                    from: Some(Box::new(AstNode::int(span, 0))),
-                    to: Some(Box::new(AstNode::int(span, 0))),
-                    inclusive: true,
-                }),
-            )),
+            MirDataType::Range => Some(AstNode::range(span, 0..0)),
             MirDataType::Bool => Some(AstNode::bool(span, false)),
             MirDataType::Tuple(values) => Some(AstNode::new(
                 span,
@@ -984,11 +977,7 @@ impl MirDataType {
                 }),
             )),
             MirDataType::Option(_) => Some(AstNode::none(span)),
-            MirDataType::Result { ok, .. } => Some(AstNode::call(
-                span,
-                AstNode::identifier(span, "ok"),
-                vec![CallArg::Value(ok.default_node(span)?)],
-            )),
+            MirDataType::Result { ok, .. } => Some(ok.default_node(span)?.ok()),
             MirDataType::Struct {
                 identifier,
                 generic_types,

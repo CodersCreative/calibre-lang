@@ -15,10 +15,8 @@ use calibre_parser::{
         idents::{ParserText, PotentialDollarIdentifier},
         nodes::{
             AstNode, AstNodeType, IdentifierOrDestructure, VarType,
-            assignment::AstAssignment,
             binary::{AstBinary, AstBoolean},
             conditionals::{AstIf, IfComparisonType},
-            declaration::AstDeclaration,
             flow::{AstBreak, AstContinue},
             functions::CallArg,
             lists::AstList,
@@ -70,15 +68,12 @@ pub fn transform_spawn_iter(
         })
         .collect();
 
-    spawned_loop_items.push(AstNode::new(
+    spawned_loop_items.push(AstNode::var_decl(
         span,
-        AstNodeType::VariableDeclaration(AstDeclaration {
-            var_type: VarType::Immutable,
-            identifier: value_ident.clone(),
-            data_type: ParserDataType::auto(span),
-            value: Box::new(map),
-            declared: false,
-        }),
+        value_ident.clone(),
+        VarType::Immutable,
+        map,
+        ParserDataType::auto(span),
     ));
 
     spawned_loop_items.push(AstNode::call(
@@ -139,24 +134,18 @@ pub fn transform_spawn_iter(
                                     })),
                                 },
                                 Vec::new(),
-                                Box::new(AstNode::new(
+                                Box::new(AstNode::assign(
                                     span,
-                                    AstNodeType::AssignmentExpression(AstAssignment {
-                                        identifier: Box::new(list_ident_node.clone()),
-                                        value: Box::new(AstNode::new(
+                                    list_ident_node.clone(),
+                                    AstNode::binary(
+                                        span,
+                                        list_ident_node.clone(),
+                                        AstNode::new(
                                             span,
-                                            AstNodeType::BinaryExpression(AstBinary {
-                                                left: Box::new(list_ident_node.clone()),
-                                                right: Box::new(AstNode::new(
-                                                    span,
-                                                    AstNodeType::Identifier(
-                                                        item_ident.clone().into(),
-                                                    ),
-                                                )),
-                                                operator: BinaryOperator::Shl,
-                                            }),
-                                        )),
-                                    }),
+                                            AstNodeType::Identifier(item_ident.clone().into()),
+                                        ),
+                                        BinaryOperator::Shl,
+                                    ),
                                 )),
                             ),
                             (
@@ -180,34 +169,28 @@ pub fn transform_spawn_iter(
     let list_type = ParserDataType::new(span, ParserInnerType::List(Box::new(data_type.clone())));
 
     AstNode::new_temp_scope(vec![
-        AstNode::new(
+        AstNode::var_decl(
             span,
-            AstNodeType::VariableDeclaration(AstDeclaration {
-                var_type: VarType::Mutable,
-                identifier: chan_ident.clone(),
-                data_type: ParserDataType::auto(span),
-                value: Box::new(AstNode::call_with_generics(
-                    span,
-                    AstNode::member(span, AstNode::identifier(span, "Channel"), "new"),
-                    vec![data_type.clone()],
-                    Vec::new(),
-                )),
-                declared: false,
-            }),
+            chan_ident.clone(),
+            VarType::Mutable,
+            AstNode::call_with_generics(
+                span,
+                AstNode::member(span, AstNode::identifier(span, "Channel"), "new"),
+                vec![data_type.clone()],
+                Vec::new(),
+            ),
+            ParserDataType::auto(span),
         ),
-        AstNode::new(
+        AstNode::var_decl(
             span,
-            AstNodeType::VariableDeclaration(AstDeclaration {
-                var_type: VarType::Mutable,
-                identifier: wg_ident.clone(),
-                data_type: ParserDataType::object(span, "WaitGroup"),
-                value: Box::new(AstNode::call(
-                    span,
-                    AstNode::member(span, AstNode::identifier(span, "WaitGroup"), "new"),
-                    Vec::new(),
-                )),
-                declared: false,
-            }),
+            wg_ident.clone(),
+            VarType::Mutable,
+            AstNode::call(
+                span,
+                AstNode::member(span, AstNode::identifier(span, "WaitGroup"), "new"),
+                Vec::new(),
+            ),
+            ParserDataType::object(span, "WaitGroup"),
         ),
         dispatch_loop,
         AstNode::call(
@@ -220,21 +203,18 @@ pub fn transform_spawn_iter(
             AstNode::member(span, AstNode::identifier(span, &chan_ident), "close"),
             Vec::new(),
         ),
-        AstNode::new(
+        AstNode::var_decl(
             span,
-            AstNodeType::VariableDeclaration(AstDeclaration {
-                var_type: VarType::Mutable,
-                identifier: list_ident.clone(),
-                value: Box::new(AstNode::new(
-                    span,
-                    AstNodeType::ListLiteral(AstList {
-                        data_type: data_type.clone(),
-                        values: Vec::new(),
-                    }),
-                )),
-                data_type: list_type.clone(),
-                declared: false,
-            }),
+            list_ident.clone(),
+            VarType::Mutable,
+            AstNode::new(
+                span,
+                AstNodeType::ListLiteral(AstList {
+                    data_type: data_type.clone(),
+                    values: Vec::new(),
+                }),
+            ),
+            list_type.clone(),
         ),
         collect_loop,
         list_ident_node,
@@ -343,19 +323,17 @@ impl MirLowering for AstIter {
             )
         });
 
-        let block = AstNode::new_temp_scope(vec![AstNode::new(
+        let block = AstNode::new_temp_scope(vec![AstNode::assign(
             span,
-            AstNodeType::AssignmentExpression(AstAssignment {
-                identifier: Box::new(list_ident_node.clone()),
-                value: Box::new(AstNode::new(
-                    span,
-                    AstNodeType::BinaryExpression(AstBinary {
-                        left: Box::new(list_ident_node.clone()),
-                        right: self.map,
-                        operator: BinaryOperator::Shl,
-                    }),
-                )),
-            }),
+            list_ident_node.clone(),
+            AstNode::new(
+                span,
+                AstNodeType::BinaryExpression(AstBinary {
+                    left: Box::new(list_ident_node.clone()),
+                    right: self.map,
+                    operator: BinaryOperator::Shl,
+                }),
+            ),
         )]);
 
         let block = if let Some(cond) = guard {
@@ -383,21 +361,18 @@ impl MirLowering for AstIter {
         );
 
         AstNode::new_temp_scope(vec![
-            AstNode::new(
+            AstNode::var_decl(
                 span,
-                AstNodeType::VariableDeclaration(AstDeclaration {
-                    var_type: VarType::Mutable,
-                    identifier: list_ident.clone(),
-                    value: Box::new(AstNode::new(
-                        span,
-                        AstNodeType::ListLiteral(AstList {
-                            data_type: self.data_type,
-                            values: Vec::new(),
-                        }),
-                    )),
-                    data_type: list_type,
-                    declared: false,
-                }),
+                list_ident.clone(),
+                VarType::Mutable,
+                AstNode::new(
+                    span,
+                    AstNodeType::ListLiteral(AstList {
+                        data_type: self.data_type,
+                        values: Vec::new(),
+                    }),
+                ),
+                list_type,
             ),
             loop_node,
             AstNode::identifier(span, list_ident).emit(),

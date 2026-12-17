@@ -202,7 +202,7 @@ impl BuildSource {
                 } else if cfg!(target_os = "windows") {
                     "cl.exe"
                 } else {
-                    return Err(format!("Unsupported platform for AOT linking").into());
+                    return Err(String::from("Unsupported platform for AOT linking").into());
                 };
 
                 let link_result = std::process::Command::new(linker)

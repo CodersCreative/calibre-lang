@@ -14,9 +14,7 @@ use calibre_parser::{
         idents::{PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
             AstNode, AstNodeType, DestructurePattern, VarType,
-            access::{AstField, AstIdentifier, AstIndex},
-            assignment::AstAssignment,
-            binary::AstBinary,
+            access::{AstIdentifier, AstIndex},
             declaration::{AstDeclaration, AstDeclareDestructure},
             functions::{AstCall, FunctionHeader},
             memory::AstMut,
@@ -72,28 +70,23 @@ impl MiddleEnvironment {
                             name: &PotentialDollarIdentifier,
                             member: AstNode| {
             if is_declaration {
-                out.push(AstNode::new(
+                out.push(AstNode::var_decl(
                     span,
-                    AstNodeType::VariableDeclaration(AstDeclaration {
-                        var_type: *var_type,
-                        identifier: name.clone(),
-                        data_type: ParserDataType::auto(span),
-                        value: Box::new(member),
-                        declared: false,
-                    }),
+                    name.clone(),
+                    *var_type,
+                    member,
+                    ParserDataType::auto(span),
                 ));
             } else {
-                out.push(AstNode::new(
+                out.push(AstNode::assign(
                     span,
-                    AstNodeType::AssignmentExpression(AstAssignment {
-                        identifier: Box::new(AstNode::new(
-                            span,
-                            AstNodeType::Identifier(AstIdentifier {
-                                value: PotentialGenericTypeIdentifier::Identifier(name.clone()),
-                            }),
-                        )),
-                        value: Box::new(member),
-                    }),
+                    AstNode::new(
+                        span,
+                        AstNodeType::Identifier(AstIdentifier {
+                            value: PotentialGenericTypeIdentifier::Identifier(name.clone()),
+                        }),
+                    ),
+                    member,
                 ));
             }
         };
@@ -120,13 +113,7 @@ impl MiddleEnvironment {
                 for (idx, entry) in head.into_iter().enumerate() {
                     if let Some((var_type, name)) = entry {
                         push_binding(&mut out, var_type, name, {
-                            AstNode::new(
-                                span,
-                                AstNodeType::FieldAccess(AstField {
-                                    base: Box::new(tmp_member_base()),
-                                    field: PotentialDollarIdentifier::new(span, idx),
-                                }),
-                            )
+                            AstNode::member(span, tmp_member_base(), idx)
                         });
                     }
                 }
@@ -139,31 +126,23 @@ impl MiddleEnvironment {
                         });
 
                         let member = if let Some(index) = index {
-                            AstNode::new(
-                                span,
-                                AstNodeType::FieldAccess(AstField {
-                                    base: Box::new(tmp_member_base()),
-                                    field: PotentialDollarIdentifier::new(span, index),
-                                }),
-                            )
+                            AstNode::member(span, tmp_member_base(), index)
                         } else {
-                            let index_expr = AstNode::new(
+                            let index_expr = AstNode::binary(
                                 span,
-                                AstNodeType::BinaryExpression(AstBinary {
-                                    left: Box::new(AstNode::len(
+                                AstNode::len(
+                                    span,
+                                    AstNode::new(
                                         span,
-                                        AstNode::new(
-                                            span,
-                                            AstNodeType::Identifier(AstIdentifier {
-                                                value: PotentialGenericTypeIdentifier::Identifier(
-                                                    tmp_ident.clone(),
-                                                ),
-                                            }),
-                                        ),
-                                    )),
-                                    right: Box::new(AstNode::int(span, total_tail - i as i64)),
-                                    operator: BinaryOperator::Sub,
-                                }),
+                                        AstNodeType::Identifier(AstIdentifier {
+                                            value: PotentialGenericTypeIdentifier::Identifier(
+                                                tmp_ident.clone(),
+                                            ),
+                                        }),
+                                    ),
+                                ),
+                                AstNode::int(span, total_tail - i as i64),
+                                BinaryOperator::Sub,
                             );
 
                             // TODO Rewrite this
@@ -187,13 +166,7 @@ impl MiddleEnvironment {
                         &mut out,
                         var_type,
                         name,
-                        AstNode::new(
-                            span,
-                            AstNodeType::FieldAccess(AstField {
-                                base: Box::new(tmp_member_base()),
-                                field: PotentialDollarIdentifier::new(span, field),
-                            }),
-                        ),
+                        AstNode::member(span, tmp_member_base(), field),
                     );
                 }
             }

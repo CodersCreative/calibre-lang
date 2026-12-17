@@ -28,10 +28,8 @@ use calibre_parser::{
             access::AstIndex,
             binary::{AstBoolean, AstComparison},
             conditionals::{AstIf, IfComparisonType},
-            declaration::AstDeclaration,
             functions::{AstFunction, CallArg, FunctionHeader},
             matching::{AstFnMatch, AstMatch, MatchArmType},
-            scopes::AstScopeDef,
         },
         types::ParserDataType,
     },
@@ -169,15 +167,12 @@ impl MirLowering for AstMatch {
                     value_type = value.type_of(env, scope, span);
                     let tmp_name = env.context.get_temp("match_ident");
                     (
-                        Some(AstNode::new(
+                        Some(AstNode::var_decl(
                             span,
-                            AstNodeType::VariableDeclaration(AstDeclaration {
-                                var_type: VarType::Mutable,
-                                identifier: PotentialDollarIdentifier::new(span, &tmp_name),
-                                data_type: ParserDataType::auto(span),
-                                value: Box::new(value),
-                                declared: false,
-                            }),
+                            PotentialDollarIdentifier::new(span, &tmp_name),
+                            VarType::Mutable,
+                            value,
+                            ParserDataType::auto(span),
                         )),
                         Some(AstNode::identifier(span, tmp_name)),
                     )
@@ -321,26 +316,16 @@ impl MirLowering for AstFnMatch {
 
 pub(crate) fn ast_fn_match_to_function(value: AstFnMatch, span: Span) -> AstFunction {
     AstFunction {
-        body: Box::new(AstNode::new(
+        body: Box::new(AstNode::new_temp_scope(vec![AstNode::new(
             span,
-            AstNodeType::ScopeDeclaration(AstScopeDef {
-                body: vec![AstNode::new(
+            AstNodeType::MatchStatement(AstMatch {
+                value: Some(Box::new(AstNode::identifier(
                     span,
-                    AstNodeType::MatchStatement(AstMatch {
-                        value: Some(Box::new(AstNode::identifier(
-                            span,
-                            value.header.parameters[0].identifier.clone(),
-                        ))),
-                        body: value.body,
-                    }),
-                )],
-                named: None,
-                is_temp: true,
-                create_new_scope: true,
-                define: false,
-                is_function_body: false,
+                    value.header.parameters[0].identifier.clone(),
+                ))),
+                body: value.body,
             }),
-        )),
+        )])),
         header: FunctionHeader {
             param_destructures: Vec::new(),
             ..value.header

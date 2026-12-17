@@ -10,11 +10,10 @@ use crate::{
     translate::matching::patterns::active_pattern::ActivePatternTranslator,
 };
 use calibre_parser::ast::{
-    idents::ParserText,
+    idents::PotentialDollarIdentifier,
     nodes::{
         AstNode, AstNodeType,
         binary::{AstIn, AstIs},
-        declaration::AstDeclaration,
         matching::MatchArmType,
     },
     types::ParserDataType,
@@ -160,18 +159,15 @@ impl PatternTranslatorDispatcher {
         bindings
             .iter()
             .map(|binding| {
-                AstNode::new(
+                AstNode::var_decl(
                     binding.value.span,
-                    AstNodeType::VariableDeclaration(AstDeclaration {
-                        var_type: binding.var_type,
-                        identifier: ParserText::new(binding.value.span, binding.name).into(),
-                        value: Box::new(binding.value.clone()),
-                        data_type: binding
-                            .data_type
-                            .clone()
-                            .unwrap_or_else(|| ParserDataType::auto(binding.value.span)),
-                        declared: false,
-                    }),
+                    PotentialDollarIdentifier::new(binding.value.span, binding.name),
+                    binding.var_type,
+                    binding.value.clone(),
+                    binding
+                        .data_type
+                        .clone()
+                        .unwrap_or_else(|| ParserDataType::auto(binding.value.span)),
                 )
             })
             .collect()

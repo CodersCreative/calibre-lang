@@ -8,11 +8,9 @@ use crate::{
 };
 use calibre_parser::ast::{
     ObjectType,
-    idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
+    idents::{PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
     nodes::{
-        AstNode, AstNodeType, VarType,
-        declaration::AstDeclaration,
-        literals::{AstString, AstStruct},
+        AstNode, AstNodeType, VarType, declaration::AstDeclaration, literals::AstStruct,
         scopes::AstScopeDef,
     },
     types::ParserDataType,
@@ -89,40 +87,30 @@ impl MiddleEnvironment {
         };
 
         let meta = self.package_metadata_for_scope(scope_ref);
-        let value = |v: Ustr| {
+        let value = |v: Ustr| AstNode::string(span, v);
+
+        let mut prefix = vec![AstNode::var_decl(
+            span,
+            PotentialDollarIdentifier::new(span, "package"),
+            VarType::Constant,
             AstNode::new(
                 span,
-                AstNodeType::StringLiteral(AstString {
-                    value: ParserText::new(span, v),
+                AstNodeType::StructLiteral(AstStruct {
+                    update: None,
+                    identifier: Some(PotentialGenericTypeIdentifier::new(span, "Package")),
+                    value: ObjectType::Map(vec![
+                        (Ustr::from("name"), value(meta.name)),
+                        (Ustr::from("version"), value(meta.version)),
+                        (Ustr::from("description"), value(meta.description)),
+                        (Ustr::from("license"), value(meta.license)),
+                        (Ustr::from("repository"), value(meta.repository)),
+                        (Ustr::from("homepage"), value(meta.homepage)),
+                        (Ustr::from("src"), value(meta.src)),
+                        (Ustr::from("root"), value(meta.root)),
+                    ]),
                 }),
-            )
-        };
-
-        let mut prefix = vec![AstNode::new(
-            span,
-            AstNodeType::VariableDeclaration(AstDeclaration {
-                var_type: VarType::Constant,
-                identifier: PotentialDollarIdentifier::new(span, "package"),
-                data_type: ParserDataType::object(span, "Package"),
-                value: Box::new(AstNode::new(
-                    span,
-                    AstNodeType::StructLiteral(AstStruct {
-                        update: None,
-                        identifier: Some(PotentialGenericTypeIdentifier::new(span, "Package")),
-                        value: ObjectType::Map(vec![
-                            (Ustr::from("name"), value(meta.name)),
-                            (Ustr::from("version"), value(meta.version)),
-                            (Ustr::from("description"), value(meta.description)),
-                            (Ustr::from("license"), value(meta.license)),
-                            (Ustr::from("repository"), value(meta.repository)),
-                            (Ustr::from("homepage"), value(meta.homepage)),
-                            (Ustr::from("src"), value(meta.src)),
-                            (Ustr::from("root"), value(meta.root)),
-                        ]),
-                    }),
-                )),
-                declared: false,
-            }),
+            ),
+            ParserDataType::object(span, "Package"),
         )];
 
         let mut body = node.nodes();
@@ -164,14 +152,7 @@ impl MiddleEnvironment {
             return node.lower(self, scope, span, data_type);
         };
 
-        let value = |v: Ustr| {
-            AstNode::new(
-                span,
-                AstNodeType::StringLiteral(AstString {
-                    value: ParserText::new(span, v),
-                }),
-            )
-        };
+        let value = |v: Ustr| AstNode::string(span, v);
 
         let function_name = match &node.node_type {
             AstNodeType::VariableDeclaration(AstDeclaration { identifier, .. }) => {

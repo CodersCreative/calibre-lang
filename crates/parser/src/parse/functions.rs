@@ -9,7 +9,6 @@ use crate::ast::nodes::functions::{
     AstCall, AstCurry, AstExtern, AstFunction, CallArg, FunctionHeader,
 };
 use crate::ast::nodes::lists::AstList;
-use crate::ast::nodes::literals::AstString;
 use crate::ast::types::GenericTypes;
 use crate::ast::types::ParserDataType;
 use crate::ast::types::ParserInnerType;
@@ -269,14 +268,7 @@ pub fn template_call_parts(
 
     let text_nodes = texts
         .into_iter()
-        .map(|text| {
-            AstNode::new(
-                span,
-                AstNodeType::StringLiteral(AstString {
-                    value: ParserText::new(span, text),
-                }),
-            )
-        })
+        .map(|text| AstNode::string(span, text))
         .collect();
 
     let text_list = AstNode::new(

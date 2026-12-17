@@ -207,11 +207,11 @@ impl AstNode {
         )
     }
 
-    pub fn ret(node: AstNode) -> Self {
+    pub fn ret(self) -> Self {
         Self::new(
-            node.span,
+            self.span,
             AstNodeType::Return(AstReturn {
-                value: Some(Box::new(node)),
+                value: Some(Box::new(self)),
             }),
         )
     }
@@ -403,6 +403,7 @@ impl AstNode {
         )
     }
 
+    // Stopped here
     pub fn call(span: Span, caller: AstNode, args: Vec<CallArg>) -> Self {
         Self::new(
             span,
@@ -521,10 +522,7 @@ impl AstNode {
                     body: body
                         .into_iter()
                         .map(|x| match x.node_type {
-                            AstNodeType::Emit(AstEmit::Scope { value, label: None }) => AstNode {
-                                node_type: AstNodeType::Return(AstReturn { value: Some(value) }),
-                                span: self.span,
-                            },
+                            AstNodeType::Emit(AstEmit::Scope { value, label: None }) => value.ret(),
                             _ => x,
                         })
                         .collect(),
@@ -537,10 +535,7 @@ impl AstNode {
                 }),
                 span: self.span,
             },
-            AstNodeType::Emit(AstEmit::Scope { value, label: None }) => AstNode {
-                node_type: AstNodeType::Return(AstReturn { value: Some(value) }),
-                span: self.span,
-            },
+            AstNodeType::Emit(AstEmit::Scope { value, label: None }) => value.ret(),
             _ => self,
         }
     }

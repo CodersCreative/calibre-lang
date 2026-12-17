@@ -14,7 +14,7 @@ use calibre_parser::{
             AstNode, AstNodeType, VarType,
             access::AstIdentifier,
             conditionals::{AstIf, IfComparisonType},
-            functions::{CallArg, FunctionHeader, FunctionParam},
+            functions::{FunctionHeader, FunctionParam},
             literals::AstEnum,
             types::Overload,
         },
@@ -263,7 +263,7 @@ impl MiddleEnvironment {
                     ));
                 }
 
-                body.push(AstNode::ret(message_node(span, set_name, variant).ok()));
+                body.push(message_node(span, set_name, variant).ok().ret());
 
                 (index, AstNode::new_temp_scope(body))
             })
@@ -272,7 +272,7 @@ impl MiddleEnvironment {
         let as_str_body = if_chain(
             span,
             as_str_arms,
-            AstNode::new_temp_scope(vec![AstNode::ret(AstNode::string(span, set_name).ok())]),
+            AstNode::new_temp_scope(vec![AstNode::string(span, set_name).ok().ret()]),
         );
 
         let as_str_overload = Overload {
@@ -338,24 +338,18 @@ impl MiddleEnvironment {
                         }),
                     );
 
-                    (
-                        index,
-                        AstNode::new_temp_scope(vec![AstNode::ret(node.ok())]),
-                    )
+                    (index, AstNode::new_temp_scope(vec![node.ok().ret()]))
                 })
                 .collect::<Vec<_>>();
 
             let widen_body = if_chain(
                 span,
                 widen_arms,
-                AstNode::new_temp_scope(vec![AstNode::ret(AstNode::call(
-                    span,
-                    AstNode::identifier(span, "err"),
-                    vec![CallArg::Value(AstNode::string(
-                        span,
-                        "unreachable error set widening",
-                    ))],
-                ))]),
+                AstNode::new_temp_scope(vec![
+                    AstNode::string(span, "unreachable error set widening")
+                        .err()
+                        .ret(),
+                ]),
             );
 
             let widen_overload = Overload {

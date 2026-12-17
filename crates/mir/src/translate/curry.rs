@@ -118,9 +118,9 @@ impl MiddleEnvironment {
                     .into(),
                     param_destructures: Vec::new(),
                 },
-                body: Box::new(AstNode::new_temp_scope(vec![AstNode::ret(
-                    Self::build_curried_call(span, target, params, return_type, bound),
-                )])),
+                body: Box::new(AstNode::new_temp_scope(vec![
+                    Self::build_curried_call(span, target, params, return_type, bound).ret(),
+                ])),
             }),
         )
     }
@@ -146,7 +146,7 @@ impl MiddleEnvironment {
                         .into(),
                     param_destructures: Vec::new(),
                 },
-                body: Box::new(AstNode::new_temp_scope(vec![AstNode::ret(target)])),
+                body: Box::new(AstNode::new_temp_scope(vec![target.ret()])),
             }),
         ))
     }

@@ -77,7 +77,7 @@ const serve_file := fn(
 		resp := resp.with_header("Vary", "Accept-Encoding");
 
 		if req.accepts_gzip() => {
-			let gz := Path.new((path as! str) & ".gz");
+			let gz := Path.new(path & ".gz");
 
 			if gz.file_type().is_file => {
 				let bytes := try read_file_bytes(gz);

@@ -7,7 +7,7 @@ use clap::ValueEnum;
 use notify::{RecursiveMode, Watcher};
 use std::collections::HashSet;
 use std::error::Error;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
@@ -254,8 +254,8 @@ fn sync_watches(
     *watched = next;
 }
 
-fn normalize_deps(mut deps: Vec<PathBuf>, entry: &PathBuf) -> Vec<PathBuf> {
-    deps.push(entry.clone());
+fn normalize_deps(mut deps: Vec<PathBuf>, entry: impl AsRef<Path>) -> Vec<PathBuf> {
+    deps.push(entry.as_ref().to_path_buf());
 
     deps = deps
         .into_iter()

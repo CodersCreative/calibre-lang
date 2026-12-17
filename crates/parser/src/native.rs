@@ -1242,10 +1242,7 @@ impl ParserDataType {
                 #[cfg(feature = "native")]
                 (
                     "database.sql_row_value",
-                    vec![
-                        ParserInnerType::Dynamic,
-                        ParserInnerType::Dynamic,
-                    ],
+                    vec![ParserInnerType::Dynamic, ParserInnerType::Dynamic],
                     ParserInnerType::Dynamic,
                 ),
             ];

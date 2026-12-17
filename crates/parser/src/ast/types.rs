@@ -3,12 +3,11 @@ use crate::{
     ast::{
         ObjectType,
         ffi::ParserFfiInnerType,
-        idents::ParserText,
         nodes::{
             AstNode, AstNodeType,
             functions::CallArg,
             lists::AstList,
-            literals::{AstChar, AstFloat, AstRange, AstString, AstStruct, AstTuple},
+            literals::{AstChar, AstFloat, AstStruct, AstTuple},
         },
     },
 };
@@ -443,12 +442,7 @@ impl ParserDataType {
             ParserInnerType::Int => Some(AstNode::int(self.span, 0)),
             ParserInnerType::UInt => Some(AstNode::int(self.span, "0u")),
             ParserInnerType::Byte => Some(AstNode::int(self.span, "0b")),
-            ParserInnerType::Str => Some(AstNode::new(
-                self.span,
-                AstNodeType::StringLiteral(AstString {
-                    value: ParserText::new(self.span, ""),
-                }),
-            )),
+            ParserInnerType::Str => Some(AstNode::string(self.span, "")),
             ParserInnerType::Char => Some(AstNode::new(
                 self.span,
                 AstNodeType::CharLiteral(AstChar { value: '\0' }),
@@ -460,9 +454,9 @@ impl ParserDataType {
                     format: None,
                 }),
             )),
-            ParserInnerType::Auto(_) => Some(AstNode::new(self.span, AstNodeType::Null)),
-            ParserInnerType::Dynamic => Some(AstNode::new(self.span, AstNodeType::Null)),
-            ParserInnerType::Null => Some(AstNode::new(self.span, AstNodeType::Null)),
+            ParserInnerType::Auto(_) => Some(AstNode::null(self.span)),
+            ParserInnerType::Dynamic => Some(AstNode::null(self.span)),
+            ParserInnerType::Null => Some(AstNode::null(self.span)),
             ParserInnerType::List(t) => Some(AstNode::new(
                 self.span,
                 AstNodeType::ListLiteral(AstList {
@@ -506,14 +500,7 @@ impl ParserDataType {
                 build(element, dimensions, self.span)
             }
             ParserInnerType::ConstInt(v) => Some(AstNode::int(self.span, *v)),
-            ParserInnerType::Range => Some(AstNode::new(
-                self.span,
-                AstNodeType::RangeDeclaration(AstRange {
-                    from: Some(Box::new(AstNode::int(self.span, 0))),
-                    to: Some(Box::new(AstNode::int(self.span, 0))),
-                    inclusive: true,
-                }),
-            )),
+            ParserInnerType::Range => Some(AstNode::range(self.span, 0..0)),
             ParserInnerType::Bool => Some(AstNode::bool(self.span, false)),
             ParserInnerType::Tuple(values) => Some(AstNode::new(
                 self.span,

@@ -63,26 +63,26 @@ const main :=
 		print("zip : ");
 		for pair in nums.zip(fn(x for x in 5)) => print(pair as! str);
 
-		print("chain : " & nums.chain(fn(x for x in 3)).take(13).collect() as! str);
+		print("chain : " & nums.chain(fn(x for x in 3)).take(13).collect());
 
 		print("chunks : ");
 		for chunk in nums.chunks(4) => print(chunk as! str);
 
 		print(
-			"scan : " & nums.take(5).scan(0, fn(a b : int) -> int => return a + b).collect() as! str
+			"scan : " & nums.take(5).scan(0, fn(a b : int) -> int => return a + b).collect()
 		);
 
 		print("find_map : " & nums.find_map(fn(x : int) -> int? => {
 			if (x % 3) = 0 => return some(x * 10);
 			return none;
-		}).take(3).collect() as! str);
+		}).take(3).collect());
 
 		print(
-			"take_while : " & nums.take_while(fn(x : int) -> bool => return x < 4).collect() as! str
+			"take_while : " & nums.take_while(fn(x : int) -> bool => return x < 4).collect()
 		);
 
 		print(
-			"skip_while : " & nums.skip_while(fn(x : int) -> bool => return x < 7).collect() as! str
+			"skip_while : " & nums.skip_while(fn(x : int) -> bool => return x < 7).collect()
 		);
 
 		print("nth : " & nums.nth(4));
@@ -90,21 +90,21 @@ const main :=
 		print("last : " & nums.take(6).last());
 
 		let (evens, odds) := nums.take(10).partition(fn(x : int) -> bool => return (x % 2) = 0);
-		print("partition : " & evens as! str & " / " & odds as! str);
+		print("partition : " & evens & " / " & odds);
 
-		print("rev : " & nums.take(5).rev().collect() as! str);
+		print("rev : " & nums.take(5).rev().collect());
 
-		print("cycle : " & nums.take(3).cycle().take(8).collect() as! str);
+		print("cycle : " & nums.take(3).cycle().take(8).collect());
 
 		print("filter_map : " & nums.filter_map(fn(x : int) -> int? => {
 			if (x % 2) = 0 => return none;
 			return some(x * 10);
-		}).take(3).collect() as! str);
+		}).take(3).collect());
 
 		print("map_while : " & nums.map_while(fn(x : int) -> int? => {
 			if x > 4 => return none;
 			return some(x * 2);
-		}).collect() as! str);
+		}).collect());
 
 		print("reduce : " & nums.take(5).reduce(fn(a b : int) -> int => return a + b));
 		print(
@@ -117,7 +117,7 @@ const main :=
 		print("windows : ");
 		for w in nums.take(5).windows(3) => print(w as! str);
 
-		print("intersperse : " & nums.take(5).intersperse(99).collect() as! str);
+		print("intersperse : " & nums.take(5).intersperse(99).collect());
 
 		print(some(10) as! gen:<int>.collect() as! str);
 		print(none as! gen:<int>.collect() as! str);

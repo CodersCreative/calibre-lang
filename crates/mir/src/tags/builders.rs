@@ -9,10 +9,9 @@ use calibre_parser::{
         idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
             AstNode, AstNodeType, VarType,
-            declaration::AstDeclaration,
             flow::{AstTry, TryCatch, TryType},
             functions::{AstFunction, CallArg, FunctionHeader, FunctionParam},
-            literals::{AstString, AstStruct},
+            literals::AstStruct,
             types::{AstImpl, AstType, TypeDefType},
         },
         types::{GenericTypes, ParserDataType, ParserInnerType},
@@ -72,7 +71,7 @@ impl MiddleEnvironment {
 
         let self_ty = ParserDataType::object(span, &builder_name);
         let target_ty = ParserDataType::object(span, &identifier.text);
-        let self_id = AstNode::identifier(span, "self");
+        let self_id = AstNode::self_identifier(span);
         let target_default_id = AstNode::identifier(span, "target");
         let mut methods = Vec::new();
 
@@ -89,51 +88,49 @@ impl MiddleEnvironment {
             .into_iter()
             .collect();
 
-            let setter = AstNode::new(
+            let setter = AstNode::var_decl(
                 span,
-                AstNodeType::VariableDeclaration(AstDeclaration {
-                    var_type: VarType::Constant,
-                    identifier: PotentialDollarIdentifier::new(span, format!("set_{field}")),
-                    data_type: ParserDataType::auto(span),
-                    value: Box::new(AstNode::new(
-                        span,
-                        AstNodeType::FunctionDeclaration(AstFunction {
-                            header: FunctionHeader {
-                                generics: GenericTypes::default(),
-                                parameters: vec![
-                                    FunctionParam {
-                                        var_type: VarType::Mutable,
-                                        identifier: PotentialDollarIdentifier::new(span, "self"),
-                                        data_type: Some(self_ty.clone()),
-                                        default: None,
-                                    },
-                                    FunctionParam {
-                                        var_type: VarType::Immutable,
-                                        identifier: PotentialDollarIdentifier::new(span, "value"),
-                                        data_type: Some(ty.clone().into()),
-                                        default: None,
-                                    },
-                                ],
-                                return_type: self_ty.clone(),
-                                param_destructures: Vec::new(),
-                            },
-                            body: Box::new(AstNode::new_temp_scope(vec![AstNode::ret(
-                                AstNode::new(
-                                    span,
-                                    AstNodeType::StructLiteral(AstStruct {
-                                        update: Some(Box::new(self_id.clone())),
-                                        identifier: Some(PotentialGenericTypeIdentifier::new(
-                                            span,
-                                            &builder_name,
-                                        )),
-                                        value: ObjectType::Map(setter_fields),
-                                    }),
-                                ),
-                            )])),
-                        }),
-                    )),
-                    declared: false,
-                }),
+                PotentialDollarIdentifier::new(span, format!("set_{field}")),
+                VarType::Constant,
+                AstNode::new(
+                    span,
+                    AstNodeType::FunctionDeclaration(AstFunction {
+                        header: FunctionHeader {
+                            generics: GenericTypes::default(),
+                            parameters: vec![
+                                FunctionParam {
+                                    var_type: VarType::Mutable,
+                                    identifier: PotentialDollarIdentifier::new(span, "self"),
+                                    data_type: Some(self_ty.clone()),
+                                    default: None,
+                                },
+                                FunctionParam {
+                                    var_type: VarType::Immutable,
+                                    identifier: PotentialDollarIdentifier::new(span, "value"),
+                                    data_type: Some(ty.clone().into()),
+                                    default: None,
+                                },
+                            ],
+                            return_type: self_ty.clone(),
+                            param_destructures: Vec::new(),
+                        },
+                        body: Box::new(AstNode::new_temp_scope(vec![
+                            AstNode::new(
+                                span,
+                                AstNodeType::StructLiteral(AstStruct {
+                                    update: Some(Box::new(self_id.clone())),
+                                    identifier: Some(PotentialGenericTypeIdentifier::new(
+                                        span,
+                                        &builder_name,
+                                    )),
+                                    value: ObjectType::Map(setter_fields),
+                                }),
+                            )
+                            .ret(),
+                        ])),
+                    }),
+                ),
+                ParserDataType::auto(span),
             );
             methods.push(setter);
         }
@@ -156,22 +153,17 @@ impl MiddleEnvironment {
                                         field,
                                     ))
                                 } else {
-                                    Box::new(AstNode::ret(AstNode::call(
-                                        span,
-                                        AstNode::identifier(span, "err"),
-                                        vec![CallArg::Value(AstNode::new(
+                                    Box::new(
+                                        AstNode::string(
                                             span,
-                                            AstNodeType::StringLiteral(AstString {
-                                                value: ParserText::new(
-                                                    span,
-                                                    format!(
-                                                        "Unable to build {}, field {} was None",
-                                                        self_ty, field
-                                                    ),
-                                                ),
-                                            }),
-                                        ))],
-                                    )))
+                                            format!(
+                                                "Unable to build {}, field {} was None",
+                                                self_ty, field
+                                            ),
+                                        )
+                                        .err()
+                                        .ret(),
+                                    )
                                 },
                             }),
                             try_type: TryType::Normal,
@@ -181,78 +173,67 @@ impl MiddleEnvironment {
             })
             .collect();
 
-        methods.push(AstNode::new(
+        methods.push(AstNode::var_decl(
             span,
-            AstNodeType::VariableDeclaration(AstDeclaration {
-                var_type: VarType::Constant,
-                identifier: PotentialDollarIdentifier::new(span, "build"),
-                data_type: ParserDataType::auto(span),
-                value: Box::new(AstNode::new(
-                    span,
-                    AstNodeType::FunctionDeclaration(AstFunction {
-                        header: FunctionHeader {
-                            generics: GenericTypes::default(),
-                            parameters: vec![FunctionParam {
-                                var_type: VarType::Immutable,
-                                identifier: PotentialDollarIdentifier::new(span, "self"),
-                                data_type: Some(self_ty.clone()),
-                                default: None,
-                            }],
-                            return_type: ParserDataType::new(
-                                span,
-                                ParserInnerType::Result {
-                                    ok: Box::new(target_ty.clone()),
-                                    err: Box::new(ParserDataType::new(span, ParserInnerType::Str)),
-                                },
-                            ),
-                            param_destructures: Vec::new(),
-                        },
-                        body: Box::new(AstNode::new_temp_scope(vec![
-                            if has_default {
-                                AstNode::new(
-                                    span,
-                                    AstNodeType::VariableDeclaration(AstDeclaration {
-                                        var_type: VarType::Constant,
-                                        identifier: PotentialDollarIdentifier::new(
-                                            span,
-                                            &target_default_id,
-                                        ),
-                                        data_type: target_ty,
-                                        value: Box::new(AstNode::call(
-                                            span,
-                                            AstNode::member(
-                                                span,
-                                                AstNode::identifier(span, &identifier.text),
-                                                "default",
-                                            ),
-                                            Vec::new(),
-                                        )),
-                                        declared: false,
-                                    }),
-                                )
-                            } else {
-                                AstNode::null(span)
+            PotentialDollarIdentifier::new(span, "build"),
+            VarType::Constant,
+            AstNode::new(
+                span,
+                AstNodeType::FunctionDeclaration(AstFunction {
+                    header: FunctionHeader {
+                        generics: GenericTypes::default(),
+                        parameters: vec![FunctionParam {
+                            var_type: VarType::Immutable,
+                            identifier: PotentialDollarIdentifier::new(span, "self"),
+                            data_type: Some(self_ty.clone()),
+                            default: None,
+                        }],
+                        return_type: ParserDataType::new(
+                            span,
+                            ParserInnerType::Result {
+                                ok: Box::new(target_ty.clone()),
+                                err: Box::new(ParserDataType::new(span, ParserInnerType::Str)),
                             },
-                            AstNode::ret(AstNode::call(
+                        ),
+                        param_destructures: Vec::new(),
+                    },
+                    body: Box::new(AstNode::new_temp_scope(vec![
+                        if has_default {
+                            AstNode::var_decl(
                                 span,
-                                AstNode::identifier(span, "ok"),
-                                vec![CallArg::Value(AstNode::new(
+                                PotentialDollarIdentifier::new(span, &target_default_id),
+                                VarType::Constant,
+                                AstNode::call(
                                     span,
-                                    AstNodeType::StructLiteral(AstStruct {
-                                        update: None,
-                                        identifier: Some(PotentialGenericTypeIdentifier::new(
-                                            span,
-                                            &identifier.text,
-                                        )),
-                                        value: ObjectType::Map(built_fields),
-                                    }),
-                                ))],
-                            )),
-                        ])),
-                    }),
-                )),
-                declared: false,
-            }),
+                                    AstNode::member(
+                                        span,
+                                        AstNode::identifier(span, &identifier.text),
+                                        "default",
+                                    ),
+                                    Vec::new(),
+                                ),
+                                target_ty,
+                            )
+                        } else {
+                            AstNode::null(span)
+                        },
+                        AstNode::new(
+                            span,
+                            AstNodeType::StructLiteral(AstStruct {
+                                update: None,
+                                identifier: Some(PotentialGenericTypeIdentifier::new(
+                                    span,
+                                    &identifier.text,
+                                )),
+                                value: ObjectType::Map(built_fields),
+                            }),
+                        )
+                        .ok()
+                        .ret(),
+                    ])),
+                }),
+            ),
+            ParserDataType::auto(span),
         ));
 
         let tags = std::mem::take(&mut self.tagging.tag_info);

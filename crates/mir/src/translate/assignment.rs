@@ -148,15 +148,12 @@ impl MirLowering for AstAssignment {
             let target = (*self.identifier).clone();
 
             let node = AstNode::new_temp_scope(vec![
-                AstNode::new(
+                AstNode::var_decl(
                     span,
-                    AstNodeType::VariableDeclaration(AstDeclaration {
-                        var_type: VarType::Immutable,
-                        identifier: identifier.clone(),
-                        data_type: ParserDataType::auto(span),
-                        value: Box::new((**right).clone()),
-                        declared: false,
-                    }),
+                    identifier.clone(),
+                    VarType::Immutable,
+                    (**right).clone(),
+                    ParserDataType::auto(span),
                 ),
                 AstNode::call(
                     span,

@@ -1,8 +1,7 @@
 use crate::ast::idents::{ParserText, PotentialDollarIdentifier};
 use crate::ast::nodes::access::{AstField, AstIdentifier, AstIndex, AstScope};
-use crate::ast::nodes::assignment::AstAssignment;
 use crate::ast::nodes::binary::{
-    AsFailureMode, AstAs, AstBinary, AstBoolean, AstComparison, AstIn, AstIs, IsType,
+    AsFailureMode, AstAs, AstBoolean, AstComparison, AstIn, AstIs, IsType,
 };
 use crate::ast::nodes::conditionals::AstTernary;
 use crate::ast::nodes::flow::AstPipe;
@@ -51,14 +50,7 @@ impl<'a> PrattParser {
             right: AstNode,
             span: SimpleSpan,
         ) -> AstNode {
-            AstNode::new(
-                span.into(),
-                AstNodeType::BinaryExpression(AstBinary {
-                    left: Box::new(left),
-                    right: Box::new(right),
-                    operator,
-                }),
-            )
+            AstNode::binary(span.into(), left, right, operator)
         }
 
         fn fold_comparison(
@@ -463,13 +455,7 @@ impl<'a> PrattParser {
                         }
                     };
 
-                    AstNode::new(
-                        span.into(),
-                        AstNodeType::AssignmentExpression(AstAssignment {
-                            identifier: Box::new(left),
-                            value: Box::new(value),
-                        }),
-                    )
+                    AstNode::assign(span.into(), left, value)
                 }),
             ))
             .boxed()

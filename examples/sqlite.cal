@@ -2,22 +2,11 @@ import Context from std::context;
 import * from std::database::sql;
 import * from std::database::drivers::sqlite;
 
-type User := struct { name : str, age : int };
-
-@overload("as") fn(result : SqlResult) -> str!list:<User> => {
-	let mut users : list:<User> = [];
-
-	for row in result.rows => {
-		let name := try result.value_at(row, "name") => return err("missing name");
-		let name := try name as str;
-
-		let age := try result.value_at(row, "age") => return err("missing age");
-		let age := try age as int;
-
-		users <<= User { name, age };
-	};
-
-	return ok(users);
+type User := struct {
+	@tag("json", "user_name")
+	name : str,
+	@tag("json", "user_age")
+	age : int
 };
 
 const main := fn => {
@@ -44,14 +33,13 @@ const main := fn => {
 
 	let result := try conn.query(
 		ctx,
-		"SELECT name, age FROM users WHERE age > ? ORDER BY name",
-		[SqlValue.Int : 20]
+		"SELECT name AS user_name, age AS user_age FROM users ORDER BY name"
 	) : e => panic(e);
 
 	let users := result as! list:<User>;
 
 	for user in users =>
-		print(user.name & " is " & user.age as! str & " years old");
+		print(user.name & " is " & user.age & " years old");
 
 	try conn.close(ctx) : e => panic(e);
 };

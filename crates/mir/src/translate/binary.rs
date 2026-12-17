@@ -20,7 +20,6 @@ use calibre_parser::{
         idents::PotentialDollarIdentifier,
         nodes::{
             AstNode, AstNodeType, VarType,
-            access::AstField,
             binary::{
                 AsFailureMode, AstAs, AstBinary, AstBoolean, AstComparison, AstIn, AstIs, IsType,
             },
@@ -655,18 +654,8 @@ impl MirLowering for AstIs {
                     }),
                 );
 
-                let discriminant_check = AstNode::new(
-                    span,
-                    AstNodeType::ComparisonExpression(AstComparison {
-                        left: Box::new(AstNode::call(
-                            span,
-                            AstNode::identifier(span, "discriminant"),
-                            vec![CallArg::Value(AstNode::identifier(span, &value_ident))],
-                        )),
-                        right: Box::new(AstNode::int(span, format!("{variant}u"))),
-                        operator: ComparisonOperator::Equal,
-                    }),
-                );
+                let discriminant_check =
+                    AstNode::identifier(span, &value_ident).discriminant_eq(variant);
 
                 let type_check = AstNode::new(
                     span,
@@ -800,25 +789,20 @@ impl MirLowering for AstIn {
         let left_type = self.identifier.type_of(env, scope, span);
         let right_type = self.value.type_of(env, scope, span);
 
-        let member = AstNode::new(
+        let member = AstNode::member(
             span,
-            AstNodeType::FieldAccess(AstField {
-                base: Box::new(*self.value.clone()),
-                field: PotentialDollarIdentifier::new(
-                    span,
-                    if left_type
-                        .as_ref()
-                        .is_some_and(|x| x.unwrap_all_muts().is_range())
-                        && right_type
-                            .as_ref()
-                            .is_some_and(|x| x.unwrap_all_muts().is_range())
-                    {
-                        "is_superset"
-                    } else {
-                        "contains"
-                    },
-                ),
-            }),
+            *self.value.clone(),
+            if left_type
+                .as_ref()
+                .is_some_and(|x| x.unwrap_all_muts().is_range())
+                && right_type
+                    .as_ref()
+                    .is_some_and(|x| x.unwrap_all_muts().is_range())
+            {
+                "is_superset"
+            } else {
+                "contains"
+            },
         );
 
         AstNode::call(span, member, vec![CallArg::Value(*self.identifier)]).lower(

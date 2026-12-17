@@ -5,12 +5,10 @@ use crate::{
 };
 use calibre_parser::ast::{
     comparison::ComparisonOperator,
-    idents::ParserText,
     nodes::{
         AstNode, AstNodeType,
         binary::AstComparison,
         functions::CallArg,
-        literals::AstString,
         matching::{MatchArmType, MatchStringPatternPart},
     },
     types::{ParserDataType, ParserInnerType},
@@ -57,12 +55,7 @@ impl PatternTranslator for StringPatternTranslator {
         if parts.len() == 1
             && let MatchStringPatternPart::Literal(text) = &parts[0]
         {
-            let literal_node = AstNode::new(
-                text.span,
-                AstNodeType::StringLiteral(AstString {
-                    value: text.clone(),
-                }),
-            );
+            let literal_node = AstNode::string(text.span, text.clone());
 
             let condition = AstNode::new(
                 span,
@@ -91,12 +84,7 @@ impl PatternTranslator for StringPatternTranslator {
         let mut parts = parts.as_slice();
 
         if starts_with_binding && let Some(MatchStringPatternPart::Literal(text)) = parts.last() {
-            let literal_node = AstNode::new(
-                text.span,
-                AstNodeType::StringLiteral(AstString {
-                    value: text.clone(),
-                }),
-            );
+            let literal_node = AstNode::string(text.span, text.clone());
 
             let ends_with_call = AstNode::call(
                 span,
@@ -117,12 +105,7 @@ impl PatternTranslator for StringPatternTranslator {
         for (i, part) in parts.iter().enumerate() {
             match part {
                 MatchStringPatternPart::Literal(text) => {
-                    let literal_node = AstNode::new(
-                        text.span,
-                        AstNodeType::StringLiteral(AstString {
-                            value: text.clone(),
-                        }),
-                    );
+                    let literal_node = AstNode::string(text.span, text.clone());
 
                     let starts_with_call = AstNode::call(
                         span,
@@ -184,12 +167,7 @@ impl PatternTranslator for StringPatternTranslator {
                 span,
                 AstNodeType::ComparisonExpression(AstComparison {
                     left: Box::new(current),
-                    right: Box::new(AstNode::new(
-                        span,
-                        AstNodeType::StringLiteral(AstString {
-                            value: ParserText::from(String::new()),
-                        }),
-                    )),
+                    right: Box::new(AstNode::string(span, "")),
                     operator: ComparisonOperator::Equal,
                 }),
             );

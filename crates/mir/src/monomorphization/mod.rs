@@ -631,15 +631,12 @@ impl MiddleEnvironment {
             .iter()
             .zip(concrete_args.iter())
             .filter_map(|(param, concrete)| match concrete {
-                MirDataType::ConstInt(v) => Some(AstNode::new(
+                MirDataType::ConstInt(v) => Some(AstNode::var_decl(
                     span,
-                    AstNodeType::VariableDeclaration(AstDeclaration {
-                        var_type: VarType::Constant,
-                        identifier: PotentialDollarIdentifier::new(span, param.as_str()),
-                        value: Box::new(AstNode::int(span, v.to_string())),
-                        data_type: ParserDataType::auto(span),
-                        declared: false,
-                    }),
+                    PotentialDollarIdentifier::new(span, param.as_str()),
+                    VarType::Constant,
+                    AstNode::int(span, v.to_string()),
+                    ParserDataType::auto(span),
                 )),
                 _ => None,
             })

@@ -45,7 +45,7 @@ impl Get {
                 {
                     let dest = project.root.join("include").join("pm");
                     let _ = std::fs::create_dir_all(&dest);
-                    let dest = dest.join(existing.file_name().unwrap());
+                    let dest = dest.join(existing.file_name().expect("No file name found"));
 
                     std::fs::copy(&existing, &dest)?;
                     println!("Reused package {}", dest.display());
@@ -70,7 +70,11 @@ impl Get {
 
                 let dest = project.root.join("include").join("pm");
                 let _ = std::fs::create_dir_all(&dest);
-                let dest = dest.join(package_path.file_name().unwrap());
+                let dest = dest.join(
+                    package_path
+                        .file_name()
+                        .expect("Package path had no file name"),
+                );
 
                 std::fs::copy(&package_path, &dest)?;
                 println!("Installed package to {}", dest.display());
@@ -120,7 +124,11 @@ impl Get {
 
                 let dest = project.root.join("include").join("pm");
                 let _ = std::fs::create_dir_all(&dest);
-                let dest = dest.join(package_path.file_name().unwrap());
+                let dest = dest.join(
+                    package_path
+                        .file_name()
+                        .expect("Package path had no file name"),
+                );
 
                 std::fs::copy(&package_path, &dest)?;
                 println!("Installed package to {}", dest.display());
@@ -196,7 +204,11 @@ impl Get {
 
                                 let dest = project.root.join("include").join("pm");
                                 let _ = std::fs::create_dir_all(&dest);
-                                let dest = dest.join(package_path.file_name().unwrap());
+                                let dest = dest.join(
+                                    package_path
+                                        .file_name()
+                                        .expect("Package path had no file name"),
+                                );
 
                                 std::fs::copy(package_path, &dest)?;
                                 println!("Rebuilt path dependency {} -> {}", name, dest.display());
@@ -227,7 +239,11 @@ impl Get {
 
                                     let dest = project.root.join("include").join("pm");
                                     let _ = std::fs::create_dir_all(&dest);
-                                    let dest = dest.join(package_path.file_name().unwrap());
+                                    let dest = dest.join(
+                                        package_path
+                                            .file_name()
+                                            .expect("Package path had no file name"),
+                                    );
 
                                     std::fs::copy(package_path, &dest)?;
                                     println!(

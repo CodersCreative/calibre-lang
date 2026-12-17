@@ -41,7 +41,7 @@ pub struct Run {
 impl Run {
     #[instrument]
     pub async fn execute(mut self) -> Result<(), Box<dyn Error>> {
-        let targets = resolve_run_targets(
+        let mut targets = resolve_run_targets(
             ProjectContext::load_from_cwd().ok().flatten().as_ref(),
             self.paths,
             self.example,
@@ -57,7 +57,7 @@ impl Run {
                 return Err("--watch requires exactly one target file".into());
             }
 
-            let path = targets.into_iter().next().unwrap();
+            let path = targets.pop().expect("Unreachable");
             let contents = fs::read_to_string(&path).await?;
             let project = ProjectContext::load(&path).map_err(|e| format!("config error: {e}"))?;
 
@@ -268,7 +268,7 @@ impl RunSource {
         if self.time {
             println!(
                 "Bytecode - elapsed {}ms",
-                (start.elapsed() - vm_begin).as_millis()
+                start.elapsed().saturating_sub(vm_begin).as_millis()
             );
         }
 
@@ -303,7 +303,7 @@ impl RunSource {
                 if self.time {
                     println!(
                         "Cranelift - elapsed {}ms",
-                        (start.elapsed() - jit_begin).as_millis()
+                        start.elapsed().saturating_sub(jit_begin).as_millis()
                     );
                 }
 
@@ -313,7 +313,7 @@ impl RunSource {
                     let start_fn: extern "C" fn() = unsafe { std::mem::transmute(code_ptr) };
                     start_fn();
                 } else {
-                    return Err(format!("Missing _start entry point in JIT").into());
+                    return Err(String::from("Missing _start entry point in JIT").into());
                 }
 
                 if self.time {
@@ -375,7 +375,7 @@ impl RunSource {
                 } else if cfg!(target_os = "windows") {
                     "cl.exe"
                 } else {
-                    return Err(format!("Unsupported platform for linking").into());
+                    return Err(String::from("Unsupported platform for linking").into());
                 };
 
                 let link_result = Command::new(linker)
@@ -529,7 +529,7 @@ impl RunSource {
         if self.time {
             println!(
                 "VM - elapsed {}ms",
-                (start.elapsed() - vm_begin).as_millis()
+                start.elapsed().saturating_sub(vm_begin).as_millis()
             );
             println!("Finished - elapsed {}ms", start.elapsed().as_millis());
         }

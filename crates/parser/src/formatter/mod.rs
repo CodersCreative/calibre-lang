@@ -422,6 +422,7 @@ impl Formatter {
 
     pub fn get_imports(&self, contents: &str) -> Result<Vec<AstNode>, Box<dyn Error>> {
         let mut parser = Parser::default();
+
         let AstNodeType::ScopeDeclaration(AstScopeDef { body, .. }) =
             parser.produce_ast(contents).node_type
         else {
