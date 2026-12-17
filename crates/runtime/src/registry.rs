@@ -3,10 +3,16 @@ use crate::{
     native::reflect::reflect_struct,
     values::{Value, dyn_box_inner, string::GcString},
 };
+use calibre_backend::{
+    tags::json_tag_name,
+    type_expr::{TypeExpr, TypeExprKind},
+};
 use rustc_hash::FxHashMap;
-use std::sync::LazyLock;
+use std::sync::{
+    LazyLock,
+    atomic::{AtomicU64, Ordering},
+};
 use wasm_sync::Mutex;
-use calibre_backend::{tags::json_tag_name, type_expr::{TypeExpr, TypeExprKind}};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 #[repr(u64)]
@@ -188,6 +194,18 @@ pub(crate) fn find_by_name(name: &str) -> Option<(u64, RuntimeTypeInfo)> {
         exact.sort_by(|a, b| a.1.name.cmp(&b.1.name).then(a.0.cmp(&b.0)));
         exact.into_iter().next()
     })?
+}
+
+pub(crate) fn register_synthetic_type(info: RuntimeTypeInfo) -> u64 {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1 << 60);
+
+    let id = NEXT_ID.fetch_sub(1, Ordering::Relaxed);
+
+    let _ = with_registry(|registry| {
+        registry.insert(id, info);
+    });
+
+    id
 }
 
 pub(crate) fn ensure_type_name(id: u64, name: String) {

@@ -1,11 +1,17 @@
 use crate::{
     BIG_PRECISION,
     native::calibre_panic,
-    registry::{RuntimeTypeInfo, RuntimeTypeKind},
-    values::{Value, ValueTag, big::alloc_big, enums::calibre_option_none, string::GcString},
+    registry::{RuntimeFieldInfo, RuntimeTypeInfo, RuntimeTypeKind},
+    values::{
+        Value, ValueTag, big::alloc_big, enums::calibre_option_none, json::typed_aggregate,
+        string::GcString,
+    },
 };
-use calibre_backend::type_expr::{TypeExpr, TypeExprKind};
 use astro_float::BigFloat;
+use calibre_backend::{
+    tags::json_tag_name,
+    type_expr::{TypeExpr, TypeExprKind},
+};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{
@@ -42,7 +48,7 @@ enum TargetType {
     },
     Ptr(Box<TargetType>),
     Tuple(Vec<TargetType>),
-    Unsupported,
+    Unsupported(String),
 }
 
 impl TargetType {
@@ -85,7 +91,7 @@ impl<'a> From<&'a TypeExpr> for TargetType {
                         })
                         .collect(),
                 },
-                _ => TargetType::Unsupported,
+                _ => TargetType::Unsupported(value.text.clone()),
             },
             TypeExprKind::Name => match value.text.as_str() {
                 "null" => TargetType::Null,
@@ -100,7 +106,7 @@ impl<'a> From<&'a TypeExpr> for TargetType {
                 "range" => TargetType::Range,
                 "dyn" => TargetType::Dynamic,
                 "host" => TargetType::Host,
-                _ => TargetType::Unsupported,
+                _ => TargetType::Unsupported(value.text.clone()),
             },
         }
     }
@@ -423,7 +429,15 @@ impl Value {
                     Err(Value::Ptr(id).cannot_convert(target_ty))
                 }
             }
-            (
+            (value, TargetType::Unsupported(name)) => value.convert_named(&name),
+            _ => Err(self.cannot_convert(target)),
+        }
+    }
+
+    fn convert_named(self, name: &str) -> Result<Value, String> {
+        match self.try_convert_user_type(name) {
+            Some(result) => result,
+            None => match self {
                 Value::Struct(_)
                 | Value::Tuple(_)
                 | Value::Enum(_)
@@ -431,12 +445,192 @@ impl Value {
                 | Value::Result(_)
                 | Value::List(_)
                 | Value::Range(_)
-                | Value::Host(_),
-                TargetType::Unsupported,
-            ) => Ok(self),
-            _ => Err(self.cannot_convert(target)),
+                | Value::Host(_) => Ok(self),
+                _ => Err(format!("cannot convert {self} to {name}")),
+            },
         }
     }
+
+    fn try_convert_user_type(&self, name: &str) -> Option<Result<Value, String>> {
+        let (id, info) = RuntimeTypeInfo::parse_with_id(name)?;
+
+        if !matches!(
+            info.kind,
+            RuntimeTypeKind::Struct | RuntimeTypeKind::Enum | RuntimeTypeKind::ErrorSet
+        ) || (info.members.is_empty() && id == 0)
+        {
+            return None;
+        }
+
+        Some(self.clone().convert_user_type(id, &info))
+    }
+
+    fn convert_user_type(self, id: u64, info: &RuntimeTypeInfo) -> Result<Value, String> {
+        let value = self.resolve_key();
+
+        match info.kind {
+            RuntimeTypeKind::Struct => struct_convert(value, id, info),
+            RuntimeTypeKind::Enum | RuntimeTypeKind::ErrorSet => enum_convert(value, id, info),
+            _ => Err(format!("cannot convert {value} to {}", info.name)),
+        }
+    }
+}
+
+fn member_names(member: &RuntimeFieldInfo, include_skip: bool) -> Vec<String> {
+    let mut names = vec![member.name.clone()];
+
+    if let Some(json) = json_tag_name(
+        member
+            .tags
+            .iter()
+            .map(|tag| (tag.name.as_str(), tag.args.as_slice())),
+    ) && (include_skip || json != "skip")
+        && json != member.name
+    {
+        names.push(json);
+    }
+
+    names
+}
+
+fn names_match(left: &[String], right: &[String]) -> bool {
+    left.iter().any(|name| right.contains(name))
+}
+
+fn convert_member(field: Value, member: &RuntimeFieldInfo) -> Result<Value, String> {
+    let field = field.resolve_key();
+
+    if member.type_name.is_empty() {
+        return Ok(field);
+    }
+
+    field.convert_named(&member.type_name)
+}
+
+fn aggregate_data(value: &Value) -> Option<(*mut crate::values::aggregate::GcAggregate, u64)> {
+    match value {
+        Value::Struct(ptr) | Value::Tuple(ptr) if !ptr.is_null() => {
+            Some((*ptr, value.get_type_id().unwrap_or(0)))
+        }
+        _ => None,
+    }
+}
+
+fn struct_convert(value: Value, id: u64, info: &RuntimeTypeInfo) -> Result<Value, String> {
+    let Some((agg, _)) = aggregate_data(&value) else {
+        return Err(format!("cannot convert {value} to {}", info.name));
+    };
+
+    let (_, source_info) = value.info();
+    let source_members: &[RuntimeFieldInfo] = if source_info.kind == RuntimeTypeKind::Struct {
+        &source_info.members
+    } else {
+        &[]
+    };
+    let data = unsafe { &(*agg).data };
+
+    let mut fields = Vec::with_capacity(info.members.len());
+
+    for (index, member) in info.members.iter().enumerate() {
+        let target_names = member_names(member, false);
+
+        let source_index = if source_members.is_empty() {
+            (index < data.len()).then_some(index)
+        } else {
+            source_members
+                .iter()
+                .position(|source| names_match(&member_names(source, false), &target_names))
+        };
+
+        let field = match source_index.and_then(|index| data.get(index)) {
+            Some(field) => convert_member(field.clone(), member)?,
+            None => Value::default_value(&member.type_name),
+        };
+
+        fields.push(field);
+    }
+
+    Ok(typed_aggregate(id, ValueTag::Struct, fields))
+}
+
+fn enum_convert(value: Value, id: u64, info: &RuntimeTypeInfo) -> Result<Value, String> {
+    if let Value::Enum(agg) = value
+        && !agg.is_null()
+    {
+        let data = unsafe { &(*agg).data };
+        let index = match data.first() {
+            Some(Value::Int(index)) => *index,
+            Some(Value::UInt(index)) => *index as i64,
+            _ => return Err(format!("cannot convert {value} to {}", info.name)),
+        };
+
+        let (_, source_info) = value.info();
+        let source_names = usize::try_from(index)
+            .ok()
+            .and_then(|index| source_info.members.get(index))
+            .map(|member| member_names(member, true))
+            .unwrap_or_default();
+
+        let target_index = info
+            .members
+            .iter()
+            .position(|member| names_match(&member_names(member, true), &source_names));
+
+        let Some(target_index) = target_index else {
+            return Err(format!("cannot convert {value} to {}", info.name));
+        };
+
+        let member = &info.members[target_index];
+        let payload = match data.get(1) {
+            Some(payload) if !member.type_name.is_empty() => {
+                convert_member(payload.clone(), member)?
+            }
+            _ => Value::Null,
+        };
+
+        return Ok(typed_aggregate(
+            id,
+            ValueTag::Enum,
+            vec![Value::Int(target_index as i64), payload],
+        ));
+    }
+
+    let Some((agg, _)) = aggregate_data(&value) else {
+        return Err(format!("cannot convert {value} to {}", info.name));
+    };
+
+    let data = unsafe { &(*agg).data };
+    if data.len() != 1 {
+        return Err(format!("cannot convert {value} to {}", info.name));
+    }
+
+    let (_, source_info) = value.info();
+    let Some(source_member) = source_info.members.first() else {
+        return Err(format!("cannot convert {value} to {}", info.name));
+    };
+
+    let source_names = member_names(source_member, true);
+
+    let Some(target_index) = info
+        .members
+        .iter()
+        .position(|member| names_match(&member_names(member, true), &source_names))
+    else {
+        return Err(format!("cannot convert {value} to {}", info.name));
+    };
+
+    let member = &info.members[target_index];
+    let payload = if member.type_name.is_empty() {
+        Value::Null
+    } else {
+        convert_member(data[0].clone(), member)?
+    };
+
+    Ok(typed_aggregate(
+        id,
+        ValueTag::Enum,
+        vec![Value::Int(target_index as i64), payload],
+    ))
 }
 
 #[unsafe(no_mangle)]
@@ -454,22 +648,10 @@ pub extern "C" fn calibre_as(
         unsafe { (*descriptor).data.clone() }
     };
 
-    let target = TargetType::parse(&descriptor).unwrap_or(TargetType::Unsupported);
+    let target =
+        TargetType::parse(&descriptor).unwrap_or(TargetType::Unsupported(descriptor.clone()));
 
-    // TODO Remove the backup Json converter eventually
-    let converted = if matches!(target, TargetType::Unsupported)
-        && let Some(json) = value.to_json()
-        && let Some((id, info)) = RuntimeTypeInfo::parse_with_id(&descriptor)
-        && matches!(
-            info.kind,
-            RuntimeTypeKind::Struct | RuntimeTypeKind::Enum | RuntimeTypeKind::ErrorSet
-        ) {
-        Value::from_json(&json, id, &info)
-    } else {
-        value.convert_value(&target)
-    };
-
-    match converted {
+    match value.convert_value(&target) {
         Ok(value) => match failure_mode {
             0 => value.ok() as i64,
             2 => value.some() as i64,

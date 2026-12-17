@@ -7,6 +7,7 @@ use crate::{
     },
     value::{GcVec, RuntimeValue, ValueSlot},
 };
+use calibre_backend::type_expr::{TypeExpr, TypeExprKind};
 use calibre_bytecode::{VMMemberInfo, VMTag, VMTypeInfo, VMTypeKind};
 use calibre_lir::{MirDataType, TypeKey};
 use std::{
@@ -14,7 +15,6 @@ use std::{
     sync::Arc,
 };
 use ustr::Ustr;
-use calibre_backend::type_expr::{TypeExpr, TypeExprKind};
 use wasm_sync::Mutex;
 
 #[derive(Debug)]

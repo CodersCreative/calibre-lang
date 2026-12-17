@@ -86,6 +86,7 @@ large_futures = "warn"
 
 # Don't Do Unsafe Things with Memory
 mem_forget = "warn"
+not_unsafe_ptr_arg_deref = "allow"
 # undocumented_unsafe_blocks = "warn"
 # multiple_unsafe_ops_per_block = "warn"
 unnecessary_safety_doc = "warn"

@@ -1,9 +1,10 @@
 use crate::{
     VM,
     error::RuntimeError,
-    value::{BIG_PRECISION, GcVec, RuntimeValue, ValueSlot, json::target_type_info},
+    value::{BIG_PRECISION, GcVec, RuntimeValue, ValueSlot, json_tag_name},
 };
 use astro_float::BigFloat;
+use calibre_bytecode::{VMMemberInfo, VMTypeInfo, VMTypeKind};
 use calibre_lir::MirDataType;
 use ustr::Ustr;
 
@@ -23,12 +24,10 @@ impl RuntimeValue {
 
         self = env.resolve_value(self)?;
 
-        // TODO Remove
-        if matches!(data_type, MirDataType::Struct { .. })
-            && let Ok(json) = self.to_json(env)
-            && let Some(info) = target_type_info(env, data_type)
+        if let MirDataType::Struct { .. } = data_type.unwrap_all_muts()
+            && let Ok(value) = self.clone().convert_user_type(env, data_type)
         {
-            return RuntimeValue::from_json(env, &json, &info);
+            return Ok(value);
         }
 
         if let MirDataType::Array {
@@ -275,6 +274,168 @@ impl RuntimeValue {
         }
     }
 
+    fn convert_user_type(
+        self,
+        env: &mut VM,
+        data_type: &MirDataType,
+    ) -> Result<RuntimeValue, RuntimeError> {
+        let MirDataType::Struct { identifier, .. } = data_type.unwrap_all_muts() else {
+            return Err(RuntimeError::CantConvert(Box::new(self), data_type.clone()));
+        };
+
+        let error_source = self.clone();
+        let cant_convert = || {
+            RuntimeError::CantConvert(
+                Box::new(error_source.clone()),
+                MirDataType::Struct {
+                    identifier: identifier.clone(),
+                    generic_types: Vec::new(),
+                },
+            )
+        };
+
+        let Some(info) = env.registry.registered_type(identifier) else {
+            return Err(cant_convert());
+        };
+
+        match info.kind {
+            VMTypeKind::Struct => self.struct_convert_user(env, &info, &cant_convert),
+            VMTypeKind::Enum | VMTypeKind::ErrorSet => {
+                self.enum_convert_user(env, &info, &cant_convert)
+            }
+            _ => Err(cant_convert()),
+        }
+    }
+
+    fn struct_convert_user(
+        self,
+        env: &mut VM,
+        info: &VMTypeInfo,
+        cant_convert: &dyn Fn() -> RuntimeError,
+    ) -> Result<RuntimeValue, RuntimeError> {
+        let RuntimeValue::Aggregate(source_key, map) = self else {
+            return Err(cant_convert());
+        };
+
+        if source_key.as_ref().is_some_and(|key| *key == info.type_key) {
+            return Err(cant_convert());
+        }
+
+        let source_info = source_key
+            .as_ref()
+            .and_then(|key| env.registry.registered_type(key));
+
+        let find_field = |names: &[String]| -> Option<ValueSlot> {
+            for name in names {
+                if let Some(slot) = map.get(name.as_str()) {
+                    return Some(slot.clone());
+                }
+            }
+
+            source_info.as_ref().and_then(|info| {
+                info.members.iter().find_map(|member| {
+                    let member_names = member_lookup_names(member);
+                    names
+                        .iter()
+                        .any(|name| member_names.contains(name))
+                        .then(|| map.get(member.name.as_str()).cloned())
+                        .flatten()
+                })
+            })
+        };
+
+        let mut fields = Vec::with_capacity(info.members.len());
+
+        for member in &info.members {
+            let names = member_lookup_names(member);
+
+            let value = match find_field(&names) {
+                Some(slot) => {
+                    let field = RuntimeValue::from(slot);
+                    match &member.data_type {
+                        Some(data_type) => field.convert(env, data_type)?,
+                        None => field,
+                    }
+                }
+                None => RuntimeValue::init(env, &env.member_type_info(member))
+                    .unwrap_or(RuntimeValue::Null),
+            };
+
+            fields.push((member.name.as_str(), value));
+        }
+
+        Ok(RuntimeValue::aggregate(Some(info.type_key.clone()), fields))
+    }
+
+    fn enum_convert_user(
+        self,
+        env: &mut VM,
+        info: &VMTypeInfo,
+        cant_convert: &dyn Fn() -> RuntimeError,
+    ) -> Result<RuntimeValue, RuntimeError> {
+        let source_info = source_type_info(env, self.clone());
+
+        let (source_names, payload) = match self {
+            RuntimeValue::Enum(source_key, index, payload) => {
+                if source_key == info.type_key {
+                    return Err(cant_convert());
+                }
+
+                let names = env
+                    .registry
+                    .registered_type(&source_key)
+                    .and_then(|info| info.members.get(index).map(member_lookup_names))
+                    .unwrap_or_default();
+
+                (names, payload)
+            }
+            RuntimeValue::Aggregate(_, map) if map.0.0.len() == 1 => {
+                let (name, slot) = map.0.0.first().expect("len checked");
+                let mut names = vec![name.to_string()];
+
+                if let Some(source_info) = &source_info
+                    && let Some(member) = source_info
+                        .members
+                        .iter()
+                        .find(|member| member.name == name.as_str())
+                    && let Some(json) = json_tag_name(member)
+                    && json != "skip"
+                {
+                    names.push(json);
+                }
+
+                (names, Some(slot.clone()))
+            }
+            _ => return Err(cant_convert()),
+        };
+
+        let Some(target_index) = info.members.iter().position(|member| {
+            let names = member_lookup_names(member);
+            names.iter().any(|name| source_names.contains(name))
+        }) else {
+            return Err(cant_convert());
+        };
+
+        let member = &info.members[target_index];
+
+        let payload = match payload {
+            Some(slot) if member_has_payload(member) => {
+                let value = RuntimeValue::from(slot);
+                match &member.data_type {
+                    Some(data_type) => Some(value.convert(env, data_type)?),
+                    None => Some(value),
+                }
+            }
+            _ => None,
+        };
+
+        Ok(RuntimeValue::enum_value(
+            info.type_key.clone(),
+            target_index,
+            payload,
+        ))
+    }
+
     fn list_to_array(
         self,
         env: &mut VM,
@@ -326,4 +487,29 @@ impl RuntimeValue {
 
         Ok(RuntimeValue::List(GcVec::new(out)))
     }
+}
+
+fn member_lookup_names(member: &VMMemberInfo) -> Vec<String> {
+    let mut names = vec![member.name.clone()];
+
+    if let Some(json) = json_tag_name(member)
+        && json != "skip"
+        && json != member.name
+    {
+        names.push(json);
+    }
+
+    names
+}
+
+fn member_has_payload(member: &VMMemberInfo) -> bool {
+    member.data_type.is_some() || (!member.type_name.is_empty() && member.type_name != "null")
+}
+
+fn source_type_info(env: &VM, value: RuntimeValue) -> Option<VMTypeInfo> {
+    if let RuntimeValue::Aggregate(Some(key), _) = value {
+        return env.registry.registered_type(&key);
+    }
+
+    None
 }

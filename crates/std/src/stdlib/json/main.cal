@@ -162,3 +162,13 @@ const to_json := fn<T>(value : T) -> JsonError!JsonValue => {
 
 	return ok(result);
 };
+
+@overload("as") fn<T>(self : JsonValue) -> JsonError!T => {
+	let value := as_value(self.inner);
+
+	match value as? T {
+		.Some : let converted => return ok(converted),
+		.None =>
+			return err(JsonError.InvalidType : "json value cannot convert to target type")
+	};
+};

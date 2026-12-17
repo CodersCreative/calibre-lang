@@ -419,6 +419,7 @@ impl RuntimeValue {
                 ("json.keys_value", Arc::new(stdlib::json::JsonKeysValue)),
                 ("json.values_value", Arc::new(stdlib::json::JsonValuesValue)),
                 ("json.value_from", Arc::new(stdlib::json::JsonValueFrom)),
+                ("json.as_value", Arc::new(stdlib::json::JsonAsValue)),
                 ("json.object_new", Arc::new(stdlib::json::JsonObjectNew)),
                 ("json.object_set", Arc::new(stdlib::json::JsonObjectSet)),
                 ("json.array_new", Arc::new(stdlib::json::JsonArrayNew)),

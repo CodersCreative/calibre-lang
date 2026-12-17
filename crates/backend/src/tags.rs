@@ -15,7 +15,9 @@ pub fn json_tag_name<'a>(
         }
 
         if name == "tag"
-            && args.first().is_some_and(|arg| unquote_tag_arg(arg) == "json")
+            && args
+                .first()
+                .is_some_and(|arg| unquote_tag_arg(arg) == "json")
             && let Some(arg) = args.get(1)
         {
             return Some(unquote_tag_arg(arg).to_string());

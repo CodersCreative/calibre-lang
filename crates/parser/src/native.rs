@@ -1088,6 +1088,11 @@ impl ParserDataType {
                     )))),
                 ),
                 (
+                    "json.as_value",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Dynamic,
+                ),
+                (
                     "json.value_from",
                     vec![ParserInnerType::Dynamic],
                     ParserInnerType::Result {

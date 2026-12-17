@@ -1,6 +1,9 @@
-use crate::values::{
-    Value, ValueTag, aggregate::GcAggregate, enums::calibre_option_none, host::GcHost,
-    string::GcString,
+use crate::{
+    registry::{self, RuntimeFieldInfo, RuntimeTypeInfo, RuntimeTypeKind},
+    values::{
+        Value, ValueTag, aggregate::GcAggregate, enums::calibre_option_none, host::GcHost,
+        json::typed_aggregate, string::GcString,
+    },
 };
 use serde_json::Value as JsonValue;
 use std::{
@@ -44,8 +47,50 @@ fn alloc_json(value: JsonValue) -> *mut GcHost {
 }
 
 impl Value {
-    pub fn json(value: JsonValue) -> Self {
+    pub fn json_host(value: JsonValue) -> Self {
         Value::Host(alloc_json(value))
+    }
+}
+
+impl From<&JsonValue> for Value {
+    fn from(value: &JsonValue) -> Self {
+        match value {
+            JsonValue::Null => Value::Null,
+            JsonValue::Bool(b) => Value::Bool(*b),
+            JsonValue::Number(n) => {
+                if let Some(i) = n.as_i64() {
+                    Value::Int(i)
+                } else if let Some(u) = n.as_u64() {
+                    Value::UInt(u)
+                } else {
+                    Value::Float(n.as_f64().unwrap_or(0.0))
+                }
+            }
+            JsonValue::String(s) => Value::string(s.clone()),
+            JsonValue::Array(items) => Value::list(items.iter().map(Self::from).collect()),
+            JsonValue::Object(map) => {
+                let mut members = Vec::with_capacity(map.len());
+                let mut fields = Vec::with_capacity(map.len());
+
+                for (key, value) in map {
+                    members.push(RuntimeFieldInfo {
+                        name: key.clone(),
+                        type_name: "dyn".to_string(),
+                        tags: Vec::new(),
+                    });
+                    fields.push(Self::from(value));
+                }
+
+                let id = registry::register_synthetic_type(RuntimeTypeInfo {
+                    name: "json::object".to_string(),
+                    kind: RuntimeTypeKind::Struct,
+                    members,
+                    type_args: Vec::new(),
+                });
+
+                typed_aggregate(id, ValueTag::Struct, fields)
+            }
+        }
     }
 }
 
@@ -118,7 +163,7 @@ pub extern "C" fn calibre_json_get_value(
 
     match &json.value {
         JsonValue::Object(map) => match map.get(key.as_str()) {
-            Some(child) => Value::json(child.clone()).some(),
+            Some(child) => Value::json_host(child.clone()).some(),
             None => calibre_option_none(),
         },
         _ => calibre_option_none(),
@@ -133,7 +178,7 @@ pub extern "C" fn calibre_json_get_index_value(host: *mut GcHost, index: i64) ->
 
     match &json.value {
         JsonValue::Array(items) => match usize::try_from(index).ok().and_then(|i| items.get(i)) {
-            Some(child) => Value::json(child.clone()).some(),
+            Some(child) => Value::json_host(child.clone()).some(),
             None => calibre_option_none(),
         },
         _ => calibre_option_none(),
@@ -225,6 +270,15 @@ pub extern "C" fn calibre_json_values_value(host: *mut GcHost) -> *mut GcAggrega
             .collect(),
     )
     .some()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_json_as_value(host: *mut GcHost) -> i64 {
+    let Some(json) = HostJsonValue::from_ptr(host) else {
+        return 0;
+    };
+
+    i64::from(Value::from(&json.value))
 }
 
 #[unsafe(no_mangle)]

@@ -7,7 +7,7 @@ use crate::{
             expect_num_args, pop_or_null, resolve_bool, resolve_host, resolve_int, resolve_str,
         },
     },
-    value::{GcVec, RuntimeValue, ValueSlot},
+    value::{GcVec, RuntimeValue, ValueSlot, json::json_dynamic},
 };
 use serde_json::Value as JsonValue;
 use std::hash::{Hash, Hasher};
@@ -418,6 +418,27 @@ impl NativeFunction for JsonArraySet {
         })?;
 
         Ok(RuntimeValue::Null)
+    }
+}
+
+pub struct JsonAsValue;
+
+impl NativeFunction for JsonAsValue {
+    fn name(&self) -> String {
+        String::from("json.as_value")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let host = resolve_host(env, pop_or_null(&mut args))?;
+        let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+        let json = guard
+            .as_any()
+            .downcast_ref::<JsonHost>()
+            .ok_or_else(|| RuntimeError::unsupported(RuntimeValue::Null))?;
+
+        json_dynamic(&json.value)
     }
 }
 
