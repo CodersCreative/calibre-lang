@@ -53,12 +53,15 @@ const main := fn => {
 	let mut received := 0;
 
 	for => {
-		select {value <- results => {
-			received += 1;
-			print("received " & received & " => " & value);
-		}, _ => {
-			if results.closed() && received >= total_jobs => break;
-		}};
+		select {
+			value <- results => {
+				received += 1;
+				print("received " & received & " => " & value);
+			},
+			_ => {
+				if results.closed() && received >= total_jobs => break;
+			}
+		};
 
 		if received >= total_jobs => break;
 	};
@@ -73,11 +76,14 @@ const main := fn => {
 		print("num => " & i);
 	};
 
-	spawn@ {=> {
-		Duration.from_ms(100).sleep();
-		print("spawn block => A");
-	}, => {
-		Duration.from_ms(5).sleep();
-		print("spawn block => B");
-	}};
+	spawn@ {
+		=> {
+			Duration.from_ms(100).sleep();
+			print("spawn block => A");
+		},
+		=> {
+			Duration.from_ms(5).sleep();
+			print("spawn block => B");
+		}
+	};
 };

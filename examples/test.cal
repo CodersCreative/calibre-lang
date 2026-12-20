@@ -113,15 +113,18 @@ const main :=
 		let mut sum_ch := Channel:<int>.new();
 		let mut fac_ch := Channel:<int>.new();
 
-		let wg := spawn {=> {
-			let mut s := 0;
-			for i in 0..1000 => s += i;
-			emit sum_ch <- s;
-		}, => {
-			let mut f := 1;
-			for i in 1..6 => f *= i;
-			emit fac_ch <- f;
-		}};
+		let wg := spawn {
+			=> {
+				let mut s := 0;
+				for i in 0..1000 => s += i;
+				emit sum_ch <- s;
+			},
+			=> {
+				let mut f := 1;
+				for i in 1..6 => f *= i;
+				emit fac_ch <- f;
+			}
+		};
 
 		wg.wait();
 		let sum := try sum_ch.get() => 0;

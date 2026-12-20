@@ -20,6 +20,12 @@ impl AstFormatting for AstSpawn {
 
         if self.items.len() == 1 {
             format!("{} {}", preformat.prefix, preformat.items[0])
+        } else if preformat.items.iter().any(|item| item.contains('\n')) {
+            format!(
+                "{} {{\n{}\n}}",
+                preformat.prefix,
+                formatter.fmt_txt_with_tab(&preformat.items.join(",\n"), 1, true)
+            )
         } else {
             format!("{} {{{}}}", preformat.prefix, preformat.items.join(", "))
         }
@@ -79,19 +85,16 @@ impl AstFormatting for AstSelect {
             return String::from("select { }");
         }
 
-        let arms_str = preformat
-            .arms
-            .iter()
-            .map(|arm| {
-                format!(
-                    "{}{} {}",
-                    arm.pattern_str, arm.conditionals_str, arm.body_str
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
+        let arms = preformat.arm_strings();
 
-        format!("select {{{}}}", arms_str)
+        if arms.iter().any(|arm| arm.contains('\n')) {
+            return format!(
+                "select {{\n{}\n}}",
+                formatter.fmt_txt_with_tab(&arms.join(",\n"), 1, true)
+            );
+        }
+
+        format!("select {{{}}}", arms.join(", "))
     }
 
     fn wide_format(&self, formatter: &mut Formatter) -> Option<String> {
@@ -101,17 +104,7 @@ impl AstFormatting for AstSelect {
             return Some(String::from("select { }"));
         }
 
-        let arms_str = preformat
-            .arms
-            .iter()
-            .map(|arm| {
-                format!(
-                    "{}{} {}",
-                    arm.pattern_str, arm.conditionals_str, arm.body_str
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(",\n");
+        let arms_str = preformat.arm_strings().join(",\n");
 
         Some(format!(
             "select {{\n{}\n}}",
@@ -138,6 +131,18 @@ impl SelectPreFormat {
             .map(|arm| Self::format_arm(arm, formatter))
             .collect();
         Self { arms }
+    }
+
+    fn arm_strings(&self) -> Vec<String> {
+        self.arms
+            .iter()
+            .map(|arm| {
+                format!(
+                    "{}{} {}",
+                    arm.pattern_str, arm.conditionals_str, arm.body_str
+                )
+            })
+            .collect()
     }
 
     fn format_arm(arm: &SelectArm, formatter: &mut Formatter) -> SelectArmPreFormat {

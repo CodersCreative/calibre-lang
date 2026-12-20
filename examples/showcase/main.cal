@@ -342,10 +342,13 @@ const main :=
 
 		let mut received := 0;
 
-		for received < 2 => select {value <- channel => {
-			print("select recv => " & value);
-			received += 1;
-		}, _ => {}};
+		for received < 2 => select {
+			value <- channel => {
+				print("select recv => " & value);
+				received += 1;
+			},
+			_ => {}
+		};
 
 		// Membership checks.
 		if (4 in [4, 16, 32]) => print("4 in list");
