@@ -346,8 +346,17 @@ pub struct VMBlock {
     pub aggregate_layouts: Vec<AggregateLayout>,
     #[serde(default)]
     pub edge_copies: Vec<EdgeCopy>,
+    #[serde(default)]
+    pub debug_bindings: Vec<VMDebugBinding>,
     #[serde(skip)]
     pub phis: Vec<PhiNode>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VMDebugBinding {
+    pub ip: u32,
+    pub variable: u16,
+    pub reg: Option<Reg>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -404,8 +413,30 @@ impl Display for VMBlock {
             }
         }
 
-        for instr in &self.instructions {
-            txt.push_str(&format!("\n{};", instr));
+        if !self.debug_bindings.is_empty() {
+            txt.push_str("\nDEBUG BINDINGS:");
+            for binding in &self.debug_bindings {
+                let name = self
+                    .local_variables
+                    .get(binding.variable as usize)
+                    .map(|v| v.to_string())
+                    .unwrap_or_default();
+
+                txt.push_str(&format!(
+                    "\n\t@{} {} -> {}",
+                    binding.ip,
+                    name,
+                    binding
+                        .reg
+                        .map(|r| r.to_string())
+                        .unwrap_or_else(|| "-".into())
+                ));
+            }
+        }
+
+        for (i, instr) in self.instructions.iter().enumerate() {
+            let span = self.instruction_spans.get(i).copied().unwrap_or_default();
+            txt.push_str(&format!("\n{} ({}) {};", i, span, instr));
         }
 
         if !self.edge_copies.is_empty() {

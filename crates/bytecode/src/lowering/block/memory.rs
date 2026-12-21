@@ -44,8 +44,7 @@ impl VMLowering for LirMove {
             env.emit(VMInstruction::MoveVar(VMMoveVar { dst, name: idx }), span);
             dst
         } else {
-            env.map
-                .insert(self.value, env.null_reg)
+            env.set_local_binding(&self.value, env.null_reg)
                 .unwrap_or(env.null_reg)
         }
     }
@@ -58,7 +57,7 @@ impl VMLowering for LirDrop {
             let idx = env.add_variable(self.value);
             env.emit(VMInstruction::DropVar(VMDropVar { name: idx }), span);
         } else {
-            env.map.insert(self.value, env.null_reg);
+            let _ = env.set_local_binding(&self.value, env.null_reg);
         }
         env.null_reg
     }

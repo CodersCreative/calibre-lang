@@ -137,7 +137,9 @@ impl DebugSession {
                 .get(ip as usize)
                 .map(|s| s.from)
                 .unwrap_or(0);
+            
             frame.debug_pos = Some((offset, file));
+            frame.debug_loc = Some((block.id, ip));
         }
 
         if self.pause.swap(false, Ordering::AcqRel) {

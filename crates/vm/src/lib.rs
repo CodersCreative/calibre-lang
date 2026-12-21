@@ -10,7 +10,7 @@ use crate::{
     variables::VariableStore,
 };
 use astro_float::Consts;
-use calibre_bytecode::{Reg, VMBlock, VMFunction, VMFunctionCapture, VMRegistry};
+use calibre_bytecode::{Reg, VMFunction, VMFunctionCapture, VMRegistry};
 use calibre_lir::{VariableKey, ast::BlockId};
 use calibre_parser::ast::types::{ParserDataType, ParserInnerType};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -54,6 +54,7 @@ pub struct VMFrame {
     pub captures: Arc<Vec<(VariableKey, RuntimeValue)>>,
     profiler_call_id: Option<u64>,
     pub debug_pos: Option<(usize, Option<Ustr>)>,
+    pub debug_loc: Option<(BlockId, u32)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -369,6 +370,7 @@ impl VM {
             frame.alias_slots.clear();
             frame.captures = Self::empty_captures();
             frame.debug_pos = None;
+            frame.debug_loc = None;
             frame.profiler_call_id = profiler_call_id;
             self.frames.push(frame);
         } else {
@@ -384,6 +386,7 @@ impl VM {
                 captures: Self::empty_captures(),
                 profiler_call_id,
                 debug_pos: None,
+                debug_loc: None,
             });
         }
     }

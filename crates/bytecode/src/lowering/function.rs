@@ -361,6 +361,7 @@ impl FunctionLowering {
                     local_variables: Vec::new(),
                     aggregate_layouts: Vec::new(),
                     edge_copies: Vec::new(),
+                    debug_bindings: Vec::new(),
                     phis: info.phis.clone(),
                 };
 
@@ -386,6 +387,16 @@ impl FunctionLowering {
                     string_literals: UstrMap::default(),
                     current_fn_name: self.func.name.clone(),
                 };
+
+                ctx
+                    .map
+                    .iter()
+                    .filter(|(_, reg)| **reg != ctx.null_reg)
+                    .map(|(name, reg)| (name.clone(), *reg))
+                    .collect::<Box<[_]>>().into_iter()
+                    .for_each(|(name, reg)| {
+                        ctx.set_local_binding(&name, reg);
+                    });
 
                 if block.id == self.entry {
                     let lit = ctx.add_literal(VMLiteral::Null);

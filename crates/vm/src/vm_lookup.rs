@@ -1,5 +1,5 @@
 use super::*;
-use calibre_bytecode::{VMLiteral, VMTypeInfo};
+use calibre_bytecode::{VMBlock, VMLiteral, VMTypeInfo};
 use calibre_lir::MirDataType;
 use calibre_lir::{TypeKey, VariableKey};
 use ustr::Ustr;
@@ -19,9 +19,11 @@ impl VM {
                 .iter()
                 .find(|(key, _)| key.name().as_str() == name || key.to_string() == name)
             {
-                let value = self.get_reg_value_in_frame(idx, *reg).clone();
+                return self.resolve_value(self.get_reg_value_in_frame(idx, *reg).clone());
+            }
 
-                return self.resolve_value(value);
+            if let Some(reg) = self.frame_debug_reg(idx, name) {
+                return self.resolve_value(self.get_reg_value_in_frame(idx, reg).clone());
             }
         }
 
@@ -284,12 +286,89 @@ impl VM {
         None
     }
 
+    fn frame_debug_block(&self, frame_idx: usize) -> Option<(&VMBlock, u32)> {
+        let frame = self.frames.get(frame_idx)?;
+        let (block_id, ip) = frame.debug_loc?;
+        
+        let func = self.registry.functions.get(frame.func_name.as_ref()?)?;
+        let &idx = func.block_map.get(&block_id)?;
+        let block = func.blocks.get(idx)?.as_ref()?;
+
+        Some((block, ip))
+    }
+
+    pub(crate) fn frame_debug_reg(&self, frame_idx: usize, name: &str) -> Option<Reg> {
+        let (block, ip) = self.frame_debug_block(frame_idx)?;
+
+        let mut found = None;
+        for binding in &block.debug_bindings {
+            if binding.ip > ip {
+                break;
+            }
+
+            let Some(key) = block.local_variables.get(binding.variable as usize) else {
+                continue;
+            };
+
+            if key.name().as_str() == name || key.to_string() == name {
+                found = binding.reg;
+            }
+        }
+
+        found
+    }
+
+    pub(crate) fn frame_debug_bindings(&self, frame_idx: usize) -> Vec<(VariableKey, Reg)> {
+        let Some((block, ip)) = self.frame_debug_block(frame_idx) else {
+            return Vec::new();
+        };
+
+        if block.debug_bindings.is_empty() {
+            return Vec::new();
+        }
+
+        let mut active = FxHashMap::default();
+        for binding in &block.debug_bindings {
+            if binding.ip > ip {
+                break;
+            }
+
+            if let Some(key) = block.local_variables.get(binding.variable as usize) {
+                active.insert(key.clone(), binding.reg);
+            }
+        }
+
+        active
+            .into_iter()
+            .filter_map(|(key, reg)| reg.map(|reg| (key, reg)))
+            .collect()
+    }
+
+    pub(crate) fn frame_local_vars(&self, frame_idx: usize) -> Vec<(VariableKey, Reg)> {
+        let mut out = Vec::new();
+
+        if let Some(frame) = self.frames.get(frame_idx) {
+            out.extend(frame.var_map.iter().map(|(key, reg)| (key.clone(), *reg)));
+        }
+
+        for (key, reg) in self.frame_debug_bindings(frame_idx) {
+            if let Some(slot) = out.iter_mut().find(|(k, _)| *k == key) {
+                slot.1 = reg;
+            } else {
+                out.push((key, reg));
+            }
+        }
+
+        out
+    }
+
     #[inline]
     fn checked_local_string_idx(&self, block: &VMBlock, idx: u16) -> Result<usize, RuntimeError> {
         let idx = idx as usize;
         if idx < block.local_strings.len() {
             return Ok(idx);
         }
+
         Err(RuntimeError::InvalidBytecode(format!(
             "missing string {}",
             idx

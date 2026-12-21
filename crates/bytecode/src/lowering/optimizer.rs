@@ -1,5 +1,5 @@
 use crate::{
-    Reg, VMBlock,
+    Reg, VMBlock, VMDebugBinding,
     instructions::{
         VMInstruction::{self},
         access::VMLoadMember,
@@ -115,6 +115,12 @@ impl FunctionLowering {
                     }
                 }
 
+                for binding in &block.debug_bindings {
+                    if let Some(reg) = binding.reg {
+                        *reg_use_count.entry(reg).or_insert(0) += 1;
+                    }
+                }
+
                 for instr in &block.instructions {
                     match instr {
                         VMInstruction::Jump(VMJump { target }) => {
@@ -133,13 +139,19 @@ impl FunctionLowering {
             for block in blocks.iter_mut().flatten() {
                 let old_instrs = std::mem::take(&mut block.instructions);
                 let old_spans = std::mem::take(&mut block.instruction_spans);
+                let old_bindings = std::mem::take(&mut block.debug_bindings);
 
                 block.instructions.reserve(old_instrs.len());
                 block.instruction_spans.reserve(old_spans.len());
 
-                let mut iter = old_instrs.into_iter().zip(old_spans.into_iter()).peekable();
+                let mut kept_ips: Vec<u32> = Vec::with_capacity(old_instrs.len());
+                let mut iter = old_instrs
+                    .into_iter()
+                    .zip(old_spans.into_iter())
+                    .enumerate()
+                    .peekable();
 
-                while let Some((mut instr, span)) = iter.next() {
+                while let Some((old_ip, (mut instr, span))) = iter.next() {
                     let mut remove_current = false;
                     let mut remove_next = false;
 
@@ -185,7 +197,7 @@ impl FunctionLowering {
                     }
 
                     // 2 instruction optimizations
-                    if !remove_current && let Some((next_instr, _next_span)) = iter.peek() {
+                    if !remove_current && let Some((_, (next_instr, _next_span))) = iter.peek() {
                         // Producer + Copy
                         if let VMInstruction::Copy(VMCopy {
                             dst: dst2,
@@ -232,11 +244,26 @@ impl FunctionLowering {
                         changed = true;
                         block.instructions.push(instr);
                         block.instruction_spans.push(span);
+                        kept_ips.push(old_ip as u32);
                         iter.next();
                     } else {
                         block.instructions.push(instr);
                         block.instruction_spans.push(span);
+                        kept_ips.push(old_ip as u32);
                     }
+                }
+
+                if !old_bindings.is_empty() {
+                    block.debug_bindings = old_bindings
+                        .into_iter()
+                        .filter_map(|binding| {
+                            let pos = kept_ips.partition_point(|ip| *ip < binding.ip);
+                            (pos < kept_ips.len()).then_some(VMDebugBinding {
+                                ip: pos as u32,
+                                ..binding
+                        })
+                        })
+                        .collect();
                 }
             }
 
@@ -317,6 +344,13 @@ impl VMBlock {
         self.aggregate_layouts
             .append(&mut target_block.aggregate_layouts);
 
+        let debug_ip_offset = self.instructions.len() as u32;
+
+        for binding in &mut target_block.debug_bindings {
+            binding.ip += debug_ip_offset;
+            binding.variable = binding.variable.wrapping_add(start_variables_index);
+        }
+
         self.instructions
             .extend(target_block.instructions.into_iter().map(|mut x| {
                 match &mut x {
@@ -350,6 +384,7 @@ impl VMBlock {
         self.instruction_spans
             .append(&mut target_block.instruction_spans);
 
+        self.debug_bindings.append(&mut target_block.debug_bindings);
         self.edge_copies.append(&mut target_block.edge_copies);
         self.edge_copies.sort_unstable_by_key(|plan| plan.target.0);
     }

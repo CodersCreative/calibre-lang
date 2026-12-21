@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    VMLiteral,
+    VMDebugBinding, VMLiteral,
     instructions::{
         VMInstruction,
         registers::VMCopy,
@@ -159,6 +159,20 @@ impl<'a> BlockLoweringCtx<'a> {
     pub(super) fn emit(&mut self, instr: VMInstruction, span: Span) {
         self.block.instructions.push(instr);
         self.block.instruction_spans.push(span);
+    }
+
+    pub(super) fn set_local_binding(&mut self, name: &VariableKey, reg: Reg) -> Option<Reg> {
+        let old = self.map.insert(name.clone(), reg);
+        let ip = self.block.instructions.len() as u32;
+        let variable = self.add_variable(name.clone());
+
+        self.block.debug_bindings.push(VMDebugBinding {
+            ip,
+            variable,
+            reg: (reg != self.null_reg).then_some(reg),
+        });
+        
+        old
     }
 
     #[instrument(skip_all)]

@@ -37,7 +37,7 @@ impl VMLowering for LirDeclare {
             let target = assigned.unwrap_or_else(|| env.alloc_reg());
 
             env.lower_node_to(*self.value, target, span);
-            env.map.insert(self.dest, target);
+            env.set_local_binding(&self.dest, target);
         } else {
             let reg = env.lower_node(*self.value, span);
             let name = env.add_variable(self.dest);

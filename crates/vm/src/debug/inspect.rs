@@ -12,11 +12,7 @@ impl DebugSession {
                 json!([{
                     "name": "Locals",
                     "variablesReference": frame,
-                    "namedVariables": vm
-                        .frames
-                        .get(frame)
-                        .map(|f| f.var_map.len())
-                        .unwrap_or(0),
+                    "namedVariables": self.local_var_count(vm, frame),
                     "indexedVariables": 0,
                 }]),
             ),
@@ -45,28 +41,24 @@ impl DebugSession {
             }
         };
 
-        if let Some(frame) = vm.frames.get(frame_idx)
-            && let Some((_, reg)) = frame
-                .var_map
-                .iter()
-                .find(|(key, _)| key.name().as_str() == name || key.to_string() == name)
-        {
-            let reg = *reg;
-            let value = vm.get_reg_value_in_frame(frame_idx, reg).clone();
-            let value = vm.resolve_value(value).unwrap_or_default();
+        for (key, reg) in vm.frame_local_vars(frame_idx) {
+            if key.name().as_str() == name || key.to_string() == name {
+                let value = vm.get_reg_value_in_frame(frame_idx, reg).clone();
+                let value = vm.resolve_value(value).unwrap_or_default();
 
-            let ok = if value.is_ref_like() {
-                vm.write_alias_target(&value, parsed.clone()).is_some()
-            } else {
-                vm.set_reg_value_in_frame(frame_idx, reg, parsed.clone())
-                    .is_some()
-            };
+                let ok = if value.is_ref_like() {
+                    vm.write_alias_target(&value, parsed.clone()).is_some()
+                } else {
+                    vm.set_reg_value_in_frame(frame_idx, reg, parsed.clone())
+                        .is_some()
+                };
 
-            if ok {
-                return (
-                    true,
-                    json!({"value": parsed.display(vm), "variablesReference": 0}),
-                );
+                if ok {
+                    return (
+                        true,
+                        json!({"value": parsed.display(vm), "variablesReference": 0}),
+                    );
+                }
             }
         }
 
@@ -110,13 +102,23 @@ impl DebugSession {
             .collect()
     }
 
-    fn variables(&self, vm: &VM, frame_idx: usize) -> Vec<JsonValue> {
-        let Some(frame) = vm.frames.get(frame_idx) else {
-            return Vec::new();
-        };
+    fn local_var_count(&self, vm: &VM, frame_idx: usize) -> usize {
+        let mut count = vm.frame_local_vars(frame_idx).len();
 
-        let mut out: Vec<JsonValue> = frame
-            .var_map
+        if vm
+            .frames
+            .get(frame_idx)
+            .is_some_and(|frame| frame.func_name.is_none())
+        {
+            count += vm.variables.keys().count();
+        }
+
+        count
+    }
+
+    fn variables(&self, vm: &VM, frame_idx: usize) -> Vec<JsonValue> {
+        let mut out: Vec<JsonValue> = vm
+            .frame_local_vars(frame_idx)
             .iter()
             .map(|(name, reg)| {
                 let value = vm.get_reg_value_in_frame(frame_idx, *reg).clone();
@@ -130,6 +132,29 @@ impl DebugSession {
                 })
             })
             .collect();
+
+        if vm
+            .frames
+            .get(frame_idx)
+            .is_some_and(|frame| frame.func_name.is_none())
+        {
+            out.extend(vm.variables.keys().map(|name| {
+                let value = vm
+                    .variables
+                    .get(name)
+                    .map(|value| {
+                        vm.resolve_value_shallow(value)
+                            .unwrap_or_else(|_| value.clone())
+                    })
+                    .unwrap_or_default();
+
+                json!({
+                    "name": name.name().to_string(),
+                    "value": value.display(vm),
+                    "type": "variable",
+                })
+            }));
+        }
 
         out.sort_by(|a, b| {
             a["name"]
