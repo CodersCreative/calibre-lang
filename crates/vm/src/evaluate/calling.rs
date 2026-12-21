@@ -334,7 +334,13 @@ impl VM {
         let mut returned = false;
 
         loop {
-            match self.run_block_with_budget(block, prev_block, state.ip, budget)? {
+            match self.run_block_with_budget(
+                block,
+                prev_block,
+                state.ip,
+                budget,
+                function.source_file,
+            )? {
                 TerminateValue::Jump(target) => {
                     prev_block = Some(block.id);
                     block_id = target;

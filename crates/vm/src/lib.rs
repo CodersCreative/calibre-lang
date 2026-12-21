@@ -31,6 +31,7 @@ static EMPTY_FRAME: OnceLock<VMFrame> = OnceLock::new();
 static EMPTY_CAPTURES: OnceLock<Arc<Vec<(VariableKey, RuntimeValue)>>> = OnceLock::new();
 
 pub mod config;
+pub mod debug;
 pub mod error;
 pub mod evaluate;
 pub mod native;
@@ -52,6 +53,7 @@ pub struct VMFrame {
     pub mut_slots: Arc<FxHashSet<Reg>>,
     pub captures: Arc<Vec<(VariableKey, RuntimeValue)>>,
     profiler_call_id: Option<u64>,
+    pub debug_pos: Option<(usize, Option<Ustr>)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -88,6 +90,7 @@ pub struct VM {
     pub input_buffer: Vec<Ustr>,
     pub big_consts: Consts,
     profiler: Option<CallTreeProfiler>,
+    pub debugger: Option<Arc<debug::DebugSession>>,
     current_task_id: u64,
 }
 
@@ -119,6 +122,7 @@ impl Clone for VM {
             big_consts: Consts::new().expect("Big Consts failed to initiate"),
             in_global: self.in_global,
             profiler: self.profiler.clone(),
+            debugger: self.debugger.clone(),
             current_task_id: self.current_task_id,
         }
     }
@@ -202,6 +206,7 @@ impl VM {
             input_buffer: Vec::new(),
             big_consts: Consts::new().expect("Big Consts failed to initiate"),
             profiler,
+            debugger: None,
             current_task_id,
         };
 
@@ -363,6 +368,7 @@ impl VM {
             frame.mut_slots = Arc::clone(&function.mut_regs);
             frame.alias_slots.clear();
             frame.captures = Self::empty_captures();
+            frame.debug_pos = None;
             frame.profiler_call_id = profiler_call_id;
             self.frames.push(frame);
         } else {
@@ -377,6 +383,7 @@ impl VM {
                 mut_slots: Arc::clone(&function.mut_regs),
                 captures: Self::empty_captures(),
                 profiler_call_id,
+                debug_pos: None,
             });
         }
     }

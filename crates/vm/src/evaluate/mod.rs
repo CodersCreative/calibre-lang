@@ -341,7 +341,7 @@ impl VM {
         let mut prev_block: Option<BlockId> = None;
 
         loop {
-            match self.run_block(block, prev_block)? {
+            match self.run_block(block, prev_block, global.source_file)? {
                 TerminateValue::Jump(target) => {
                     prev_block = Some(block.id);
                     block_idx = *global.block_map.get(&target).unwrap_or(&0);
@@ -384,8 +384,9 @@ impl VM {
         &mut self,
         block: &VMBlock,
         prev: Option<BlockId>,
+        source_file: Option<ustr::Ustr>,
     ) -> Result<TerminateValue, RuntimeError> {
-        self.run_block_with_budget(block, prev, 0, None)
+        self.run_block_with_budget(block, prev, 0, None, source_file)
     }
 
     #[instrument(skip_all)]
@@ -395,6 +396,7 @@ impl VM {
         prev: Option<BlockId>,
         mut start_ip: usize,
         mut budget: Option<usize>,
+        source_file: Option<ustr::Ustr>,
     ) -> Result<TerminateValue, RuntimeError> {
         loop {
             let mut recurse = false;
@@ -402,6 +404,10 @@ impl VM {
             for (ip, instruction) in block.instructions.iter().enumerate().skip(start_ip) {
                 if (ip & 0x3f) == 0 {
                     self.maybe_collect_garbage();
+                }
+
+                if let Some(debugger) = self.debugger.clone() {
+                    debugger.on_instruction(self, block, ip as u32, source_file);
                 }
 
                 let step = match instruction.run(self, block, ip as u32, prev) {
