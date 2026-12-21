@@ -171,7 +171,7 @@ impl<'a> BlockLoweringCtx<'a> {
             variable,
             reg: (reg != self.null_reg).then_some(reg),
         });
-        
+
         old
     }
 

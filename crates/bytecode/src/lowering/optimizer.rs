@@ -261,7 +261,7 @@ impl FunctionLowering {
                             (pos < kept_ips.len()).then_some(VMDebugBinding {
                                 ip: pos as u32,
                                 ..binding
-                        })
+                            })
                         })
                         .collect();
                 }

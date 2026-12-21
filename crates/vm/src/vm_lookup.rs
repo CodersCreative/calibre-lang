@@ -289,7 +289,7 @@ impl VM {
     fn frame_debug_block(&self, frame_idx: usize) -> Option<(&VMBlock, u32)> {
         let frame = self.frames.get(frame_idx)?;
         let (block_id, ip) = frame.debug_loc?;
-        
+
         let func = self.registry.functions.get(frame.func_name.as_ref()?)?;
         let &idx = func.block_map.get(&block_id)?;
         let block = func.blocks.get(idx)?.as_ref()?;

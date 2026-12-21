@@ -388,12 +388,12 @@ impl FunctionLowering {
                     current_fn_name: self.func.name.clone(),
                 };
 
-                ctx
-                    .map
+                ctx.map
                     .iter()
                     .filter(|(_, reg)| **reg != ctx.null_reg)
                     .map(|(name, reg)| (name.clone(), *reg))
-                    .collect::<Box<[_]>>().into_iter()
+                    .collect::<Box<[_]>>()
+                    .into_iter()
                     .for_each(|(name, reg)| {
                         ctx.set_local_binding(&name, reg);
                     });
