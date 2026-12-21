@@ -1,8 +1,11 @@
 use super::commands::{CMD_RUN, CMD_RUN_BENCH, CMD_RUN_TEST};
 use super::*;
-use async_lsp::lsp_types::{CodeLens, Command};
+use async_lsp::lsp_types::{
+    CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionResponse, CodeLens, Command,
+};
 use calibre_parser::ast::nodes::{AstNode, AstNodeType};
 use serde_json::{Value, json};
+use std::cmp::Ordering;
 
 fn lens(line: u32, line_len: u32, title: &str, command: &str, arguments: Vec<Value>) -> CodeLens {
     CodeLens {
@@ -28,6 +31,25 @@ fn run_arguments(uri: &Url) -> Vec<Value> {
 
 fn test_arguments(uri: &Url, name: &str) -> Vec<Value> {
     vec![json!(uri.as_str()), json!(name)]
+}
+
+fn compare_positions(a: &Position, b: &Position) -> Ordering {
+    a.line
+        .cmp(&b.line)
+        .then_with(|| a.character.cmp(&b.character))
+}
+
+fn ranges_overlap(a: &Range, b: &Range) -> bool {
+    compare_positions(&a.end, &b.start) != Ordering::Less
+        && compare_positions(&b.end, &a.start) != Ordering::Less
+}
+
+fn code_action_kind(command: &str) -> CodeActionKind {
+    match command {
+        CMD_RUN_TEST => CodeActionKind::new(CMD_RUN_TEST),
+        CMD_RUN_BENCH => CodeActionKind::new(CMD_RUN_BENCH),
+        _ => CodeActionKind::new(CMD_RUN),
+    }
 }
 
 fn lens_for_offset(
@@ -135,5 +157,22 @@ impl CalibreLanguageServer {
         }
 
         lenses
+    }
+
+    pub fn get_code_actions(uri: &Url, text: &str, range: Range) -> CodeActionResponse {
+        Self::get_code_lenses(uri, text)
+            .into_iter()
+            .filter(|lens| ranges_overlap(&lens.range, &range))
+            .filter_map(|lens| {
+                let command = lens.command?;
+
+                Some(CodeActionOrCommand::CodeAction(CodeAction {
+                    title: command.title.clone(),
+                    kind: Some(code_action_kind(&command.command)),
+                    command: Some(command),
+                    ..CodeAction::default()
+                }))
+            })
+            .collect()
     }
 }

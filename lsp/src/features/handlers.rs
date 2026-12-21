@@ -40,6 +40,17 @@ impl LanguageServer for CalibreLanguageServer {
                 code_lens_provider: Some(CodeLensOptions {
                     resolve_provider: Some(false),
                 }),
+                code_action_provider: Some(CodeActionProviderCapability::Options(
+                    CodeActionOptions {
+                        code_action_kinds: Some(
+                            commands::COMMANDS
+                                .iter()
+                                .map(|command| CodeActionKind::new(command))
+                                .collect(),
+                        ),
+                        ..CodeActionOptions::default()
+                    },
+                )),
                 execute_command_provider: Some(ExecuteCommandOptions {
                     commands: commands::COMMANDS
                         .iter()
@@ -489,6 +500,27 @@ impl LanguageServer for CalibreLanguageServer {
                 smol::unblock(move || CalibreLanguageServer::get_code_lenses(&uri, &text)).await;
 
             Ok(Some(lenses))
+        })
+    }
+
+    fn code_action(
+        &mut self,
+        params: CodeActionParams,
+    ) -> BoxFuture<'static, Result<Option<CodeActionResponse>, Self::Error>> {
+        let uri = params.text_document.uri;
+        let range = params.range;
+        let text = self.document_text_or_disk(&uri);
+
+        Box::pin(async move {
+            let Some(text) = text else {
+                return Ok(Some(Vec::new()));
+            };
+
+            let actions =
+                smol::unblock(move || CalibreLanguageServer::get_code_actions(&uri, &text, range))
+                    .await;
+
+            Ok(Some(actions))
         })
     }
 
