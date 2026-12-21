@@ -414,12 +414,21 @@ impl VM {
                     Ok(step) => step,
                     Err(e) => {
                         let span = block.instruction_spans.get(ip).cloned().unwrap_or_default();
-                        let path = self
-                            .source_file_override
-                            .as_ref()
-                            .map(|s| PathBuf::from(s.as_str()))
-                            .unwrap_or_else(|| std::path::PathBuf::from("<unknown>"));
-                        return Err(RuntimeError::at(path, span, e));
+
+                        let error = RuntimeError::at(
+                            self.source_file_override
+                                .as_ref()
+                                .map(|s| PathBuf::from(s.as_str()))
+                                .unwrap_or_else(|| std::path::PathBuf::from("<unknown>")),
+                            span,
+                            e,
+                        );
+
+                        if let Some(debugger) = self.debugger.clone() {
+                            debugger.on_error(self, block, ip as u32, source_file, &error);
+                        }
+
+                        return Err(error);
                     }
                 };
 

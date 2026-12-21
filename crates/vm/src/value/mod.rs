@@ -12,7 +12,7 @@ use crate::{
 use astro_float::{BigFloat, Consts, RoundingMode};
 use calibre_bytecode::{Reg, VMLiteral, VMMemberInfo, VMTypeInfo, VMTypeKind};
 use calibre_lir::{TypeImplKey, TypeKey, VariableKey, ast::BlockId};
-use calibre_parser::ast::ObjectMap;
+use calibre_parser::ast::{ObjectMap, idents::{IntLiteralType, ParsedIntLiteral}};
 use dumpster::sync::Gc;
 use dumpster::{TraceWith, Visitor};
 use serde_json::Value as JsonValue;
@@ -404,6 +404,58 @@ impl RuntimeValue {
                 _ => RuntimeValue::Null,
             }),
             _ => None,
+        }
+    }
+
+    pub fn from_number_literal(text: &str) -> Result<RuntimeValue, String> {
+        if text.to_ascii_lowercase().ends_with('f') {
+            let number = &text[..text.len() - 1];
+            return number
+                .parse::<f64>()
+                .map(RuntimeValue::Float)
+                .map_err(|error| format!("invalid float `{number}`: {error}"));
+        }
+
+        if text.contains('.') {
+            return text
+                .parse::<f64>()
+                .map(RuntimeValue::Float)
+                .map_err(|error| format!("invalid float `{text}`: {error}"));
+        }
+
+        let value =
+            ParsedIntLiteral::parse(text).ok_or_else(|| format!("invalid number `{text}`"))?;
+
+        Ok(match value.int_type {
+            IntLiteralType::UInt => RuntimeValue::UInt(value.value as usize),
+            IntLiteralType::Byte => RuntimeValue::Byte(value.value as u8),
+            IntLiteralType::Int => RuntimeValue::Int(value.value),
+        })
+    }
+
+    pub fn negate(self) -> Result<RuntimeValue, String> {
+        match self {
+            RuntimeValue::Int(value) => Ok(RuntimeValue::Int(value.wrapping_neg())),
+            RuntimeValue::UInt(value) => Ok(RuntimeValue::UInt(value.wrapping_neg())),
+            RuntimeValue::Byte(value) => Ok(RuntimeValue::Byte(value.wrapping_neg())),
+            RuntimeValue::Float(value) => Ok(RuntimeValue::Float(-value)),
+            _ => Err("cannot negate value".to_string()),
+        }
+    }
+
+    pub fn truthy(&self) -> bool {
+        match self {
+            RuntimeValue::Null => false,
+            RuntimeValue::Bool(value) => *value,
+            RuntimeValue::Int(value) => *value != 0,
+            RuntimeValue::UInt(value) => *value != 0,
+            RuntimeValue::Byte(value) => *value != 0,
+            RuntimeValue::Float(value) => *value != 0.0,
+            RuntimeValue::Str(value) => !value.is_empty(),
+            RuntimeValue::Char(value) => *value != '\0',
+            RuntimeValue::Option(None) => false,
+            RuntimeValue::Result(Err(_)) => false,
+            _ => true,
         }
     }
 

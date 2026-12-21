@@ -12,6 +12,32 @@ pub(crate) enum Binding {
 }
 
 impl VM {
+    pub fn resolve_from_str(&self, name: &str) -> Result<RuntimeValue, RuntimeError> {
+        for (idx, frame) in self.frames.iter().enumerate().rev() {
+            if let Some((_, reg)) = frame
+                .var_map
+                .iter()
+                .find(|(key, _)| key.name().as_str() == name || key.to_string() == name)
+            {
+                let value = self.get_reg_value_in_frame(idx, *reg).clone();
+                
+                return self.resolve_value(value);
+            }
+        }
+
+        if let Some(value) = self.variables.get(&VariableKey::from(name)) {
+            return self.resolve_value_from_ref(value);
+        }
+
+        if let Some(native) = RuntimeValue::natives().get(name) {
+            return Ok(native.clone());
+        }
+
+        // TODO Add more appropriate error type
+        Err(RuntimeError::FunctionNotFound(name.to_string()))
+    }
+
+
     pub(crate) fn resolve_function_by_name(
         &self,
         name: &VariableKey,

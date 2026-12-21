@@ -6,8 +6,8 @@ use calibre_vm::{
     VM,
     config::VMConfig,
     debug::{
-        DebugCommand, DebugEvent, DebugInbound, DebugOutbound, DebugRequest, DebugSession,
-        DebugSessionHandle, SourceText, StopReason,
+        Breakpoint, DebugCommand, DebugEvent, DebugInbound, DebugOutbound, DebugRequest,
+        DebugSession, DebugSessionHandle, SourceText, StepOptions, StopReason,
     },
 };
 use derive_builder::Builder;
@@ -146,12 +146,12 @@ impl Debug {
             }
 
             seq += 1;
-            let request_seq = msg.get("seq").and_then(Value::as_u64).unwrap_or(0);
+            let request_seq = msg.get("seq").and_then(Value::as_u64).unwrap_or_default();
 
             let command = msg
                 .get("command")
                 .and_then(Value::as_str)
-                .unwrap_or("")
+                .unwrap_or_default()
                 .to_string();
 
             let args = msg.get("arguments").cloned().unwrap_or(json!({}));
@@ -166,10 +166,14 @@ impl Debug {
                             "supportsConfigurationDoneRequest": true,
                             "supportsEvaluateForHovers": false,
                             "supportsStepBack": false,
-                            "supportsSetVariable": false,
-                            "supportsConditionalBreakpoints": false,
-                            "supportsLogPoints": false,
-                            "exceptionBreakpointFilters": [],
+                            "supportsSetVariable": true,
+                            "supportsConditionalBreakpoints": true,
+                            "supportsLogPoints": true,
+                            "exceptionBreakpointFilters": [{
+                                "filterId": "uncaught",
+                                "label": "Uncaught Exceptions",
+                                "default": true,
+                            }],
                         }),
                     );
                     initialized = true;
@@ -182,7 +186,27 @@ impl Debug {
                     let body = self.set_breakpoints(&handle, &registry, &args);
                     io.respond_with_command(request_seq, &command, true, body);
                 }
-                "setFunctionBreakpoints" | "setExceptionBreakpoints" => {
+                "setFunctionBreakpoints" => {
+                    io.respond_with_command(
+                        request_seq,
+                        &command,
+                        true,
+                        json!({"breakpoints": []}),
+                    );
+                }
+                "setExceptionBreakpoints" => {
+                    let enabled =
+                        args.get("filters")
+                            .and_then(Value::as_array)
+                            .is_some_and(|filters| {
+                                filters.iter().any(|filter| {
+                                    filter.get("filterId").and_then(Value::as_str)
+                                        == Some("uncaught")
+                                })
+                            });
+
+                    handle.stop_on_exceptions.store(enabled, Ordering::Release);
+
                     io.respond_with_command(
                         request_seq,
                         &command,
@@ -204,7 +228,7 @@ impl Debug {
                         json!({"threads": [{"id": 1, "name": "main"}]}),
                     );
                 }
-                "stackTrace" | "scopes" | "variables" | "evaluate" => {
+                "stackTrace" | "scopes" | "variables" | "evaluate" | "setVariable" => {
                     if !initialized {
                         io.respond_with_command(request_seq, &command, false, json!({}));
                         continue;
@@ -213,20 +237,38 @@ impl Debug {
                     let request = match command.as_str() {
                         "stackTrace" => DebugRequest::StackTrace,
                         "scopes" => DebugRequest::Scopes {
-                            frame: args.get("frameId").and_then(Value::as_u64).unwrap_or(0)
-                                as usize,
+                            frame: args
+                                .get("frameId")
+                                .and_then(Value::as_u64)
+                                .unwrap_or_default() as usize,
                         },
                         "variables" => DebugRequest::Variables {
                             frame: args
                                 .get("variablesReference")
                                 .and_then(Value::as_u64)
-                                .unwrap_or(0) as usize,
+                                .unwrap_or_default() as usize,
                         },
-                        _ => DebugRequest::Evaluate {
+                        "evaluate" => DebugRequest::Evaluate {
                             expr: args
                                 .get("expression")
                                 .and_then(Value::as_str)
-                                .unwrap_or("")
+                                .unwrap_or_default()
+                                .to_string(),
+                        },
+                        _ => DebugRequest::SetVariable {
+                            frame: args
+                                .get("variablesReference")
+                                .and_then(Value::as_u64)
+                                .unwrap_or_default() as usize,
+                            name: args
+                                .get("name")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                            value: args
+                                .get("value")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
                                 .to_string(),
                         },
                     };
@@ -244,11 +286,13 @@ impl Debug {
                     }
                 }
                 "continue" | "next" | "stepIn" | "stepOut" => {
+                    let options = StepOptions::from(&args);
+
                     let cmd = match command.as_str() {
                         "continue" => DebugCommand::Continue,
-                        "next" => DebugCommand::StepOver,
-                        "stepIn" => DebugCommand::StepInto,
-                        _ => DebugCommand::StepOut,
+                        "next" => DebugCommand::StepOver(options),
+                        "stepIn" => DebugCommand::StepInto(options),
+                        _ => DebugCommand::StepOut(options),
                     };
 
                     let _ = handle.inbound.send(DebugInbound::Command(cmd));
@@ -279,7 +323,11 @@ impl Debug {
 
             while let Ok(msg) = handle.outbound.try_recv() {
                 match msg {
-                    DebugOutbound::Event(DebugEvent::Stopped { reason, location }) => {
+                    DebugOutbound::Event(DebugEvent::Stopped {
+                        reason,
+                        location,
+                        message,
+                    }) => {
                         let reason = match reason {
                             StopReason::Breakpoint => "breakpoint",
                             StopReason::Step => "step",
@@ -294,7 +342,8 @@ impl Debug {
                                 "reason": reason,
                                 "threadId": 1,
                                 "allThreadsStopped": true,
-                                "description": location.function,
+                                "description": message.as_deref().or(location.function.as_deref()),
+                                "text": message,
                             }),
                         );
                     }
@@ -313,9 +362,13 @@ impl Debug {
                     DebugOutbound::Event(DebugEvent::Terminated) => {
                         io.event("terminated", json!({}));
                     }
-                    DebugOutbound::Response { id, result } => {
+                    DebugOutbound::Response {
+                        id,
+                        success,
+                        result,
+                    } => {
                         if let Some(dap_seq) = pending.remove(&id) {
-                            io.respond(dap_seq, true, result);
+                            io.respond(dap_seq, success, result);
                         }
                     }
                 }
@@ -350,28 +403,36 @@ impl Debug {
             .get("source")
             .and_then(|s| s.get("path"))
             .and_then(Value::as_str)
-            .unwrap_or("")
+            .unwrap_or_default()
             .to_string();
 
-        let lines: Vec<u64> = args
+        let breakpoints: Vec<(u64, Option<String>, Option<String>)> = args
             .get("breakpoints")
             .and_then(Value::as_array)
             .map(|bps| {
                 bps.iter()
-                    .filter_map(|b| b.get("line").and_then(Value::as_u64))
+                    .filter_map(|b| {
+                        let line = b.get("line").and_then(Value::as_u64)?;
+
+                        let condition = b
+                            .get("condition")
+                            .and_then(Value::as_str)
+                            .map(str::to_string);
+
+                        let log_message = b
+                            .get("logMessage")
+                            .and_then(Value::as_str)
+                            .map(str::to_string);
+
+                        Some((line, condition, log_message))
+                    })
                     .collect()
             })
             .unwrap_or_default();
 
         let text = std::fs::read_to_string(&source_path).unwrap_or_default();
-        let mut offsets = Vec::new();
-        let mut line_starts: Vec<(u64, usize)> = vec![(1, 0)];
-
-        for (idx, ch) in text.chars().enumerate() {
-            if ch == '\n' {
-                line_starts.push(((line_starts.len() + 1) as u64, idx + 1));
-            }
-        }
+        let source_text = SourceText::new(&text);
+        let mut resolved = Vec::new();
 
         let canon =
             std::fs::canonicalize(&source_path).unwrap_or_else(|_| PathBuf::from(&source_path));
@@ -384,17 +445,19 @@ impl Debug {
         let key = Ustr::from(source_path.as_str());
         let mut results = Vec::new();
 
-        for want in &lines {
-            let Some(&(_, start)) = line_starts.iter().find(|(l, _)| l == want) else {
+        for (want, condition, log_message) in &breakpoints {
+            let Some(start) = usize::try_from(*want)
+                .ok()
+                .and_then(|line| source_text.offset_of_line(line))
+            else {
                 results.push(json!({"verified": false, "line": want}));
                 continue;
             };
 
-            let offset = text
-                .chars()
-                .skip(start)
-                .position(|c| !c.is_whitespace())
-                .map(|p| start + p)
+            let offset = text[start..]
+                .char_indices()
+                .find(|(_, c)| !c.is_whitespace())
+                .map(|(idx, _)| start + idx)
                 .unwrap_or(start);
 
             let verified = registry.functions.values().any(|func| {
@@ -407,7 +470,12 @@ impl Debug {
                     })
             });
 
-            offsets.push(offset);
+            resolved.push(Breakpoint {
+                offset,
+                condition: condition.clone(),
+                log_message: log_message.clone(),
+            });
+
             results.push(json!({"verified": verified, "line": want}));
         }
 
@@ -430,20 +498,20 @@ impl Debug {
             }
         }
 
-        let mut sorted = offsets;
-        sorted.sort_unstable();
-        sorted.dedup();
+        resolved.sort_by_key(|breakpoint| breakpoint.offset);
+        resolved.dedup_by(|a, b| a.offset == b.offset);
 
+        let source = Arc::new(source_text);
         for k in &keys {
             if let Ok(mut map) = handle.breakpoints.lock() {
                 map.remove(k);
-                if !sorted.is_empty() {
-                    map.insert(*k, sorted.clone());
+                if !resolved.is_empty() {
+                    map.insert(*k, resolved.clone());
                 }
             }
 
             if let Ok(mut sources) = handle.sources.lock() {
-                sources.insert(*k, Arc::new(SourceText::new(&text)));
+                sources.insert(*k, source.clone());
             }
         }
 

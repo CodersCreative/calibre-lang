@@ -478,6 +478,24 @@ impl VM {
     }
 
     #[inline(always)]
+    pub(crate) fn set_reg_value_in_frame(
+        &mut self,
+        frame_idx: usize,
+        reg: Reg,
+        value: RuntimeValue,
+    ) -> Option<RuntimeValue> {
+        let frame = self.frames.get(frame_idx)?;
+        let idx = reg as usize;
+
+        if idx >= frame.reg_count {
+            return None;
+        }
+
+        let pos = frame.reg_start + idx;
+        Some(std::mem::replace(&mut self.reg_arena[pos], value))
+    }
+
+    #[inline(always)]
     #[allow(unused)]
     pub(crate) fn take_reg_value_in_frame(&mut self, frame_idx: usize, reg: Reg) -> RuntimeValue {
         if let Some(frame) = self.frames.get(frame_idx)
