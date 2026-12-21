@@ -231,6 +231,11 @@ impl CalibreLanguageServer {
         router.event(Self::on_diagnostics_debounce_elapsed);
         router.event(Self::on_diagnostics_ready);
 
+        router.unhandled_notification(|_, notif| {
+            tracing::debug!(method = %notif.method, "ignoring unhandled notification");
+            ControlFlow::Continue(())
+        });
+
         router
     }
 }
