@@ -471,12 +471,14 @@ impl RunSource {
             if self.backtrace {
                 eprintln!("{}", vm.format_backtrace());
             }
+
             calibre_frontend::diagnostics::emit_error(
                 &self.path,
                 &self.contents,
                 format!("Missing @init fn or {} fn", entry_name),
                 None,
             );
+
             return Err("runtime error".into());
         }
 
@@ -531,6 +533,7 @@ impl RunSource {
                 "VM - elapsed {}ms",
                 start.elapsed().saturating_sub(vm_begin).as_millis()
             );
+
             println!("Finished - elapsed {}ms", start.elapsed().as_millis());
         }
 
@@ -540,9 +543,11 @@ impl RunSource {
             let output_path = self
                 .profiling_output
                 .unwrap_or_else(|| PathBuf::from("calibre.folded"));
+
             fs::write(&output_path, folded_stacks)
                 .await
                 .map_err(|e| format!("Failed to write profiling output: {}", e))?;
+
             println!("Profiling data written to {}", output_path.display());
         }
 

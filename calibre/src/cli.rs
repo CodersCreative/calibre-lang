@@ -107,6 +107,17 @@ pub enum Commands {
         #[arg(last = true)]
         program_args: Vec<String>,
     },
+    Debug {
+        path: Option<String>,
+        #[arg(last = true)]
+        program_args: Vec<String>,
+        #[arg(long)]
+        no_std: Option<bool>,
+        #[arg(long, default_value_t = false)]
+        no_type_check: bool,
+        #[arg(long, default_value_t = false)]
+        stop_on_entry: bool,
+    },
     Clear,
     Test {
         path: Option<String>,

@@ -1,0 +1,553 @@
+use crate::commands::utils::package_metadata_from_project;
+use calibre::{CalibreArtifacts, CalibreEngine, PackagedProgramBlob};
+use calibre_bytecode::VMRegistry;
+use calibre_frontend::config::ProjectContext;
+use calibre_vm::{
+    VM,
+    config::VMConfig,
+    debug::{
+        DebugCommand, DebugEvent, DebugInbound, DebugOutbound, DebugRequest, DebugSession,
+        DebugSessionHandle, SourceText, StopReason,
+    },
+};
+use derive_builder::Builder;
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    error::Error,
+    io::{BufRead, BufReader, Read, Write},
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
+};
+use ustr::Ustr;
+
+#[derive(Builder, Debug)]
+pub struct Debug {
+    pub path: Option<String>,
+    pub program_args: Vec<String>,
+    pub no_std: Option<bool>,
+    pub no_type_check: bool,
+    pub stop_on_entry: bool,
+}
+
+impl Debug {
+    pub async fn execute(self) -> Result<(), Box<dyn Error>> {
+        let path = self
+            .path
+            .clone()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("main.cal"));
+
+        let contents = std::fs::read_to_string(&path)?;
+        let project = ProjectContext::load(&path).ok().flatten();
+
+        let mut engine = CalibreEngine::default()
+            .with_source_path(path.clone())
+            .with_included(PackagedProgramBlob::load(project.as_ref()));
+
+        if let Some(metadata) = package_metadata_from_project(project.as_ref()) {
+            engine = engine.with_package_metadata(metadata);
+        }
+
+        if let Some(dir) = project.as_ref().map(|p| p.root.clone()) {
+            engine = engine.with_cache_dir(dir.join("target").join("calibre"));
+        }
+
+        if let Some(no_std) = self.no_std {
+            engine = engine.with_no_std(no_std);
+        }
+
+        engine = engine.with_type_check(!self.no_type_check);
+
+        let artifacts = CalibreArtifacts::compile_and_output_errors(
+            &engine,
+            &path,
+            false,
+            true,
+            contents.clone(),
+            false,
+            false,
+        )?;
+
+        let (session, handle) = DebugSession::new();
+
+        {
+            let sources = handle.sources.clone();
+            let text = contents.clone();
+            let key = Ustr::from(path.to_string_lossy().as_ref());
+
+            if let Ok(mut map) = sources.lock() {
+                map.insert(key, Arc::new(SourceText::new(&text)));
+            }
+        }
+
+        let mut vm = VM::new(
+            VMRegistry::from(artifacts.lir.data.clone()),
+            artifacts.mappings.clone(),
+            project.as_ref().map(VMConfig::from).unwrap_or_default(),
+        );
+
+        vm.set_source_file_override(&path);
+
+        vm.set_program_args(
+            self.program_args
+                .iter()
+                .map(|x| Ustr::from(x.as_str()))
+                .collect(),
+        );
+
+        vm.suppress_output = true;
+        vm.debugger = Some(session);
+
+        let registry = vm.registry.clone();
+        let init_functions = artifacts.init_functions.clone();
+        let entry_name = artifacts.entry_name.clone();
+
+        let (done_tx, done_rx) = mpsc::channel::<Option<String>>();
+        let finished = Arc::new(AtomicBool::new(false));
+        let finished_worker = finished.clone();
+
+        thread::Builder::new()
+            .name("calibre-dap".into())
+            .stack_size(128 * 1024 * 1024)
+            .spawn(move || {
+                let mut last_err = None;
+                for (_, func_name) in init_functions {
+                    if let Some(func) = vm.registry.functions.get(&func_name).cloned()
+                        && let Err(err) = vm.run(func.as_ref(), Vec::new())
+                    {
+                        last_err = Some(err.to_string());
+                        break;
+                    }
+                }
+
+                if last_err.is_none() && !vm.registry.functions.contains_key(&entry_name) {
+                    last_err = Some(format!("missing entry point {}", entry_name));
+                }
+
+                let _ = done_tx.send(last_err);
+                finished_worker.store(true, Ordering::Release);
+            })?;
+
+        let mut io = DapIo::default();
+        // dap seq -> request id
+        let mut pending: HashMap<u64, u64> = HashMap::new();
+        let mut seq = 0;
+        let mut initialized = false;
+
+        while let Some(msg) = io.read_message()? {
+            if msg.get("type").and_then(Value::as_str) != Some("request") {
+                continue;
+            }
+
+            seq += 1;
+            let request_seq = msg.get("seq").and_then(Value::as_u64).unwrap_or(0);
+
+            let command = msg
+                .get("command")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+
+            let args = msg.get("arguments").cloned().unwrap_or(json!({}));
+
+            match command.as_str() {
+                "initialize" => {
+                    io.respond_with_command(
+                        request_seq,
+                        &command,
+                        true,
+                        json!({
+                            "supportsConfigurationDoneRequest": true,
+                            "supportsEvaluateForHovers": false,
+                            "supportsStepBack": false,
+                            "supportsSetVariable": false,
+                            "supportsConditionalBreakpoints": false,
+                            "supportsLogPoints": false,
+                            "exceptionBreakpointFilters": [],
+                        }),
+                    );
+                    initialized = true;
+                }
+                "launch" | "attach" => {
+                    io.respond_with_command(request_seq, &command, true, json!({}));
+                    io.event("initialized", json!({}));
+                }
+                "setBreakpoints" => {
+                    let body = self.set_breakpoints(&handle, &registry, &args);
+                    io.respond_with_command(request_seq, &command, true, body);
+                }
+                "setFunctionBreakpoints" | "setExceptionBreakpoints" => {
+                    io.respond_with_command(
+                        request_seq,
+                        &command,
+                        true,
+                        json!({"breakpoints": []}),
+                    );
+                }
+                "configurationDone" => {
+                    io.respond_with_command(request_seq, &command, true, json!({}));
+                    if self.stop_on_entry {
+                        handle.pause.store(true, Ordering::Release);
+                    }
+                }
+                "threads" => {
+                    io.respond_with_command(
+                        request_seq,
+                        &command,
+                        true,
+                        json!({"threads": [{"id": 1, "name": "main"}]}),
+                    );
+                }
+                "stackTrace" | "scopes" | "variables" | "evaluate" => {
+                    if !initialized {
+                        io.respond_with_command(request_seq, &command, false, json!({}));
+                        continue;
+                    }
+
+                    let request = match command.as_str() {
+                        "stackTrace" => DebugRequest::StackTrace,
+                        "scopes" => DebugRequest::Scopes {
+                            frame: args.get("frameId").and_then(Value::as_u64).unwrap_or(0)
+                                as usize,
+                        },
+                        "variables" => DebugRequest::Variables {
+                            frame: args
+                                .get("variablesReference")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(0) as usize,
+                        },
+                        _ => DebugRequest::Evaluate {
+                            expr: args
+                                .get("expression")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                        },
+                    };
+
+                    let id = seq;
+                    pending.insert(id, request_seq);
+
+                    if handle
+                        .inbound
+                        .send(DebugInbound::Request { id, request })
+                        .is_err()
+                    {
+                        pending.remove(&id);
+                        io.respond_with_command(request_seq, &command, false, json!({}));
+                    }
+                }
+                "continue" | "next" | "stepIn" | "stepOut" => {
+                    let cmd = match command.as_str() {
+                        "continue" => DebugCommand::Continue,
+                        "next" => DebugCommand::StepOver,
+                        "stepIn" => DebugCommand::StepInto,
+                        _ => DebugCommand::StepOut,
+                    };
+
+                    let _ = handle.inbound.send(DebugInbound::Command(cmd));
+
+                    io.respond_with_command(
+                        request_seq,
+                        &command,
+                        true,
+                        json!({"allThreadsContinued": true}),
+                    );
+                }
+                "pause" => {
+                    handle.pause.store(true, Ordering::Release);
+                    io.respond_with_command(request_seq, &command, true, json!({}));
+                }
+                "disconnect" | "terminate" => {
+                    let _ = handle
+                        .inbound
+                        .send(DebugInbound::Command(DebugCommand::Disconnect));
+                    io.respond_with_command(request_seq, &command, true, json!({}));
+                    io.event("terminated", json!({}));
+                    break;
+                }
+                _ => {
+                    io.respond_with_command(request_seq, &command, false, json!({}));
+                }
+            }
+
+            while let Ok(msg) = handle.outbound.try_recv() {
+                match msg {
+                    DebugOutbound::Event(DebugEvent::Stopped { reason, location }) => {
+                        let reason = match reason {
+                            StopReason::Breakpoint => "breakpoint",
+                            StopReason::Step => "step",
+                            StopReason::Pause => "pause",
+                            StopReason::Entry => "entry",
+                            StopReason::Exception => "exception",
+                        };
+
+                        io.event(
+                            "stopped",
+                            json!({
+                                "reason": reason,
+                                "threadId": 1,
+                                "allThreadsStopped": true,
+                                "description": location.function,
+                            }),
+                        );
+                    }
+                    DebugOutbound::Event(DebugEvent::Continued) => {
+                        io.event(
+                            "continued",
+                            json!({"threadId": 1, "allThreadsContinued": true}),
+                        );
+                    }
+                    DebugOutbound::Event(DebugEvent::Output(text)) => {
+                        io.event(
+                            "output",
+                            json!({"category": "stdout", "output": text + "\n"}),
+                        );
+                    }
+                    DebugOutbound::Event(DebugEvent::Terminated) => {
+                        io.event("terminated", json!({}));
+                    }
+                    DebugOutbound::Response { id, result } => {
+                        if let Some(dap_seq) = pending.remove(&id) {
+                            io.respond(dap_seq, true, result);
+                        }
+                    }
+                }
+            }
+
+            if finished.load(Ordering::Acquire)
+                && let Ok(err) = done_rx.try_recv()
+            {
+                if let Some(err) = err {
+                    io.event(
+                        "output",
+                        json!({"category": "stderr", "output": err + "\n"}),
+                    );
+                }
+
+                io.event("terminated", json!({}));
+                io.event("exited", json!({"exitCode": 0}));
+                break;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn set_breakpoints(
+        &self,
+        handle: &DebugSessionHandle,
+        registry: &VMRegistry,
+        args: &Value,
+    ) -> Value {
+        let source_path = args
+            .get("source")
+            .and_then(|s| s.get("path"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+
+        let lines: Vec<u64> = args
+            .get("breakpoints")
+            .and_then(Value::as_array)
+            .map(|bps| {
+                bps.iter()
+                    .filter_map(|b| b.get("line").and_then(Value::as_u64))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let text = std::fs::read_to_string(&source_path).unwrap_or_default();
+        let mut offsets = Vec::new();
+        let mut line_starts: Vec<(u64, usize)> = vec![(1, 0)];
+
+        for (idx, ch) in text.chars().enumerate() {
+            if ch == '\n' {
+                line_starts.push(((line_starts.len() + 1) as u64, idx + 1));
+            }
+        }
+
+        let canon =
+            std::fs::canonicalize(&source_path).unwrap_or_else(|_| PathBuf::from(&source_path));
+
+        let is_same_file = |f: Ustr| {
+            let p = PathBuf::from(f.as_str());
+            std::fs::canonicalize(&p).unwrap_or(p) == canon
+        };
+
+        let key = Ustr::from(source_path.as_str());
+        let mut results = Vec::new();
+
+        for want in &lines {
+            let Some(&(_, start)) = line_starts.iter().find(|(l, _)| l == want) else {
+                results.push(json!({"verified": false, "line": want}));
+                continue;
+            };
+
+            let offset = text
+                .chars()
+                .skip(start)
+                .position(|c| !c.is_whitespace())
+                .map(|p| start + p)
+                .unwrap_or(start);
+
+            let verified = registry.functions.values().any(|func| {
+                func.source_file.is_some_and(is_same_file)
+                    && func.blocks.iter().flatten().any(|block| {
+                        block
+                            .instruction_spans
+                            .iter()
+                            .any(|span| span.from <= offset && offset < span.to.max(span.from + 1))
+                    })
+            });
+
+            offsets.push(offset);
+            results.push(json!({"verified": verified, "line": want}));
+        }
+
+        let mut keys: Vec<Ustr> = vec![key];
+        for func in registry.functions.values() {
+            if let Some(sf) = func.source_file
+                && is_same_file(sf)
+                && !keys.contains(&sf)
+            {
+                keys.push(sf);
+            }
+        }
+
+        for g in registry.globals.values() {
+            if let Some(sf) = g.source_file
+                && is_same_file(sf)
+                && !keys.contains(&sf)
+            {
+                keys.push(sf);
+            }
+        }
+
+        let mut sorted = offsets;
+        sorted.sort_unstable();
+        sorted.dedup();
+
+        for k in &keys {
+            if let Ok(mut map) = handle.breakpoints.lock() {
+                map.remove(k);
+                if !sorted.is_empty() {
+                    map.insert(*k, sorted.clone());
+                }
+            }
+
+            if let Ok(mut sources) = handle.sources.lock() {
+                sources.insert(*k, Arc::new(SourceText::new(&text)));
+            }
+        }
+
+        json!({"breakpoints": results})
+    }
+}
+
+struct DapIo {
+    reader: BufReader<std::io::Stdin>,
+    writer: std::io::Stdout,
+    seq: u64,
+}
+
+impl Default for DapIo {
+    fn default() -> Self {
+        Self {
+            reader: BufReader::new(std::io::stdin()),
+            writer: std::io::stdout(),
+            seq: 0,
+        }
+    }
+}
+
+impl DapIo {
+    fn read_message(&mut self) -> std::io::Result<Option<Value>> {
+        let mut content_length = None;
+
+        loop {
+            let mut line = String::new();
+
+            if self.reader.read_line(&mut line)? == 0 {
+                return Ok(None);
+            }
+
+            let line = line.trim_end();
+
+            if line.is_empty() {
+                break;
+            }
+
+            if let Some((name, value)) = line.split_once(':')
+                && name.trim().eq_ignore_ascii_case("content-length")
+            {
+                content_length = value.trim().parse::<usize>().ok();
+            }
+        }
+
+        let Some(len) = content_length else {
+            return Ok(None);
+        };
+
+        let mut buf = vec![0u8; len];
+        self.reader.read_exact(&mut buf)?;
+        Ok(serde_json::from_slice(&buf).ok())
+    }
+
+    fn send(&mut self, msg: Value) {
+        let body = serde_json::to_vec(&msg).unwrap_or_default();
+
+        let _ = write!(self.writer, "Content-Length: {}\r\n\r\n", body.len());
+
+        let _ = self.writer.write_all(&body);
+        let _ = self.writer.flush();
+    }
+
+    fn respond_with_command(
+        &mut self,
+        request_seq: u64,
+        command: &str,
+        success: bool,
+        body: Value,
+    ) {
+        self.seq += 1;
+
+        self.send(json!({
+            "seq": self.seq,
+            "type": "response",
+            "request_seq": request_seq,
+            "success": success,
+            "command": command,
+            "body": body,
+        }));
+    }
+
+    fn respond(&mut self, request_seq: u64, success: bool, body: Value) {
+        self.seq += 1;
+
+        self.send(json!({
+            "seq": self.seq,
+            "type": "response",
+            "request_seq": request_seq,
+            "success": success,
+            "body": body,
+        }));
+    }
+
+    fn event(&mut self, event: &str, body: Value) {
+        self.seq += 1;
+
+        self.send(json!({
+            "seq": self.seq,
+            "type": "event",
+            "event": event,
+            "body": body,
+        }));
+    }
+}

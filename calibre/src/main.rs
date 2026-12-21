@@ -1,6 +1,14 @@
 use crate::commands::{
-    bench::BenchmarksBuilder, build::BuildBuilder, check::CheckBuilder, clear::Clear,
-    get::GetBuilder, new::NewBuilder, package::PackageBuilder, repl::Repl, run::RunBuilder,
+    bench::BenchmarksBuilder,
+    build::BuildBuilder,
+    check::CheckBuilder,
+    clear::Clear,
+    debug::DebugBuilder,
+    get::GetBuilder,
+    new::NewBuilder,
+    package::PackageBuilder,
+    repl::Repl,
+    run::RunBuilder,
     test::TestingBuilder,
 };
 use clap::Parser;
@@ -139,6 +147,23 @@ fn main() -> Result<(), Box<dyn Error>> {
                     .profiling(profile)
                     .profiling_output(profile_output)
                     .backtrace(args.backtrace)
+                    .build()?
+                    .execute()
+                    .await
+            }
+            Some(Commands::Debug {
+                path,
+                program_args,
+                no_std,
+                no_type_check,
+                stop_on_entry,
+            }) => {
+                DebugBuilder::default()
+                    .path(path)
+                    .program_args(program_args)
+                    .no_std(no_std)
+                    .no_type_check(no_type_check)
+                    .stop_on_entry(stop_on_entry)
                     .build()?
                     .execute()
                     .await

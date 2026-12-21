@@ -2,6 +2,7 @@ pub mod bench;
 pub mod build;
 pub mod check;
 pub mod clear;
+pub mod debug;
 pub mod get;
 pub mod new;
 pub mod package;
