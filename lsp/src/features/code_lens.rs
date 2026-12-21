@@ -1,18 +1,13 @@
+use super::commands::{CMD_RUN, CMD_RUN_BENCH, CMD_RUN_TEST};
 use super::*;
 use async_lsp::lsp_types::{CodeLens, Command};
-use serde_json::json;
+use calibre_parser::ast::nodes::{AstNode, AstNodeType};
+use serde_json::{Value, json};
 
-const CMD_RUN: &str = "calibre TODO";
-const CMD_RUN_TEST: &str = "calibre TODO";
-const CMD_RUN_BENCH: &str = "calibre TODO";
-
-fn lens(uri: &Url, line: u32, line_len: u32, title: &str, command: &str) -> CodeLens {
+fn lens(line: u32, line_len: u32, title: &str, command: &str, arguments: Vec<Value>) -> CodeLens {
     CodeLens {
         range: Range {
-            start: Position {
-                line,
-                character: 0,
-            },
+            start: Position { line, character: 0 },
             end: Position {
                 line,
                 character: line_len,
@@ -21,69 +16,121 @@ fn lens(uri: &Url, line: u32, line_len: u32, title: &str, command: &str) -> Code
         command: Some(Command {
             title: title.to_string(),
             command: command.to_string(),
-            arguments: Some(vec![json!(uri.as_str()), json!(line + 1)]),
+            arguments: Some(arguments),
         }),
         data: None,
     }
 }
 
-fn is_test(line: &str) -> bool {
-    line.starts_with("test ")
-        || line.starts_with("test\"")
+fn run_arguments(uri: &Url) -> Vec<Value> {
+    vec![json!(uri.as_str())]
 }
 
-fn is_main(line: &str) -> bool {
-    line.starts_with("const main")
-        || line.starts_with("let main")
+fn test_arguments(uri: &Url, name: &str) -> Vec<Value> {
+    vec![json!(uri.as_str()), json!(name)]
+}
+
+fn lens_for_offset(
+    text: &str,
+    offset: usize,
+    title: &str,
+    command: &str,
+    arguments: Vec<Value>,
+) -> CodeLens {
+    let offset = offset.min(text.len());
+
+    let line = text
+        .get(..offset)
+        .unwrap_or(text)
+        .bytes()
+        .filter(|byte| *byte == b'\n')
+        .count() as u32;
+
+    lens(
+        line,
+        text.lines()
+            .nth(line as usize)
+            .map(|line| line.chars().count() as u32)
+            .unwrap_or(0),
+        title,
+        command,
+        arguments,
+    )
 }
 
 impl CalibreLanguageServer {
-    pub(super) fn code_lenses_for_text(uri: &Url, text: &str) -> Vec<CodeLens> {
+    pub fn get_code_lenses(uri: &Url, text: &str) -> Vec<CodeLens> {
+        let mut parser = Parser::default();
+        if let Some(path) = Self::path_from_url(uri) {
+            parser.set_source_path(Some(path));
+        }
+
+        let ast = parser.produce_ast(text);
+
+        let AstNodeType::ScopeDeclaration(scope) = &ast.node_type else {
+            return Vec::new();
+        };
+
         let mut lenses = Vec::new();
-        let mut bench_pending = false;
 
-        for (i, raw) in text.lines().enumerate() {
-            let i = i as u32;
-            let trimmed = raw.trim();
-            let line_len = raw.chars().count() as u32;
+        for node in &scope.body {
+            let mut tags = Vec::new();
+            let mut current: &AstNode = node;
 
-            if trimmed.starts_with("//") || trimmed.is_empty() {
-                if trimmed.is_empty() {
-                    bench_pending = false;
+            while let AstNodeType::Tag(tag) = &current.node_type {
+                tags.push(tag);
+                current = &*tag.node;
+            }
+
+            for tag in &tags {
+                let (title, command) = match tag.tag.text.as_str() {
+                    "init" => ("Run @init", CMD_RUN),
+                    "fin" => ("Run @fin", CMD_RUN),
+                    _ => continue,
+                };
+
+                lenses.push(lens_for_offset(
+                    text,
+                    tag.tag.span.from,
+                    title,
+                    command,
+                    run_arguments(uri),
+                ));
+            }
+
+            match &current.node_type {
+                AstNodeType::TestDeclaration(test) => {
+                    let is_bench = tags.iter().any(|tag| tag.tag.text == "bench");
+                    let (title, command) = if is_bench {
+                        ("Run Benchmark", CMD_RUN_BENCH)
+                    } else {
+                        ("Run Test", CMD_RUN_TEST)
+                    };
+
+                    lenses.push(lens_for_offset(
+                        text,
+                        current.span.from,
+                        title,
+                        command,
+                        test_arguments(uri, &test.identifier.text),
+                    ));
                 }
-                continue;
-            }
-
-            if trimmed.starts_with("@bench") {
-                bench_pending = true;
-                continue;
-            }
-
-            if trimmed.starts_with("@init") {
-                lenses.push(lens(uri, i, line_len, "Run", CMD_RUN));
-                continue;
-            }
-
-            if trimmed.starts_with("@fin") {
-                lenses.push(lens(uri, i, line_len, "Run", CMD_RUN));
-                continue;
-            }
-
-            if is_test(trimmed) {
-                if bench_pending {
-                    lenses.push(lens(uri, i, line_len, "Run Benchmark", CMD_RUN_BENCH));
-                } else {
-                    lenses.push(lens(uri, i, line_len, "Run Test", CMD_RUN_TEST));
+                AstNodeType::VariableDeclaration(declaration)
+                    if declaration.identifier.text().as_str() == "main"
+                        && matches!(
+                            &declaration.value.node_type,
+                            AstNodeType::FunctionDeclaration(_)
+                        ) =>
+                {
+                    lenses.push(lens_for_offset(
+                        text,
+                        current.span.from,
+                        "Run",
+                        CMD_RUN,
+                        run_arguments(uri),
+                    ));
                 }
-
-                bench_pending = false;
-                continue;
-            }
-
-            bench_pending = false;
-
-            if is_main(trimmed) {
-                lenses.push(lens(uri, i, line_len, "Run", CMD_RUN));
+                _ => {}
             }
         }
 

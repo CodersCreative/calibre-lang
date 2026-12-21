@@ -40,6 +40,13 @@ impl LanguageServer for CalibreLanguageServer {
                 code_lens_provider: Some(CodeLensOptions {
                     resolve_provider: Some(false),
                 }),
+                execute_command_provider: Some(ExecuteCommandOptions {
+                    commands: commands::COMMANDS
+                        .iter()
+                        .map(|command| command.to_string())
+                        .collect(),
+                    ..ExecuteCommandOptions::default()
+                }),
                 ..ServerCapabilities::default()
             },
             server_info: Some(ServerInfo {
@@ -478,12 +485,17 @@ impl LanguageServer for CalibreLanguageServer {
                 return Ok(None);
             };
 
-            let lenses = smol::unblock(move || {
-                CalibreLanguageServer::code_lenses_for_text(&uri, &text)
-            })
-            .await;
+            let lenses =
+                smol::unblock(move || CalibreLanguageServer::get_code_lenses(&uri, &text)).await;
 
             Ok(Some(lenses))
         })
+    }
+
+    fn execute_command(
+        &mut self,
+        params: ExecuteCommandParams,
+    ) -> BoxFuture<'static, Result<Option<serde_json::Value>, Self::Error>> {
+        self.execute_calibre_command(params)
     }
 }

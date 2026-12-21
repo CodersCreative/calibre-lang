@@ -1,15 +1,7 @@
 use crate::commands::{
-    bench::BenchmarksBuilder,
-    build::BuildBuilder,
-    check::CheckBuilder,
-    clear::Clear,
-    debug::DebugBuilder,
-    get::GetBuilder,
-    new::NewBuilder,
-    package::PackageBuilder,
-    repl::Repl,
-    run::RunBuilder,
-    test::TestingBuilder,
+    bench::BenchmarksBuilder, build::BuildBuilder, check::CheckBuilder, clear::Clear,
+    debug::DebugBuilder, get::GetBuilder, new::NewBuilder, package::PackageBuilder, repl::Repl,
+    run::RunBuilder, test::TestingBuilder,
 };
 use clap::Parser;
 use cli::{Args, Commands};

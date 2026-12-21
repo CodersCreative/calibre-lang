@@ -150,6 +150,29 @@ impl CalibreLanguageServer {
         offset.saturating_add(Self::char_to_byte_idx(line, position.character))
     }
 
+    pub(super) fn replace_range(
+        text: &str,
+        start: usize,
+        end: usize,
+        replacement: &str,
+    ) -> Option<String> {
+        if start > end || end > text.len() {
+            return None;
+        }
+
+        let mut out = String::with_capacity(
+            text.len()
+                .saturating_sub(end.saturating_sub(start))
+                .saturating_add(replacement.len()),
+        );
+
+        out.push_str(&text[..start]);
+        out.push_str(replacement);
+        out.push_str(&text[end..]);
+
+        Some(out)
+    }
+
     pub(super) fn apply_incremental_change(
         original_text: &str,
         change: &TextDocumentContentChangeEvent,
@@ -161,21 +184,8 @@ impl CalibreLanguageServer {
         let start = Self::position_to_offset(original_text, range.start);
         let end = Self::position_to_offset(original_text, range.end);
 
-        if start > end || end > original_text.len() {
-            return original_text.to_string();
-        }
-
-        let mut updated = String::with_capacity(
-            original_text
-                .len()
-                .saturating_sub(end.saturating_sub(start))
-                .saturating_add(change.text.len()),
-        );
-
-        updated.push_str(&original_text[..start]);
-        updated.push_str(&change.text);
-        updated.push_str(&original_text[end..]);
-        updated
+        Self::replace_range(original_text, start, end, &change.text)
+            .unwrap_or_else(|| original_text.to_string())
     }
 
     pub(super) fn upsert_document(

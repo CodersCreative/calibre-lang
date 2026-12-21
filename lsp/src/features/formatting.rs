@@ -15,21 +15,6 @@ impl CalibreLanguageServer {
         let start = Self::position_to_offset(contents, range.start);
         let end = Self::position_to_offset(contents, range.end);
 
-        if start > end || end > contents.len() {
-            return None;
-        }
-
-        let mut out = String::with_capacity(
-            contents
-                .len()
-                .saturating_sub(end.saturating_sub(start))
-                .saturating_add(replacement.len()),
-        );
-
-        out.push_str(&contents[..start]);
-        out.push_str(replacement);
-        out.push_str(&contents[end..]);
-
-        Some(out)
+        Self::replace_range(contents, start, end, replacement)
     }
 }
