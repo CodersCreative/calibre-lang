@@ -13,11 +13,15 @@ use calibre_parser::Span;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 use tracing::{debug, instrument};
-use ustr::UstrMap;
+use ustr::{Ustr, UstrMap};
 
 impl VMFunction {
     #[instrument(skip_all, fields(name = %name))]
-    pub(crate) fn from_global(name: VariableKey, blocks: Box<[Option<LirBlock>]>) -> Self {
+    pub(crate) fn from_global(
+        name: VariableKey,
+        blocks: Box<[Option<LirBlock>]>,
+        source_file: Option<Ustr>,
+    ) -> Self {
         debug!("lowering global to VM function");
         let func = LirFunction {
             name,
@@ -30,6 +34,7 @@ impl VMFunction {
             referenced_params: 0,
             captured_params: 0,
             memo_params: 0,
+            source_file,
         };
 
         let mut lower = FunctionLowering::new(func, true);
@@ -60,6 +65,7 @@ impl VMFunction {
             captured_params: 0,
             var_map: lower.var_map,
             mut_regs: lower.mut_regs,
+            source_file,
         }
     }
 }
@@ -142,6 +148,7 @@ impl FunctionLowering {
             captured_params: lower.func.captured_params,
             var_map: lower.var_map,
             mut_regs: lower.mut_regs,
+            source_file: lower.func.source_file,
         }
     }
 

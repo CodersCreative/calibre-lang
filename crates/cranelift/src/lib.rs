@@ -133,6 +133,7 @@ impl CompilerData {
                     referenced_params: 0,
                     captured_params: 0,
                     memo_params: 0,
+                    source_file: global.source_file,
                 },
             );
 
@@ -191,6 +192,7 @@ impl CompilerData {
                 referenced_params: 0,
                 captured_params: 0,
                 memo_params: 0,
+                source_file: None,
             };
 
             self.registry.functions.insert(name, func);

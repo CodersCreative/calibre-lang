@@ -173,6 +173,7 @@ impl LirLowering for MirScopeDecl {
                             data_type,
                             blocks: sub_lowerer.blocks.into_iter().map(Some).collect(),
                             mutable,
+                            source_file: env.source_file(self.scope_id),
                         },
                     );
                 }
@@ -278,6 +279,7 @@ impl LirLowering for MirFunction {
                 captured_params,
                 memo_params,
                 memo: self.memo,
+                source_file: env.source_file(self.scope_id),
             },
         );
 

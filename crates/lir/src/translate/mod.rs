@@ -157,6 +157,7 @@ impl<'a> LirEnvironment<'a> {
                     data_type: MirDataType::Dynamic,
                     blocks,
                     mutable: false,
+                    source_file: None,
                 },
             );
         }

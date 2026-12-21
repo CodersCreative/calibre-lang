@@ -215,6 +215,8 @@ pub struct VMGlobal {
     pub reg_count: Reg,
     pub entry: BlockId,
     pub block_map: FxHashMap<BlockId, usize>,
+    #[serde(default)]
+    pub source_file: Option<Ustr>,
 }
 
 impl Display for VMGlobal {
@@ -233,13 +235,14 @@ impl Display for VMGlobal {
 
 impl From<LirGlobal> for VMGlobal {
     fn from(value: LirGlobal) -> Self {
-        let func = VMFunction::from_global(value.name.clone(), value.blocks);
+        let func = VMFunction::from_global(value.name.clone(), value.blocks, value.source_file);
         Self {
             name: value.name.clone(),
             blocks: func.blocks,
             reg_count: func.reg_count,
             entry: func.entry,
             block_map: func.block_map,
+            source_file: value.source_file,
         }
     }
 }
@@ -290,6 +293,8 @@ pub struct VMFunction {
     pub var_map: Arc<FxHashMap<VariableKey, Reg>>,
     #[serde(default)]
     pub mut_regs: Arc<FxHashSet<Reg>>,
+    #[serde(default)]
+    pub source_file: Option<Ustr>,
 }
 
 impl Display for VMFunction {

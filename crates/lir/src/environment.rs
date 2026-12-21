@@ -209,6 +209,8 @@ pub struct LirGlobal {
     pub data_type: MirDataType,
     pub blocks: Box<[Option<LirBlock>]>,
     pub mutable: bool,
+    #[serde(default)]
+    pub source_file: Option<Ustr>,
 }
 
 impl Display for LirGlobal {
@@ -260,6 +262,8 @@ pub struct LirFunction {
     pub captured_params: usize,
     pub memo_params: usize,
     pub memo: bool,
+    #[serde(default)]
+    pub source_file: Option<Ustr>,
 }
 
 impl Display for LirFunction {
@@ -444,5 +448,13 @@ impl<'a> LirEnvironment<'a> {
 
     pub fn switch_to(&mut self, id: BlockId) {
         self.current_block = id;
+    }
+
+    pub fn source_file(&self, scope_id: ScopeId) -> Option<Ustr> {
+        self.env
+            .scoping
+            .scope_or_err(scope_id)
+            .ok()
+            .map(|scope| Ustr::from(&scope.path.to_string_lossy()))
     }
 }
