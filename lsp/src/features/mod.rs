@@ -1,5 +1,6 @@
 use super::*;
 
+mod code_lens;
 mod completion;
 mod core;
 mod diagnostics;

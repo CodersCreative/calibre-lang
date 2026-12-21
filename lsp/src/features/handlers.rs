@@ -37,6 +37,9 @@ impl LanguageServer for CalibreLanguageServer {
                 document_range_formatting_provider: Some(OneOf::Left(true)),
                 semantic_tokens_provider: None,
                 definition_provider: Some(OneOf::Left(true)),
+                code_lens_provider: Some(CodeLensOptions {
+                    resolve_provider: Some(false),
+                }),
                 ..ServerCapabilities::default()
             },
             server_info: Some(ServerInfo {
@@ -460,6 +463,27 @@ impl LanguageServer for CalibreLanguageServer {
             .await;
 
             Ok(edits)
+        })
+    }
+
+    fn code_lens(
+        &mut self,
+        params: CodeLensParams,
+    ) -> BoxFuture<'static, Result<Option<Vec<CodeLens>>, Self::Error>> {
+        let uri = params.text_document.uri;
+        let text = self.document_text_or_disk(&uri);
+
+        Box::pin(async move {
+            let Some(text) = text else {
+                return Ok(None);
+            };
+
+            let lenses = smol::unblock(move || {
+                CalibreLanguageServer::code_lenses_for_text(&uri, &text)
+            })
+            .await;
+
+            Ok(Some(lenses))
         })
     }
 }

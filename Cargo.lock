@@ -559,6 +559,7 @@ dependencies = [
  "clap",
  "futures",
  "mimalloc",
+ "serde_json",
  "smol",
  "tower",
  "tracing",
