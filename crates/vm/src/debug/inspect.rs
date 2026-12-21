@@ -144,40 +144,19 @@ impl DebugSession {
     fn evaluate(&self, vm: &mut VM, expr: &str) -> JsonValue {
         let expr = expr.trim();
 
-        for i in (0..vm.frames.len()).rev() {
-            let Some(frame) = vm.frames.get(i) else {
-                continue;
-            };
-
-            if let Some((_, reg)) = frame
-                .var_map
-                .iter()
-                .find(|(key, _)| key.name().as_str() == expr)
-            {
-                let value = vm.get_reg_value_in_frame(i, *reg).clone();
-                let value = vm.resolve_value_shallow(&value).unwrap_or(value);
-
-                return json!({
-                    "result": value.display(vm),
-                    "variablesReference": 0,
-                });
-            }
+        if expr.is_empty() {
+            return json!({"result": "", "variablesReference": 0});
         }
 
-        if let Some(value) = vm.variables.get(&VariableKey::from(expr)) {
-            let value = vm
-                .resolve_value_shallow(value)
-                .unwrap_or_else(|_| value.clone());
-
-            return json!({
+        match vm.evaluate_expr(expr) {
+            Ok(value) => json!({
                 "result": value.display(vm),
                 "variablesReference": 0,
-            });
+            }),
+            Err(error) => json!({
+                "result": format!("error: {error}"),
+                "variablesReference": 0,
+            }),
         }
-
-        json!({
-            "result": "null",
-            "variablesReference": 0,
-        })
     }
 }

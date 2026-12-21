@@ -20,7 +20,7 @@ impl VM {
                 .find(|(key, _)| key.name().as_str() == name || key.to_string() == name)
             {
                 let value = self.get_reg_value_in_frame(idx, *reg).clone();
-                
+
                 return self.resolve_value(value);
             }
         }
@@ -36,7 +36,6 @@ impl VM {
         // TODO Add more appropriate error type
         Err(RuntimeError::FunctionNotFound(name.to_string()))
     }
-
 
     pub(crate) fn resolve_function_by_name(
         &self,

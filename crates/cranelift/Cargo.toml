@@ -22,9 +22,9 @@ calibre-runtime = { workspace = true, features = ["ffi"] }
 rustc-hash = { workspace = true }
 serde_json = { workspace = true }
 ustr = { workspace = true }
-cranelift = "0.138"
-cranelift-module = "0.138"
-cranelift-native = "0.138"
-cranelift-object = "0.138"
-cranelift-jit = "0.138"
+cranelift = "0.139"
+cranelift-module = "0.139"
+cranelift-native = "0.139"
+cranelift-object = "0.139"
+cranelift-jit = "0.139"
 libc = "0"

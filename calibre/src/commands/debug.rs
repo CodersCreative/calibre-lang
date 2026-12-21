@@ -23,6 +23,7 @@ use std::{
         mpsc,
     },
     thread,
+    time::Duration,
 };
 use ustr::Ustr;
 
@@ -109,6 +110,7 @@ impl Debug {
         let entry_name = artifacts.entry_name.clone();
 
         let (done_tx, done_rx) = mpsc::channel::<Option<String>>();
+        let (start_tx, start_rx) = mpsc::channel::<()>();
         let finished = Arc::new(AtomicBool::new(false));
         let finished_worker = finished.clone();
 
@@ -116,7 +118,9 @@ impl Debug {
             .name("calibre-dap".into())
             .stack_size(128 * 1024 * 1024)
             .spawn(move || {
+                let _ = start_rx.recv();
                 let mut last_err = None;
+
                 for (_, func_name) in init_functions {
                     if let Some(func) = vm.registry.functions.get(&func_name).cloned()
                         && let Err(err) = vm.run(func.as_ref(), Vec::new())
@@ -134,190 +138,213 @@ impl Debug {
                 finished_worker.store(true, Ordering::Release);
             })?;
 
-        let mut io = DapIo::default();
         // dap seq -> request id
         let mut pending: HashMap<u64, u64> = HashMap::new();
         let mut seq = 0;
         let mut initialized = false;
 
-        while let Some(msg) = io.read_message()? {
-            if msg.get("type").and_then(Value::as_str) != Some("request") {
-                continue;
-            }
+        let mut reader = BufReader::new(std::io::stdin());
+        let (dap_tx, dap_rx) = mpsc::channel::<Option<Value>>();
 
-            seq += 1;
-            let request_seq = msg.get("seq").and_then(Value::as_u64).unwrap_or_default();
-
-            let command = msg
-                .get("command")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string();
-
-            let args = msg.get("arguments").cloned().unwrap_or(json!({}));
-
-            match command.as_str() {
-                "initialize" => {
-                    io.respond_with_command(
-                        request_seq,
-                        &command,
-                        true,
-                        json!({
-                            "supportsConfigurationDoneRequest": true,
-                            "supportsEvaluateForHovers": false,
-                            "supportsStepBack": false,
-                            "supportsSetVariable": true,
-                            "supportsConditionalBreakpoints": true,
-                            "supportsLogPoints": true,
-                            "exceptionBreakpointFilters": [{
-                                "filterId": "uncaught",
-                                "label": "Uncaught Exceptions",
-                                "default": true,
-                            }],
-                        }),
-                    );
-                    initialized = true;
+        thread::Builder::new()
+            .name("calibre-dap-stdin".into())
+            .spawn(move || {
+                while let Ok(Some(msg)) = DapIo::read_stdin(&mut reader) {
+                    if dap_tx.send(Some(msg)).is_err() {
+                        break;
+                    }
                 }
-                "launch" | "attach" => {
-                    io.respond_with_command(request_seq, &command, true, json!({}));
-                    io.event("initialized", json!({}));
-                }
-                "setBreakpoints" => {
-                    let body = self.set_breakpoints(&handle, &registry, &args);
-                    io.respond_with_command(request_seq, &command, true, body);
-                }
-                "setFunctionBreakpoints" => {
-                    io.respond_with_command(
-                        request_seq,
-                        &command,
-                        true,
-                        json!({"breakpoints": []}),
-                    );
-                }
-                "setExceptionBreakpoints" => {
-                    let enabled =
-                        args.get("filters")
-                            .and_then(Value::as_array)
-                            .is_some_and(|filters| {
-                                filters.iter().any(|filter| {
-                                    filter.get("filterId").and_then(Value::as_str)
-                                        == Some("uncaught")
-                                })
-                            });
 
-                    handle.stop_on_exceptions.store(enabled, Ordering::Release);
+                let _ = dap_tx.send(None);
+            })?;
 
-                    io.respond_with_command(
-                        request_seq,
-                        &command,
-                        true,
-                        json!({"breakpoints": []}),
-                    );
-                }
-                "configurationDone" => {
-                    io.respond_with_command(request_seq, &command, true, json!({}));
-                    if self.stop_on_entry {
+        let mut io = DapIo::new(dap_rx);
+
+        while let Some(read) = io.read_message()? {
+            if let DapRead::Message(msg) = read
+                && msg.get("type").and_then(Value::as_str) == Some("request")
+            {
+                seq += 1;
+                let request_seq = msg.get("seq").and_then(Value::as_u64).unwrap_or_default();
+
+                let command = msg
+                    .get("command")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+
+                let args = msg.get("arguments").cloned().unwrap_or(json!({}));
+
+                match command.as_str() {
+                    "initialize" => {
+                        io.respond_with_command(
+                            request_seq,
+                            &command,
+                            true,
+                            json!({
+                                "supportsConfigurationDoneRequest": true,
+                                "supportsEvaluateForHovers": false,
+                                "supportsStepBack": false,
+                                "supportsSetVariable": true,
+                                "supportsConditionalBreakpoints": true,
+                                "supportsLogPoints": true,
+                                "exceptionBreakpointFilters": [{
+                                    "filterId": "uncaught",
+                                    "label": "Uncaught Exceptions",
+                                    "default": true,
+                                }],
+                            }),
+                        );
+                        initialized = true;
+                    }
+                    "launch" | "attach" => {
+                        io.respond_with_command(request_seq, &command, true, json!({}));
+                        io.event("initialized", json!({}));
+                    }
+                    "setBreakpoints" => {
+                        let body = self.set_breakpoints(&handle, &registry, &args);
+                        io.respond_with_command(request_seq, &command, true, body);
+                    }
+                    "setFunctionBreakpoints" => {
+                        io.respond_with_command(
+                            request_seq,
+                            &command,
+                            true,
+                            json!({"breakpoints": []}),
+                        );
+                    }
+                    "setExceptionBreakpoints" => {
+                        let enabled =
+                            args.get("filters")
+                                .and_then(Value::as_array)
+                                .is_some_and(|filters| {
+                                    filters.iter().any(|filter| {
+                                        filter.get("filterId").and_then(Value::as_str)
+                                            == Some("uncaught")
+                                    })
+                                });
+
+                        handle.stop_on_exceptions.store(enabled, Ordering::Release);
+
+                        io.respond_with_command(
+                            request_seq,
+                            &command,
+                            true,
+                            json!({"breakpoints": []}),
+                        );
+                    }
+                    "configurationDone" => {
+                        io.respond_with_command(request_seq, &command, true, json!({}));
+
+                        if self.stop_on_entry {
+                            handle.pause.store(true, Ordering::Release);
+                        }
+
+                        let _ = start_tx.send(());
+                    }
+                    "threads" => {
+                        io.respond_with_command(
+                            request_seq,
+                            &command,
+                            true,
+                            json!({"threads": [{"id": 1, "name": "main"}]}),
+                        );
+                    }
+                    "stackTrace" | "scopes" | "variables" | "evaluate" | "setVariable" => {
+                        if !initialized {
+                            io.respond_with_command(request_seq, &command, false, json!({}));
+                        } else {
+                            let request = match command.as_str() {
+                                "stackTrace" => DebugRequest::StackTrace,
+                                "scopes" => DebugRequest::Scopes {
+                                    frame: args
+                                        .get("frameId")
+                                        .and_then(Value::as_u64)
+                                        .unwrap_or_default()
+                                        as usize,
+                                },
+                                "variables" => DebugRequest::Variables {
+                                    frame: args
+                                        .get("variablesReference")
+                                        .and_then(Value::as_u64)
+                                        .unwrap_or_default()
+                                        as usize,
+                                },
+                                "evaluate" => DebugRequest::Evaluate {
+                                    expr: args
+                                        .get("expression")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or_default()
+                                        .to_string(),
+                                },
+                                _ => DebugRequest::SetVariable {
+                                    frame: args
+                                        .get("variablesReference")
+                                        .and_then(Value::as_u64)
+                                        .unwrap_or_default()
+                                        as usize,
+                                    name: args
+                                        .get("name")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or_default()
+                                        .to_string(),
+                                    value: args
+                                        .get("value")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or_default()
+                                        .to_string(),
+                                },
+                            };
+
+                            let id = seq;
+                            pending.insert(id, request_seq);
+
+                            if handle
+                                .inbound
+                                .send(DebugInbound::Request { id, request })
+                                .is_err()
+                            {
+                                pending.remove(&id);
+                                io.respond_with_command(request_seq, &command, false, json!({}));
+                            }
+                        }
+                    }
+                    "continue" | "next" | "stepIn" | "stepOut" => {
+                        let options = StepOptions::from(&args);
+
+                        let cmd = match command.as_str() {
+                            "continue" => DebugCommand::Continue,
+                            "next" => DebugCommand::StepOver(options),
+                            "stepIn" => DebugCommand::StepInto(options),
+                            _ => DebugCommand::StepOut(options),
+                        };
+
+                        let _ = handle.inbound.send(DebugInbound::Command(cmd));
+
+                        io.respond_with_command(
+                            request_seq,
+                            &command,
+                            true,
+                            json!({"allThreadsContinued": true}),
+                        );
+                    }
+                    "pause" => {
                         handle.pause.store(true, Ordering::Release);
+                        io.respond_with_command(request_seq, &command, true, json!({}));
                     }
-                }
-                "threads" => {
-                    io.respond_with_command(
-                        request_seq,
-                        &command,
-                        true,
-                        json!({"threads": [{"id": 1, "name": "main"}]}),
-                    );
-                }
-                "stackTrace" | "scopes" | "variables" | "evaluate" | "setVariable" => {
-                    if !initialized {
-                        io.respond_with_command(request_seq, &command, false, json!({}));
-                        continue;
+                    "disconnect" | "terminate" => {
+                        let _ = handle
+                            .inbound
+                            .send(DebugInbound::Command(DebugCommand::Disconnect));
+
+                        io.respond_with_command(request_seq, &command, true, json!({}));
+                        io.event("terminated", json!({}));
+
+                        break;
                     }
-
-                    let request = match command.as_str() {
-                        "stackTrace" => DebugRequest::StackTrace,
-                        "scopes" => DebugRequest::Scopes {
-                            frame: args
-                                .get("frameId")
-                                .and_then(Value::as_u64)
-                                .unwrap_or_default() as usize,
-                        },
-                        "variables" => DebugRequest::Variables {
-                            frame: args
-                                .get("variablesReference")
-                                .and_then(Value::as_u64)
-                                .unwrap_or_default() as usize,
-                        },
-                        "evaluate" => DebugRequest::Evaluate {
-                            expr: args
-                                .get("expression")
-                                .and_then(Value::as_str)
-                                .unwrap_or_default()
-                                .to_string(),
-                        },
-                        _ => DebugRequest::SetVariable {
-                            frame: args
-                                .get("variablesReference")
-                                .and_then(Value::as_u64)
-                                .unwrap_or_default() as usize,
-                            name: args
-                                .get("name")
-                                .and_then(Value::as_str)
-                                .unwrap_or_default()
-                                .to_string(),
-                            value: args
-                                .get("value")
-                                .and_then(Value::as_str)
-                                .unwrap_or_default()
-                                .to_string(),
-                        },
-                    };
-
-                    let id = seq;
-                    pending.insert(id, request_seq);
-
-                    if handle
-                        .inbound
-                        .send(DebugInbound::Request { id, request })
-                        .is_err()
-                    {
-                        pending.remove(&id);
+                    _ => {
                         io.respond_with_command(request_seq, &command, false, json!({}));
                     }
-                }
-                "continue" | "next" | "stepIn" | "stepOut" => {
-                    let options = StepOptions::from(&args);
-
-                    let cmd = match command.as_str() {
-                        "continue" => DebugCommand::Continue,
-                        "next" => DebugCommand::StepOver(options),
-                        "stepIn" => DebugCommand::StepInto(options),
-                        _ => DebugCommand::StepOut(options),
-                    };
-
-                    let _ = handle.inbound.send(DebugInbound::Command(cmd));
-
-                    io.respond_with_command(
-                        request_seq,
-                        &command,
-                        true,
-                        json!({"allThreadsContinued": true}),
-                    );
-                }
-                "pause" => {
-                    handle.pause.store(true, Ordering::Release);
-                    io.respond_with_command(request_seq, &command, true, json!({}));
-                }
-                "disconnect" | "terminate" => {
-                    let _ = handle
-                        .inbound
-                        .send(DebugInbound::Command(DebugCommand::Disconnect));
-                    io.respond_with_command(request_seq, &command, true, json!({}));
-                    io.event("terminated", json!({}));
-                    break;
-                }
-                _ => {
-                    io.respond_with_command(request_seq, &command, false, json!({}));
                 }
             }
 
@@ -519,30 +546,33 @@ impl Debug {
     }
 }
 
+enum DapRead {
+    Message(Value),
+    Timeout,
+}
+
 struct DapIo {
-    reader: BufReader<std::io::Stdin>,
+    reader: mpsc::Receiver<Option<Value>>,
     writer: std::io::Stdout,
     seq: u64,
 }
 
-impl Default for DapIo {
-    fn default() -> Self {
+impl DapIo {
+    fn new(reader: mpsc::Receiver<Option<Value>>) -> Self {
         Self {
-            reader: BufReader::new(std::io::stdin()),
+            reader,
             writer: std::io::stdout(),
             seq: 0,
         }
     }
-}
 
-impl DapIo {
-    fn read_message(&mut self) -> std::io::Result<Option<Value>> {
+    fn read_stdin(reader: &mut BufReader<std::io::Stdin>) -> std::io::Result<Option<Value>> {
         let mut content_length = None;
 
         loop {
             let mut line = String::new();
 
-            if self.reader.read_line(&mut line)? == 0 {
+            if reader.read_line(&mut line)? == 0 {
                 return Ok(None);
             }
 
@@ -564,8 +594,17 @@ impl DapIo {
         };
 
         let mut buf = vec![0u8; len];
-        self.reader.read_exact(&mut buf)?;
+        reader.read_exact(&mut buf)?;
         Ok(serde_json::from_slice(&buf).ok())
+    }
+
+    fn read_message(&mut self) -> std::io::Result<Option<DapRead>> {
+        match self.reader.recv_timeout(Duration::from_millis(10)) {
+            Ok(Some(msg)) => Ok(Some(DapRead::Message(msg))),
+            Ok(None) => Ok(None),
+            Err(mpsc::RecvTimeoutError::Timeout) => Ok(Some(DapRead::Timeout)),
+            Err(mpsc::RecvTimeoutError::Disconnected) => Ok(None),
+        }
     }
 
     fn send(&mut self, msg: Value) {

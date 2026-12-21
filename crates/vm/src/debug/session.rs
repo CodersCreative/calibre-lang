@@ -1,4 +1,4 @@
-use super::expression::{format_log_message};
+use super::expression::format_log_message;
 use super::*;
 use crate::VM;
 use calibre_bytecode::VMBlock;

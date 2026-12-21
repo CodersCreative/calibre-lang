@@ -12,7 +12,10 @@ use crate::{
 use astro_float::{BigFloat, Consts, RoundingMode};
 use calibre_bytecode::{Reg, VMLiteral, VMMemberInfo, VMTypeInfo, VMTypeKind};
 use calibre_lir::{TypeImplKey, TypeKey, VariableKey, ast::BlockId};
-use calibre_parser::ast::{ObjectMap, idents::{IntLiteralType, ParsedIntLiteral}};
+use calibre_parser::ast::{
+    ObjectMap,
+    idents::{IntLiteralType, ParsedIntLiteral},
+};
 use dumpster::sync::Gc;
 use dumpster::{TraceWith, Visitor};
 use serde_json::Value as JsonValue;

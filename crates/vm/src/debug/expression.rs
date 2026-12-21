@@ -7,10 +7,7 @@ use crate::{
         operation::{binary, comparison},
     },
 };
-use calibre_parser::ast::{
-    binary::BinaryOperator,
-    comparison::ComparisonOperator,
-};
+use calibre_parser::ast::{binary::BinaryOperator, comparison::ComparisonOperator};
 use ustr::Ustr;
 
 impl VM {
@@ -346,7 +343,7 @@ impl ExprParser {
         let quote = self
             .pop()
             .ok_or_else(|| "unterminated string".to_string())?;
-        
+
         let mut out = String::new();
         let mut escaped = false;
 
