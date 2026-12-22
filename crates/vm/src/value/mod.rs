@@ -330,6 +330,7 @@ unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
         match self {
             RuntimeValue::Aggregate(_, map) => map.as_ref().accept(visitor),
             RuntimeValue::Enum(_, _, Some(x)) => x.accept(visitor),
+            RuntimeValue::GcRef(x) => x.accept(visitor),
             RuntimeValue::List(x) => x.accept(visitor),
             RuntimeValue::Option(Some(x)) => x.accept(visitor),
             RuntimeValue::Result(Ok(x)) => x.accept(visitor),

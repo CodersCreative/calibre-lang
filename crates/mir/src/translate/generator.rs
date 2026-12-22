@@ -10,14 +10,15 @@ use calibre_parser::{
     Span,
     ast::{
         comparison::BooleanOperator,
+        idents::PotentialDollarIdentifier,
         nodes::{
-            AstNode, AstNodeType,
+            AstNode, AstNodeType, VarType,
             binary::AstBoolean,
             conditionals::{AstIf, IfComparisonType},
             flow::AstContinue,
             functions::{AstFunction, FunctionHeader},
             generator::AstGenerator,
-            loops::AstLoop,
+            loops::{AstLoop, LoopType},
         },
         types::{ParserDataType, ParserInnerType},
     },
@@ -73,10 +74,30 @@ impl MirLowering for AstGenerator {
             loop_body_items.push(yield_node);
         }
 
+        let mut prelude = Vec::new();
+
+        let loop_type = match *self.loop_type {
+            LoopType::For(ident, value) => {
+                let iterable =
+                    PotentialDollarIdentifier::new(span, env.context.get_temp("gen_iter"));
+
+                prelude.push(AstNode::var_decl(
+                    span,
+                    iterable.clone(),
+                    VarType::Immutable,
+                    value,
+                    ParserDataType::auto(span),
+                ));
+
+                LoopType::For(ident, AstNode::identifier(span, &iterable))
+            }
+            x => x,
+        };
+
         let loop_node = AstNode::new(
             span,
             AstNodeType::LoopDeclaration(AstLoop {
-                loop_type: self.loop_type,
+                loop_type: Box::new(loop_type),
                 body: Box::new(AstNode::new_temp_scope(loop_body_items)),
                 until: self.until,
                 label: None,
@@ -96,7 +117,7 @@ impl MirLowering for AstGenerator {
                 },
             ));
 
-        AstNode::call(
+        let call = AstNode::call(
             span,
             AstNode::new(
                 span,
@@ -109,8 +130,16 @@ impl MirLowering for AstGenerator {
                 }),
             ),
             Vec::new(),
-        )
-        .lower(
+        );
+
+        let node = if prelude.is_empty() {
+            call
+        } else {
+            prelude.push(call);
+            AstNode::new_temp_scope(prelude)
+        };
+
+        node.lower(
             env,
             scope,
             span,
