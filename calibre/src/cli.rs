@@ -109,6 +109,8 @@ pub enum Commands {
     },
     Debug {
         path: Option<String>,
+        #[arg(short, long)]
+        example: Option<String>,
         #[arg(last = true)]
         program_args: Vec<String>,
         #[arg(long)]

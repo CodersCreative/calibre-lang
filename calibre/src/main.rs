@@ -145,6 +145,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             Some(Commands::Debug {
                 path,
+                example,
                 program_args,
                 no_std,
                 no_type_check,
@@ -152,6 +153,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }) => {
                 DebugBuilder::default()
                     .path(path)
+                    .example(example)
                     .program_args(program_args)
                     .no_std(no_std)
                     .no_type_check(no_type_check)

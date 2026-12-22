@@ -1,7 +1,7 @@
 use crate::commands::utils::package_metadata_from_project;
 use calibre::{CalibreArtifacts, CalibreEngine, PackagedProgramBlob};
 use calibre_bytecode::VMRegistry;
-use calibre_frontend::config::ProjectContext;
+use calibre_frontend::{config::ProjectContext, paths::resolve_run_targets};
 use calibre_vm::{
     VM,
     config::VMConfig,
@@ -30,6 +30,7 @@ use ustr::Ustr;
 #[derive(Builder, Debug)]
 pub struct Debug {
     pub path: Option<String>,
+    pub example: Option<String>,
     pub program_args: Vec<String>,
     pub no_std: Option<bool>,
     pub no_type_check: bool,
@@ -38,11 +39,15 @@ pub struct Debug {
 
 impl Debug {
     pub async fn execute(self) -> Result<(), Box<dyn Error>> {
-        let path = self
-            .path
-            .clone()
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("main.cal"));
+        let targets = resolve_run_targets(
+            ProjectContext::load_from_cwd().ok().flatten().as_ref(),
+            self.path.clone().into_iter().collect(),
+            self.example.clone(),
+        )?;
+
+        let Some(path) = targets.into_iter().next() else {
+            return Err("no Calibre source file found: pass a .cal path or use --example".into());
+        };
 
         let contents = std::fs::read_to_string(&path)?;
         let project = ProjectContext::load(&path).ok().flatten();
@@ -138,8 +143,8 @@ impl Debug {
                 finished_worker.store(true, Ordering::Release);
             })?;
 
-        // dap seq -> request id
-        let mut pending: HashMap<u64, u64> = HashMap::new();
+        // dap seq -> (request id, command)
+        let mut pending: HashMap<u64, (u64, String)> = HashMap::new();
         let mut seq = 0;
         let mut initialized = false;
 
@@ -189,7 +194,7 @@ impl Debug {
                                 "supportsConditionalBreakpoints": true,
                                 "supportsLogPoints": true,
                                 "exceptionBreakpointFilters": [{
-                                    "filterId": "uncaught",
+                                    "filter": "uncaught",
                                     "label": "Uncaught Exceptions",
                                     "default": true,
                                 }],
@@ -219,7 +224,7 @@ impl Debug {
                                 .and_then(Value::as_array)
                                 .is_some_and(|filters| {
                                     filters.iter().any(|filter| {
-                                        filter.get("filterId").and_then(Value::as_str)
+                                        filter.get("filter").and_then(Value::as_str)
                                             == Some("uncaught")
                                     })
                                 });
@@ -297,7 +302,7 @@ impl Debug {
                             };
 
                             let id = seq;
-                            pending.insert(id, request_seq);
+                            pending.insert(id, (request_seq, command.clone()));
 
                             if handle
                                 .inbound
@@ -394,8 +399,8 @@ impl Debug {
                         success,
                         result,
                     } => {
-                        if let Some(dap_seq) = pending.remove(&id) {
-                            io.respond(dap_seq, success, result);
+                        if let Some((dap_seq, cmd)) = pending.remove(&id) {
+                            io.respond(dap_seq, &cmd, success, result);
                         }
                     }
                 }
@@ -635,7 +640,7 @@ impl DapIo {
         }));
     }
 
-    fn respond(&mut self, request_seq: u64, success: bool, body: Value) {
+    fn respond(&mut self, request_seq: u64, command: &str, success: bool, body: Value) {
         self.seq += 1;
 
         self.send(json!({
@@ -643,6 +648,7 @@ impl DapIo {
             "type": "response",
             "request_seq": request_seq,
             "success": success,
+            "command": command,
             "body": body,
         }));
     }

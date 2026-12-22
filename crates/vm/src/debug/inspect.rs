@@ -6,17 +6,21 @@ use serde_json::{Value as JsonValue, json};
 impl DebugSession {
     pub(super) fn service_request(&self, vm: &mut VM, request: DebugRequest) -> (bool, JsonValue) {
         match request {
-            DebugRequest::StackTrace => (true, json!(self.stack_trace(vm))),
+            DebugRequest::StackTrace => (true, json!({ "stackFrames": self.stack_trace(vm) })),
             DebugRequest::Scopes { frame } => (
                 true,
-                json!([{
-                    "name": "Locals",
-                    "variablesReference": frame,
-                    "namedVariables": self.local_var_count(vm, frame),
-                    "indexedVariables": 0,
-                }]),
+                json!({
+                    "scopes": [{
+                        "name": "Locals",
+                        "variablesReference": frame,
+                        "namedVariables": self.local_var_count(vm, frame),
+                        "indexedVariables": 0,
+                    }],
+                }),
             ),
-            DebugRequest::Variables { frame } => (true, json!(self.variables(vm, frame))),
+            DebugRequest::Variables { frame } => {
+                (true, json!({ "variables": self.variables(vm, frame) }))
+            }
             DebugRequest::Evaluate { expr } => (true, self.evaluate(vm, &expr)),
             DebugRequest::SetVariable { frame, name, value } => {
                 self.set_variable(vm, frame, &name, &value)
@@ -82,6 +86,7 @@ impl DebugSession {
             .iter()
             .enumerate()
             .rev()
+            .filter(|(_, frame)| frame.func_name.is_some() || frame.debug_pos.is_some())
             .map(|(i, frame)| {
                 let (offset, file) = frame.debug_pos.unwrap_or((0, None));
 
@@ -91,13 +96,21 @@ impl DebugSession {
                     .map(|n| n.to_string())
                     .unwrap_or_else(|| format!("<frame {}>", i));
 
-                json!({
+                let mut frame = json!({
                     "id": i,
                     "name": name,
-                    "line": self.line_of(file, offset),
                     "column": 1,
-                    "source": file.map(|f| json!({ "name": f.as_str(), "path": f.as_str() })),
-                })
+                });
+
+                frame["line"] = json!(self.line_of(file, offset).unwrap_or(1));
+
+                if let Some(source) =
+                    file.map(|f| json!({ "name": f.as_str(), "path": f.as_str() }))
+                {
+                    frame["source"] = source;
+                }
+
+                frame
             })
             .collect()
     }
