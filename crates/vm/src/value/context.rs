@@ -1,7 +1,9 @@
 use crate::{
     native::utils::now_unix_ms,
-    value::{RuntimeValue, spawn::ChannelInner},
+    value::{RuntimeValue, host_wrap, spawn::ChannelInner},
 };
+use dumpster::sync::Gc;
+use dumpster::{TraceWith, Visitor};
 use std::{
     collections::HashMap,
     fmt::{Debug, Display},
@@ -35,7 +37,7 @@ impl Display for ContextReason {
 pub struct ContextState {
     cancelled: AtomicBool,
     reason: Mutex<Option<ContextReason>>,
-    done: Arc<ChannelInner>,
+    done: Gc<ChannelInner>,
     deadline_unix_ms: Mutex<Option<u64>>,
     parent: Mutex<Option<Weak<ContextState>>>,
     children: Mutex<Vec<Weak<ContextState>>>,
@@ -44,7 +46,7 @@ pub struct ContextState {
 
 impl From<Arc<ContextState>> for RuntimeValue {
     fn from(value: Arc<ContextState>) -> Self {
-        RuntimeValue::Host(Arc::new(Mutex::new(ContextInner::new(value))))
+        RuntimeValue::Host(host_wrap(Mutex::new(ContextInner::new(value))))
     }
 }
 
@@ -87,7 +89,7 @@ impl ContextState {
         self.reason.lock().ok().and_then(|r| *r)
     }
 
-    pub fn done(&self) -> Arc<ChannelInner> {
+    pub fn done(&self) -> Gc<ChannelInner> {
         self.done.clone()
     }
 
@@ -203,5 +205,23 @@ impl ContextInner {
         state.spawn_deadline_timer(unix_ms);
 
         Self::new(state)
+    }
+}
+
+unsafe impl<V: Visitor> TraceWith<V> for ContextState {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        if let Ok(values) = self.values.try_lock() {
+            for value in values.values() {
+                value.accept(visitor)?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+unsafe impl<V: Visitor> TraceWith<V> for ContextInner {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        self.state.accept(visitor)
     }
 }

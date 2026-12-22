@@ -1,15 +1,17 @@
 use std::{
     hash::{Hash, Hasher},
+    ops::{Deref, DerefMut},
     sync::Arc,
 };
 
 use crate::{
     error::RuntimeError,
-    value::{GcVec, Host, RuntimeValue, ValueSlot},
+    value::{Captures, GcVec, Host, RuntimeValue, ValueSlot, context::ContextInner},
 };
 use calibre_bytecode::VMFunction;
 use calibre_lir::{FullyQualifiedPath, TypeKey, VariableKey};
 use calibre_parser::ast::{ObjectMap, types::ParserInnerType};
+use dumpster::{TraceWith, Visitor, sync::Gc};
 use rustc_hash::{FxHashMap, FxHashSet};
 use ustr::Ustr;
 use wasm_sync::Mutex;
@@ -103,7 +105,7 @@ impl PartialEq for HashKey {
             (HashKey::Option(a), HashKey::Option(b)) => a == b,
             (HashKey::Result(a1, a2), HashKey::Result(b1, b2)) => a1 == b1 && a2 == b2,
             (HashKey::Function(n1, a1), HashKey::Function(n2, a2)) => n1 == n2 && a1 == a2,
-            (HashKey::Host(a), HashKey::Host(b)) => Arc::ptr_eq(a, b),
+            (HashKey::Host(a), HashKey::Host(b)) => Gc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -215,11 +217,11 @@ impl From<HashKey> for RuntimeValue {
                     entries.push((k, RuntimeValue::from(v)));
                 }
 
-                RuntimeValue::Aggregate(name, Arc::new(super::GcMap::new(ObjectMap(entries))))
+                RuntimeValue::Aggregate(name, Gc::new(super::GcMap::new(ObjectMap(entries))))
             }
             HashKey::Function(name, captures) => RuntimeValue::Function {
                 name,
-                captures: Arc::new(
+                captures: Gc::new(Captures(
                     captures
                         .map(|b| {
                             b.into_iter()
@@ -238,7 +240,7 @@ impl From<HashKey> for RuntimeValue {
                                 .collect()
                         })
                         .unwrap_or_default(),
-                ),
+                )),
             },
             HashKey::Host(x) => RuntimeValue::Host(x),
         }
@@ -246,11 +248,100 @@ impl From<HashKey> for RuntimeValue {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct RuntimeHashMap {
-    pub map: Arc<Mutex<FxHashMap<HashKey, ValueSlot>>>,
+pub struct HashMapStore(pub FxHashMap<HashKey, ValueSlot>);
+
+impl Deref for HashMapStore {
+    type Target = FxHashMap<HashKey, ValueSlot>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for HashMapStore {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+unsafe impl<V: Visitor> TraceWith<V> for HashMapStore {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        for (key, value) in self.0.iter() {
+            key.accept(visitor)?;
+            value.accept(visitor)?;
+        }
+
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct HashSetStore(pub FxHashSet<HashKey>);
+
+impl Deref for HashSetStore {
+    type Target = FxHashSet<HashKey>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for HashSetStore {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+unsafe impl<V: Visitor> TraceWith<V> for HashSetStore {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        for key in self.0.iter() {
+            key.accept(visitor)?;
+        }
+
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RuntimeHashMap {
+    pub map: Gc<Mutex<HashMapStore>>,
+}
+
+#[derive(Debug, Clone)]
 pub struct RuntimeHashSet {
-    pub set: Arc<Mutex<FxHashSet<HashKey>>>,
+    pub set: Gc<Mutex<HashSetStore>>,
+}
+
+unsafe impl<V: Visitor> TraceWith<V> for HashKey {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        match self {
+            HashKey::List(items) => {
+                for item in items {
+                    item.accept(visitor)?;
+                }
+            }
+            HashKey::Aggregate(_, fields) => {
+                for (_, value) in fields {
+                    value.accept(visitor)?;
+                }
+            }
+            HashKey::Option(Some(value)) => value.accept(visitor)?,
+            HashKey::Result(value, _) => value.accept(visitor)?,
+            HashKey::Function(_, Some(captures)) => {
+                for capture in captures {
+                    capture.accept(visitor)?;
+                }
+            }
+            HashKey::Host(host) => {
+                if let Ok(guard) = host.try_lock()
+                    && let Some(ctx) = guard.as_any().downcast_ref::<ContextInner>()
+                {
+                    ctx.accept(visitor)?;
+                }
+            }
+            _ => {}
+        }
+
+        Ok(())
+    }
 }

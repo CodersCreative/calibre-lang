@@ -4,8 +4,8 @@ use crate::{
     value::{BIG_PRECISION, BIG_ROUNDING, RuntimeValue},
 };
 use calibre_parser::ast::{binary::BinaryOperator, comparison::ComparisonOperator};
+use dumpster::sync::Gc;
 use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Shl, Shr, Sub};
-use std::sync::Arc;
 use ustr::Ustr;
 
 fn comparison_value_handle<T: PartialEq + PartialOrd>(
@@ -553,7 +553,7 @@ impl RuntimeValue {
         match rhs {
             Self::Aggregate(None, data) => {
                 let mut data = data.clone();
-                let entries = &mut Arc::make_mut(&mut data);
+                let entries = &mut Gc::make_mut(&mut data);
                 let key = Ustr::from(&entries.len().to_string());
                 entries.push((key, self.into()));
                 Ok(Self::Aggregate(None, data))
@@ -575,7 +575,7 @@ impl RuntimeValue {
         match self {
             Self::Aggregate(None, data) => {
                 let mut data = data.clone();
-                let entries = &mut Arc::make_mut(&mut data);
+                let entries = &mut Gc::make_mut(&mut data);
                 let key = Ustr::from(&entries.len().to_string());
                 entries.push((key, rhs.into()));
                 Ok(Self::Aggregate(None, data))

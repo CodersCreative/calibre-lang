@@ -5,15 +5,15 @@ use crate::{
         NativeFunction,
         utils::{expect_num_args, pop_or_null, resolve_host, resolve_str},
     },
-    value::{GcMap, GcVec, RuntimeValue, ValueSlot},
+    value::{GcMap, GcVec, RuntimeValue, ValueSlot, host_wrap},
 };
 use calibre_lir::TypeKey;
 use calibre_parser::ast::{
     ObjectMap,
     types::{ParserDataType, ParserInnerType},
 };
+use dumpster::sync::Gc;
 use rusqlite::{Connection, params_from_iter, types::Value as SqliteValue};
-use std::sync::Arc;
 use ustr::Ustr;
 use wasm_sync::Mutex;
 
@@ -209,7 +209,7 @@ fn sql_row_object(
 
     Ok(RuntimeValue::Aggregate(
         None,
-        Arc::new(GcMap::new(ObjectMap(fields))),
+        Gc::new(GcMap::new(ObjectMap(fields))),
     ))
 }
 
@@ -233,7 +233,7 @@ impl NativeFunction for SqlRowValue {
 fn sql_column(name: String, type_name: String) -> RuntimeValue {
     RuntimeValue::Aggregate(
         None,
-        Arc::new(GcMap::new(ObjectMap(vec![
+        Gc::new(GcMap::new(ObjectMap(vec![
             (Ustr::from("name"), RuntimeValue::Str(Ustr::from(&name))),
             (
                 Ustr::from("type_name"),
@@ -262,7 +262,7 @@ fn sql_result(
 
     RuntimeValue::Aggregate(
         None,
-        Arc::new(GcMap::new(ObjectMap(vec![
+        Gc::new(GcMap::new(ObjectMap(vec![
             (
                 Ustr::from("columns"),
                 RuntimeValue::List(GcVec::new(
@@ -325,7 +325,7 @@ impl NativeFunction for SqliteConnect {
 
         match Connection::open(value.as_str()) {
             Ok(conn) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(
-                RuntimeValue::Host(Arc::new(Mutex::new(SqliteConnection(Some(conn))))),
+                RuntimeValue::Host(host_wrap(Mutex::new(SqliteConnection(Some(conn))))),
             )))),
             Err(e) => Ok(RuntimeValue::err(e.to_string())),
         }

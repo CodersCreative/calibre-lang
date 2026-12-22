@@ -12,6 +12,7 @@ use calibre_parser::{
     Span,
     ast::types::{ParserDataType, ParserInnerType},
 };
+use dumpster::sync::Gc;
 use std::{collections::VecDeque, ops::Range};
 use std::{
     sync::Arc,
@@ -161,7 +162,7 @@ pub fn resolve_char(env: &VM, value: RuntimeValue) -> Result<char, RuntimeError>
 
 // Async
 #[inline]
-pub fn resolve_channel(env: &VM, value: RuntimeValue) -> Result<Arc<ChannelInner>, RuntimeError> {
+pub fn resolve_channel(env: &VM, value: RuntimeValue) -> Result<Gc<ChannelInner>, RuntimeError> {
     let value = env.resolve_value(value)?;
     if let RuntimeValue::Channel(ch) = value {
         Ok(ch)
@@ -211,7 +212,7 @@ pub fn resolve_context(env: &VM, value: RuntimeValue) -> Result<Arc<ContextState
 }
 
 #[inline]
-pub fn resolve_mutex(env: &VM, value: RuntimeValue) -> Result<Arc<MutexInner>, RuntimeError> {
+pub fn resolve_mutex(env: &VM, value: RuntimeValue) -> Result<Gc<MutexInner>, RuntimeError> {
     let value = env.resolve_value(value)?;
     if let RuntimeValue::Mutex(mutex) = value {
         Ok(mutex)

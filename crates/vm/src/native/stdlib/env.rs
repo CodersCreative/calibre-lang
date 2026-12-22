@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use dumpster::sync::Gc;
 
 use crate::{
     VM,
@@ -45,7 +45,7 @@ impl NativeFunction for EnvGetAll {
     fn run(&self, env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
         expect_num_args(&args, &[0])?;
 
-        Ok(RuntimeValue::List(GcVec(Arc::new(
+        Ok(RuntimeValue::List(GcVec(Gc::new(
             env.program_args()
                 .iter()
                 .map(|x| ValueSlot::new(RuntimeValue::Str(*x)))
@@ -125,7 +125,7 @@ impl NativeFunction for EnvVars {
             .map(|(k, v)| {
                 RuntimeValue::Aggregate(
                     None,
-                    Arc::new(GcMap(ObjectMap(vec![
+                    Gc::new(GcMap(ObjectMap(vec![
                         (
                             Ustr::from("0"),
                             ValueSlot::new(RuntimeValue::Str(Ustr::from(&k))),

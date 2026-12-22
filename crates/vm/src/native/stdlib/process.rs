@@ -5,9 +5,9 @@ use crate::{
     value::{GcMap, RuntimeValue, ValueSlot},
 };
 use calibre_parser::ast::{ObjectMap, types::ParserInnerType};
+use dumpster::sync::Gc;
 use std::io::Write;
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use ustr::Ustr;
 
 #[derive(Debug, Clone)]
@@ -45,19 +45,14 @@ fn to_str_list(env: &VM, value: RuntimeValue) -> Result<Vec<Ustr>, RuntimeError>
     Ok(out)
 }
 
-fn field(map: &Arc<GcMap>, key: &str) -> Option<RuntimeValue> {
-    map.as_ref()
-        .0
+fn field(map: &GcMap, key: &str) -> Option<RuntimeValue> {
+    map.0
         .get(key)
         .map(|value| RuntimeValue::from(value.clone()))
 }
 
 #[inline]
-fn resolve_field(
-    env: &VM,
-    map: &Arc<GcMap>,
-    key: &str,
-) -> Result<Option<RuntimeValue>, RuntimeError> {
+fn resolve_field(env: &VM, map: &GcMap, key: &str) -> Result<Option<RuntimeValue>, RuntimeError> {
     field(map, key)
         .map(|value| {
             env.resolve_value_ref(&value)
@@ -68,7 +63,7 @@ fn resolve_field(
 }
 
 #[inline]
-fn string_field(env: &VM, map: &Arc<GcMap>, key: &str) -> Result<Ustr, RuntimeError> {
+fn string_field(env: &VM, map: &GcMap, key: &str) -> Result<Ustr, RuntimeError> {
     let Some(value) = resolve_field(env, map, key)? else {
         return Err(RuntimeError::InvalidFunctionCall);
     };
@@ -170,7 +165,7 @@ fn process_result(command: Ustr, status: isize, stdout: Ustr, stderr: Ustr) -> R
     RuntimeValue::Aggregate(
         // Some(Ustr::from("ProcessResult")),
         None,
-        Arc::new(GcMap::new(ObjectMap::from(vec![
+        Gc::new(GcMap::new(ObjectMap::from(vec![
             (String::from("command"), RuntimeValue::Str(command)),
             (String::from("status"), RuntimeValue::Int(status)),
             (String::from("success"), RuntimeValue::Bool(status == 0)),

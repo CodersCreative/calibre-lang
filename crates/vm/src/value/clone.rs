@@ -2,13 +2,12 @@ use crate::{
     VM,
     value::{
         DeepClone, GcMap, GcVec, RuntimeValue, ValueSlot,
-        hashable::{RuntimeHashMap, RuntimeHashSet},
+        hashable::{HashMapStore, HashSetStore, RuntimeHashMap, RuntimeHashSet},
         spawn::MutexInner,
     },
 };
 use calibre_parser::ast::ObjectMap;
 use dumpster::sync::Gc;
-use std::sync::Arc;
 use wasm_sync::Mutex;
 
 impl DeepClone for ValueSlot {
@@ -26,7 +25,7 @@ impl DeepClone for RuntimeValue {
         match self {
             RuntimeValue::Aggregate(name, values) => RuntimeValue::Aggregate(
                 name,
-                Arc::new(GcMap::from(ObjectMap(
+                Gc::new(GcMap::from(ObjectMap(
                     values
                         .iter()
                         .map(|x| (x.0, x.1.clone().deep_clone(vm)))
@@ -50,7 +49,7 @@ impl DeepClone for RuntimeValue {
                     .unwrap_or_default();
 
                 RuntimeValue::HashMap(RuntimeHashMap {
-                    map: Arc::new(Mutex::new(map)),
+                    map: Gc::new(Mutex::new(HashMapStore(map))),
                 })
             }
             RuntimeValue::HashSet(value) => {
@@ -62,14 +61,14 @@ impl DeepClone for RuntimeValue {
                     .unwrap_or_default();
 
                 RuntimeValue::HashSet(RuntimeHashSet {
-                    set: Arc::new(Mutex::new(set)),
+                    set: Gc::new(Mutex::new(HashSetStore(set))),
                 })
             }
-            RuntimeValue::Mutex(value) => RuntimeValue::Mutex(Arc::new(MutexInner::new(
+            RuntimeValue::Mutex(value) => RuntimeValue::Mutex(Gc::new(MutexInner::new(
                 value.get_mut_unsafe().clone().deep_clone(vm),
             ))),
             RuntimeValue::MutexGuard(value) => value.get_clone().deep_clone(vm),
-            RuntimeValue::List(values) => RuntimeValue::List(GcVec(Arc::new(
+            RuntimeValue::List(values) => RuntimeValue::List(GcVec(Gc::new(
                 values.iter().map(|x| x.clone().deep_clone(vm)).collect(),
             ))),
             RuntimeValue::Result(value) => RuntimeValue::Result(match value {

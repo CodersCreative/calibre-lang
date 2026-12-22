@@ -241,13 +241,13 @@ impl VM {
         if !seen.insert(func.name.clone()) || func.captures.is_empty() {
             return RuntimeValue::Function {
                 name: func.name.clone(),
-                captures: Arc::new(Vec::new()),
+                captures: Gc::new(Captures(Vec::new())),
             };
         }
 
         RuntimeValue::Function {
             name: func.name.clone(),
-            captures: Arc::new(self.capture_values(&func.captures, seen)),
+            captures: Gc::new(Captures(self.capture_values(&func.captures, seen))),
         }
     }
 

@@ -1,4 +1,5 @@
 use crate::{error::RuntimeError, value::RuntimeValue};
+use dumpster::{TraceWith, Visitor, sync::Gc};
 use std::{
     cell::UnsafeCell,
     collections::VecDeque,
@@ -14,6 +15,17 @@ pub struct ChannelInner {
     pub queue: Mutex<VecDeque<RuntimeValue>>,
     pub closed: AtomicBool,
     pub cvar: Condvar,
+}
+
+unsafe impl<V: Visitor> TraceWith<V> for ChannelInner {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        if let Ok(queue) = self.queue.try_lock() {
+            for item in queue.iter() {
+                item.accept(visitor)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Default)]
@@ -80,26 +92,54 @@ impl MutexInner {
         }
     }
 
-    pub fn lock(self: &Arc<Self>) -> MutexGuardInner {
-        if let Ok(mut guard) = self.mutex.lock() {
-            while self.locked.load(Ordering::Acquire) {
-                guard = if let Ok(x) = self.cvar.wait(guard) {
+    pub fn lock(gc: &Gc<Self>) -> MutexGuardInner {
+        let this = &**gc;
+        if let Ok(mut guard) = this.mutex.lock() {
+            while this.locked.load(Ordering::Acquire) {
+                guard = if let Ok(x) = this.cvar.wait(guard) {
                     x
                 } else {
                     return MutexGuardInner {
-                        inner: self.clone(),
+                        inner: gc.clone(),
                         released: AtomicBool::new(false),
                     };
                 }
             }
 
-            self.locked.store(true, Ordering::Release);
+            this.locked.store(true, Ordering::Release);
         }
 
         MutexGuardInner {
-            inner: self.clone(),
+            inner: gc.clone(),
             released: AtomicBool::new(false),
         }
+    }
+
+    pub fn try_lock(gc: &Gc<Self>) -> Option<MutexGuardInner> {
+        let this = &**gc;
+        let _guard = this.mutex.try_lock().ok()?;
+
+        if this.locked.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+
+        Some(MutexGuardInner {
+            inner: gc.clone(),
+            released: AtomicBool::new(false),
+        })
+    }
+
+    pub fn try_get_clone(&self) -> Option<RuntimeValue> {
+        let _guard = self.mutex.try_lock().ok()?;
+
+        if self.locked.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+
+        let value = self.get_clone();
+        self.locked.store(false, Ordering::Release);
+
+        Some(value)
     }
 
     fn unlock(&self) {
@@ -123,14 +163,23 @@ impl MutexInner {
     }
 }
 
+unsafe impl<V: Visitor> TraceWith<V> for MutexInner {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        if let Some(value) = self.try_get_clone() {
+            value.accept(visitor)?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug)]
 pub struct MutexGuardInner {
-    inner: Arc<MutexInner>,
+    inner: Gc<MutexInner>,
     released: AtomicBool,
 }
 
 impl MutexGuardInner {
-    pub fn unlocked(inner: Arc<MutexInner>) -> Self {
+    pub fn unlocked(inner: Gc<MutexInner>) -> Self {
         Self {
             inner,
             released: AtomicBool::new(true),

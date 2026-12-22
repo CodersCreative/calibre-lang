@@ -5,9 +5,10 @@ use crate::{
         NativeFunction,
         utils::{expect_num_args, pop_or_null, resolve_host, resolve_str},
     },
-    value::{GcMap, GcVec, RuntimeValue, StringReader, ValueSlot},
+    value::{GcMap, GcVec, RuntimeValue, StringReader, ValueSlot, host_wrap},
 };
 use calibre_parser::ast::{ObjectMap, types::ParserInnerType};
+use dumpster::sync::Gc;
 use std::sync::Arc;
 use std::{
     fs::{DirEntry, File, Metadata, OpenOptions},
@@ -36,7 +37,7 @@ impl NativeFunction for FsPathNew {
         let path = resolve_str(env, pop_or_null(&mut args))?;
 
         let path_buf = PathBuf::from(path.as_str());
-        Ok(RuntimeValue::Host(Arc::new(Mutex::new(path_buf))))
+        Ok(RuntimeValue::Host(host_wrap(Mutex::new(path_buf))))
     }
 }
 
@@ -116,7 +117,7 @@ impl NativeFunction for FsPathFileType {
 
         Ok(RuntimeValue::Aggregate(
             None,
-            Arc::new(GcMap::new(ObjectMap(vec![
+            Gc::new(GcMap::new(ObjectMap(vec![
                 (
                     Ustr::from("is_file"),
                     RuntimeValue::Bool(path_buf.is_file()),
@@ -152,7 +153,7 @@ impl NativeFunction for FsPathCanonicalize {
             .canonicalize()
         {
             Ok(canonical) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(
-                RuntimeValue::Host(Arc::new(Mutex::new(canonical))),
+                RuntimeValue::Host(host_wrap(Mutex::new(canonical))),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
                 RuntimeValue::Str(Ustr::from(&e.to_string())),
@@ -182,7 +183,7 @@ impl NativeFunction for FsPathParent {
             .parent()
         {
             Some(parent) => Ok(RuntimeValue::Option(Some(ValueSlot::new(
-                RuntimeValue::Host(Arc::new(Mutex::new(parent.to_path_buf()))),
+                RuntimeValue::Host(host_wrap(Mutex::new(parent.to_path_buf()))),
             )))),
             None => Ok(RuntimeValue::Option(None)),
         }
@@ -309,7 +310,7 @@ impl NativeFunction for FsPathWithExtension {
         let other = resolve_str(env, pop_or_null(&mut args))?;
         let path = resolve_host(env, pop_or_null(&mut args))?;
 
-        Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+        Ok(RuntimeValue::Host(host_wrap(Mutex::new(
             path.lock()
                 .map_err(|e| RuntimeError::Io(e.to_string()))?
                 .as_any()
@@ -336,7 +337,7 @@ impl NativeFunction for FsPathWithFileName {
         let other = resolve_str(env, pop_or_null(&mut args))?;
         let path = resolve_host(env, pop_or_null(&mut args))?;
 
-        Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+        Ok(RuntimeValue::Host(host_wrap(Mutex::new(
             path.lock()
                 .map_err(|e| RuntimeError::Io(e.to_string()))?
                 .as_any()
@@ -377,7 +378,7 @@ impl NativeFunction for FsPathReadDir {
                 for entry in entries {
                     match entry {
                         Ok(entry) => {
-                            out.push(RuntimeValue::Host(Arc::new(Mutex::new(
+                            out.push(RuntimeValue::Host(host_wrap(Mutex::new(
                                 HostDirEntry::from(entry),
                             ))));
                         }
@@ -443,7 +444,7 @@ impl NativeFunction for FsDirEntryPath {
 
         let entry = resolve_host(env, pop_or_null(&mut args))?;
 
-        Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+        Ok(RuntimeValue::Host(host_wrap(Mutex::new(
             entry
                 .lock()
                 .map_err(|e| RuntimeError::Io(e.to_string()))?
@@ -512,7 +513,7 @@ impl NativeFunction for FsDirEntryFileType {
             Ok(ft) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(
                 RuntimeValue::Aggregate(
                     None,
-                    Arc::new(GcMap::new(ObjectMap(vec![
+                    Gc::new(GcMap::new(ObjectMap(vec![
                         (Ustr::from("is_dir"), RuntimeValue::Bool(ft.is_dir())),
                         (Ustr::from("is_file"), RuntimeValue::Bool(ft.is_file())),
                         (
@@ -551,7 +552,7 @@ impl NativeFunction for FsPathMetadata {
 
         match std::fs::metadata(path) {
             Ok(meta) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(
-                RuntimeValue::Host(Arc::new(Mutex::new(HostMetadata::from(meta)))),
+                RuntimeValue::Host(host_wrap(Mutex::new(HostMetadata::from(meta)))),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
                 RuntimeValue::Str(Ustr::from(&e.to_string())),
@@ -582,7 +583,7 @@ impl NativeFunction for FsDirEntryMetadata {
             .metadata()
         {
             Ok(meta) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(
-                RuntimeValue::Host(Arc::new(Mutex::new(HostMetadata::from(meta)))),
+                RuntimeValue::Host(host_wrap(Mutex::new(HostMetadata::from(meta)))),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
                 RuntimeValue::Str(Ustr::from(&e.to_string())),
@@ -617,7 +618,7 @@ impl NativeFunction for FsMetadataFileType {
 
         Ok(RuntimeValue::Aggregate(
             None,
-            Arc::new(GcMap::new(ObjectMap(vec![
+            Gc::new(GcMap::new(ObjectMap(vec![
                 (
                     Ustr::from("is_file"),
                     RuntimeValue::Bool(meta_data.is_file()),
@@ -856,7 +857,7 @@ impl NativeFunction for FsFileOpen {
                 })?,
         ) {
             Ok(file) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(
-                RuntimeValue::Host(Arc::new(Mutex::new(HostFile::from(file)))),
+                RuntimeValue::Host(host_wrap(Mutex::new(HostFile::from(file)))),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
                 RuntimeValue::Str(Ustr::from(&e.to_string())),

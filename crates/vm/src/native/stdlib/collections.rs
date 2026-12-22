@@ -9,13 +9,13 @@ use crate::{
         },
     },
     value::{
-        GcVec, RuntimeValue, ValueSlot,
-        hashable::{HashKey, RuntimeHashMap, RuntimeHashSet},
+        GcMap, GcVec, RuntimeValue, ValueSlot,
+        hashable::{HashKey, HashMapStore, HashSetStore, RuntimeHashMap, RuntimeHashSet},
     },
 };
 use calibre_parser::ast::types::ParserInnerType;
+use dumpster::sync::Gc;
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::sync::Arc;
 use wasm_sync::Mutex;
 
 fn tuple_pair(value: RuntimeValue) -> Result<(RuntimeValue, RuntimeValue), RuntimeError> {
@@ -76,7 +76,7 @@ impl NativeFunction for HashMapNew {
         }
 
         Ok(RuntimeValue::HashMap(RuntimeHashMap {
-            map: Arc::new(Mutex::new(map)),
+            map: Gc::new(Mutex::new(HashMapStore(map))),
         }))
     }
 }
@@ -265,7 +265,7 @@ impl NativeFunction for HashMapEntries {
                     .map(|(key, value)| {
                         RuntimeValue::Aggregate(
                             None,
-                            Arc::new(crate::value::GcMap::new(
+                            Gc::new(GcMap::new(
                                 vec![
                                     ("0".to_string(), RuntimeValue::from(key)),
                                     ("1".to_string(), value),
@@ -331,7 +331,7 @@ impl NativeFunction for HashSetNew {
             .collect::<Result<FxHashSet<_>, RuntimeError>>()?;
 
         Ok(RuntimeValue::HashSet(RuntimeHashSet {
-            set: Arc::new(Mutex::new(set)),
+            set: Gc::new(Mutex::new(HashSetStore(set))),
         }))
     }
 }

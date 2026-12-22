@@ -7,7 +7,7 @@ use crate::{
             expect_num_args, pop_or_null, resolve_host, resolve_int, resolve_list, resolve_str,
         },
     },
-    value::{GcVec, Host, RuntimeValue},
+    value::{GcVec, Host, RuntimeValue, host_wrap},
 };
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
@@ -318,7 +318,7 @@ impl NativeFunction for TcpConnect {
 
         Ok(RuntimeValue::result(
             tcp_connect_stream(&host, port, None).map(|stream| {
-                RuntimeValue::Host(Arc::new(Mutex::new(HostTcpStream::from(stream))))
+                RuntimeValue::Host(host_wrap(Mutex::new(HostTcpStream::from(stream))))
             }),
         ))
     }
@@ -374,7 +374,7 @@ fn tls_connect_inner(
     conn.complete_io(&mut tcp)
         .map_err(|e| format!("tls handshake with {} failed: {}", addr, e))?;
 
-    Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+    Ok(RuntimeValue::Host(host_wrap(Mutex::new(
         HostTcpStream::from(StreamOwned::new(conn, tcp)),
     ))))
 }
@@ -560,7 +560,7 @@ impl NativeFunction for TcpListen {
                 }
             }
 
-            Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+            Ok(RuntimeValue::Host(host_wrap(Mutex::new(
                 HostTcpListener::from(listener),
             ))))
         })();
@@ -602,7 +602,7 @@ impl NativeFunction for TcpAccept {
             match attempt {
                 None => break Err("tcp listener is closed".to_string()),
                 Some(Ok((stream, _))) => {
-                    break Ok(RuntimeValue::Host(Arc::new(Mutex::new(
+                    break Ok(RuntimeValue::Host(host_wrap(Mutex::new(
                         HostTcpStream::from(stream),
                     ))));
                 }
@@ -790,7 +790,7 @@ impl NativeFunction for TcpConnectTimeout {
 
         Ok(RuntimeValue::result(
             tcp_connect_stream(&host, port, Some(timeout)).map(|stream| {
-                RuntimeValue::Host(Arc::new(Mutex::new(HostTcpStream::from(stream))))
+                RuntimeValue::Host(host_wrap(Mutex::new(HostTcpStream::from(stream))))
             }),
         ))
     }

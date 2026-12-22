@@ -5,15 +5,12 @@ use crate::{
         NativeFunction,
         utils::{expect_num_args, pop_or_null, resolve_host, resolve_str},
     },
-    value::{GcVec, RuntimeValue, ValueSlot},
+    value::{GcVec, RuntimeValue, ValueSlot, host_wrap},
 };
 use calibre_backend::type_expr::{TypeExpr, TypeExprKind};
 use calibre_bytecode::{VMMemberInfo, VMTag, VMTypeInfo, VMTypeKind};
 use calibre_lir::{MirDataType, TypeKey};
-use std::{
-    hash::{Hash, Hasher},
-    sync::Arc,
-};
+use std::hash::{Hash, Hasher};
 use ustr::Ustr;
 use wasm_sync::Mutex;
 
@@ -32,7 +29,7 @@ impl Hash for ReflectTypeHost {
 
 impl From<VMTypeInfo> for RuntimeValue {
     fn from(value: VMTypeInfo) -> Self {
-        RuntimeValue::Host(Arc::new(Mutex::new(ReflectTypeHost { info: value })))
+        RuntimeValue::Host(host_wrap(Mutex::new(ReflectTypeHost { info: value })))
     }
 }
 

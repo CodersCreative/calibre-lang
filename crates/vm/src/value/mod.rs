@@ -73,6 +73,11 @@ impl ValueSlot {
         std::mem::replace(&mut *self.get(), value)
     }
 
+    #[inline]
+    pub fn is_dead(&self) -> bool {
+        Gc::is_dead(&self.0)
+    }
+
     pub fn to_json(&self, env: &VM) -> Result<JsonValue, RuntimeError> {
         let guard = self.get();
         guard.to_json(env)
@@ -104,11 +109,11 @@ unsafe impl<V: Visitor> TraceWith<V> for ValueSlot {
 }
 
 #[derive(Debug, Clone)]
-pub struct GcVec(pub Arc<VecDeque<ValueSlot>>);
+pub struct GcVec(pub Gc<VecDeque<ValueSlot>>);
 
 impl GcVec {
     pub fn new(values: Vec<RuntimeValue>) -> Self {
-        Self(Arc::new(values.into_iter().map(ValueSlot::new).collect()))
+        Self(Gc::new(values.into_iter().map(ValueSlot::new).collect()))
     }
 
     pub fn get_bytes(&self) -> Result<Vec<u8>, String> {
@@ -132,25 +137,25 @@ impl Deref for GcVec {
     type Target = VecDeque<ValueSlot>;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
+        self.0.deref()
     }
 }
 
 impl DerefMut for GcVec {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        Arc::make_mut(&mut self.0)
+        Gc::make_mut(&mut self.0)
     }
 }
 
 impl From<Vec<ValueSlot>> for GcVec {
     fn from(value: Vec<ValueSlot>) -> Self {
-        Self(Arc::new(value.into()))
+        Self(Gc::new(value.into()))
     }
 }
 
 impl From<VecDeque<ValueSlot>> for GcVec {
     fn from(value: VecDeque<ValueSlot>) -> Self {
-        Self(Arc::new(value))
+        Self(Gc::new(value))
     }
 }
 
@@ -199,10 +204,7 @@ impl From<ObjectMap<ValueSlot>> for GcMap {
 
 unsafe impl<V: Visitor> TraceWith<V> for GcVec {
     fn accept(&self, visitor: &mut V) -> Result<(), ()> {
-        for item in self.0.iter() {
-            item.accept(visitor)?;
-        }
-        Ok(())
+        self.0.accept(visitor)
     }
 }
 
@@ -232,7 +234,52 @@ impl<T: Debug + Any + Send + DynHash> HostInner for T {
 
 dyn_hash::hash_trait_object!(HostInner);
 
-pub type Host = Arc<Mutex<dyn HostInner + Send>>;
+unsafe impl<V: Visitor> TraceWith<V> for dyn HostInner + Send {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        if let Some(ctx) = self.as_any().downcast_ref::<context::ContextInner>() {
+            ctx.accept(visitor)?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Captures(pub Vec<(VariableKey, RuntimeValue)>);
+
+impl Deref for Captures {
+    type Target = Vec<(VariableKey, RuntimeValue)>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for Captures {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+unsafe impl<V: Visitor> TraceWith<V> for Captures {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        for (_, value) in self.0.iter() {
+            value.accept(visitor)?;
+        }
+
+        Ok(())
+    }
+}
+
+pub type Host = Gc<Mutex<Box<dyn HostInner + Send>>>;
+
+pub fn host_wrap<T>(mutex: Mutex<T>) -> Host
+where
+    T: HostInner,
+{
+    let value = mutex.into_inner().unwrap_or_else(|e| e.into_inner());
+    let boxed: Box<dyn HostInner + Send> = Box::new(value);
+    Gc::new(Mutex::new(boxed))
+}
 
 #[derive(Clone, Debug)]
 pub enum SlotOrRuntimeValue<'a> {
@@ -282,7 +329,7 @@ pub enum RuntimeValue {
     Bool(bool),
     Str(Ustr),
     Char(char),
-    Aggregate(Option<TypeKey>, Arc<GcMap>),
+    Aggregate(Option<TypeKey>, Gc<GcMap>),
     Enum(TypeKey, usize, Option<ValueSlot>),
     Ref(VariableKey),
     GcRef(ValueSlot),
@@ -293,9 +340,9 @@ pub enum RuntimeValue {
     List(GcVec),
     Option(Option<ValueSlot>),
     Result(Result<ValueSlot, ValueSlot>),
-    Channel(Arc<ChannelInner>),
+    Channel(Gc<ChannelInner>),
     WaitGroup(Arc<WaitGroupInner>),
-    Mutex(Arc<MutexInner>),
+    Mutex(Gc<MutexInner>),
     MutexGuard(Arc<MutexGuardInner>),
     Reader(StringReader),
     HashMap(RuntimeHashMap),
@@ -305,7 +352,7 @@ pub enum RuntimeValue {
     ExternFunction(Arc<ExternFunction>),
     Function {
         name: VariableKey,
-        captures: Arc<Vec<(VariableKey, RuntimeValue)>>,
+        captures: Gc<Captures>,
     },
     Host(Host),
 }
@@ -328,7 +375,7 @@ fn member_tags(member: &VMMemberInfo) -> impl Iterator<Item = (&str, &[String])>
 unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
     fn accept(&self, visitor: &mut V) -> Result<(), ()> {
         match self {
-            RuntimeValue::Aggregate(_, map) => map.as_ref().accept(visitor),
+            RuntimeValue::Aggregate(_, map) => map.accept(visitor),
             RuntimeValue::Enum(_, _, Some(x)) => x.accept(visitor),
             RuntimeValue::GcRef(x) => x.accept(visitor),
             RuntimeValue::List(x) => x.accept(visitor),
@@ -341,28 +388,51 @@ unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
                         item.accept(visitor)?;
                     }
                 }
+
                 Ok(())
             }
             RuntimeValue::WaitGroup(_) => Ok(()),
             RuntimeValue::Mutex(m) => {
-                let guard = m.lock();
-                guard.get_clone().accept(visitor)
+                if let Some(guard) = MutexInner::try_lock(m) {
+                    guard.get_clone().accept(visitor)?;
+                }
+
+                Ok(())
             }
             RuntimeValue::MutexGuard(guard) => guard.get_clone().accept(visitor),
             RuntimeValue::HashMap(map) => {
-                if let Ok(map) = map.map.lock() {
-                    for value in map.values() {
+                if let Ok(map) = map.map.try_lock() {
+                    for (key, value) in map.iter() {
+                        key.accept(visitor)?;
                         value.accept(visitor)?;
                     }
                 }
+
                 Ok(())
             }
-            RuntimeValue::HashSet(_) => Ok(()),
-            RuntimeValue::Host(_) => Ok(()),
+            RuntimeValue::HashSet(set) => {
+                if let Ok(set) = set.set.try_lock() {
+                    for key in set.iter() {
+                        key.accept(visitor)?;
+                    }
+                }
+
+                Ok(())
+            }
+            RuntimeValue::Host(host) => {
+                if let Ok(guard) = host.try_lock()
+                    && let Some(ctx) = guard.as_any().downcast_ref::<context::ContextInner>()
+                {
+                    ctx.accept(visitor)?;
+                }
+
+                Ok(())
+            }
             RuntimeValue::Function { captures, .. } => {
-                for (_, value) in captures.as_ref().iter() {
+                for (_, value) in captures.iter() {
                     value.accept(visitor)?;
                 }
+
                 Ok(())
             }
             #[cfg(feature = "native")]
@@ -577,7 +647,7 @@ impl RuntimeValue {
             VMLiteral::Null => Self::Null,
             VMLiteral::Closure { label, captures: _ } => Self::Function {
                 name: label,
-                captures: Arc::new(Vec::new()),
+                captures: Gc::new(Captures(Vec::new())),
             },
             VMLiteral::ExternFunction { .. } => Self::Null,
         }
@@ -723,7 +793,7 @@ impl RuntimeValue {
     pub fn aggregate(type_key: Option<TypeKey>, fields: Vec<(&str, RuntimeValue)>) -> RuntimeValue {
         RuntimeValue::Aggregate(
             type_key,
-            Arc::new(GcMap::new(ObjectMap(
+            Gc::new(GcMap::new(ObjectMap(
                 fields
                     .into_iter()
                     .map(|(name, value)| (Ustr::from(name), value))
@@ -737,7 +807,7 @@ impl RuntimeValue {
     }
 
     pub fn json(value: JsonValue) -> RuntimeValue {
-        RuntimeValue::Host(Arc::new(Mutex::new(JsonHost { value })))
+        RuntimeValue::Host(host_wrap(Mutex::new(JsonHost { value })))
     }
 
     pub fn ok(self) -> RuntimeValue {

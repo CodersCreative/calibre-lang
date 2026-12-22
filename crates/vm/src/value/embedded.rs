@@ -1,10 +1,10 @@
 use crate::error::RuntimeError;
-use crate::value::hashable::{HashKey, RuntimeHashMap, RuntimeHashSet};
+use crate::value::hashable::{HashKey, HashMapStore, HashSetStore, RuntimeHashMap, RuntimeHashSet};
 use crate::value::{BIG_PRECISION, GcVec, RuntimeValue, ValueSlot};
 use astro_float::BigFloat;
 use calibre_parser::ast::types::ParserInnerType;
+use dumpster::sync::Gc;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use ustr::Ustr;
 use wasm_sync::Mutex;
 
@@ -281,7 +281,7 @@ impl<K: Into<HashKey>, V: Into<RuntimeValue>> From<HashMap<K, V>> for RuntimeVal
             .collect();
 
         Self::HashMap(RuntimeHashMap {
-            map: Arc::new(Mutex::new(map)),
+            map: Gc::new(Mutex::new(HashMapStore(map))),
         })
     }
 }
@@ -292,7 +292,7 @@ impl<K: Into<HashKey>> From<HashSet<K>> for RuntimeValue {
         let set = value.into_iter().map(|k| k.into()).collect();
 
         Self::HashSet(RuntimeHashSet {
-            set: Arc::new(Mutex::new(set)),
+            set: Gc::new(Mutex::new(HashSetStore(set))),
         })
     }
 }

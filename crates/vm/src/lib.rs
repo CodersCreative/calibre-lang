@@ -4,8 +4,8 @@ use crate::{
     native::NativeFunction,
     profiler::CallTreeProfiler,
     value::{
-        GcMap, RuntimeValue, SlotOrRuntimeValue, SlotOrRuntimeValueMut, hashable::HashKey,
-        spawn::WaitGroupInner,
+        Captures, GcMap, RuntimeValue, SlotOrRuntimeValue, SlotOrRuntimeValueMut,
+        hashable::HashKey, spawn::WaitGroupInner,
     },
     variables::VariableStore,
 };
@@ -13,6 +13,7 @@ use astro_float::Consts;
 use calibre_bytecode::{Reg, VMFunction, VMFunctionCapture, VMRegistry};
 use calibre_lir::{VariableKey, ast::BlockId};
 use calibre_parser::ast::types::{ParserDataType, ParserInnerType};
+use dumpster::sync::Gc;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
     cell::RefCell,
@@ -28,8 +29,7 @@ use wasm_sync::Mutex;
 
 static NULL_RUNTIME_VALUE: RuntimeValue = RuntimeValue::Null;
 static EMPTY_FRAME: OnceLock<VMFrame> = OnceLock::new();
-static EMPTY_CAPTURES: OnceLock<Arc<Vec<(VariableKey, RuntimeValue)>>> = OnceLock::new();
-
+static EMPTY_CAPTURES: OnceLock<Gc<Captures>> = OnceLock::new();
 pub mod config;
 pub mod debug;
 pub mod error;
@@ -51,7 +51,7 @@ pub struct VMFrame {
     pub var_map: Arc<FxHashMap<VariableKey, Reg>>,
     pub alias_slots: Vec<Reg>,
     pub mut_slots: Arc<FxHashSet<Reg>>,
-    pub captures: Arc<Vec<(VariableKey, RuntimeValue)>>,
+    pub captures: Gc<Captures>,
     profiler_call_id: Option<u64>,
     pub debug_pos: Option<(usize, Option<Ustr>)>,
     pub debug_loc: Option<(BlockId, u32)>,
@@ -239,8 +239,10 @@ impl VM {
     }
 
     #[inline]
-    pub(crate) fn empty_captures() -> Arc<Vec<(VariableKey, RuntimeValue)>> {
-        EMPTY_CAPTURES.get_or_init(|| Arc::new(Vec::new())).clone()
+    pub(crate) fn empty_captures() -> Gc<Captures> {
+        EMPTY_CAPTURES
+            .get_or_init(|| Gc::new(Captures(Vec::new())))
+            .clone()
     }
 
     #[inline]
@@ -293,7 +295,7 @@ impl VM {
                     (key.clone(), resolved)
                 })
                 .collect();
-            *captures = Arc::new(resolved);
+            *captures = Gc::new(Captures(resolved));
         }
 
         if let Some(scheduler) = &self.scheduler {
@@ -548,6 +550,7 @@ impl VM {
         }
 
         let pos = start + idx;
+
         std::mem::replace(&mut self.reg_arena[pos], value)
     }
 

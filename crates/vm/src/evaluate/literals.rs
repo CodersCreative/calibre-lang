@@ -2,7 +2,7 @@ use crate::{
     VM,
     error::RuntimeError,
     evaluate::instruction::VMEvaluation,
-    value::{GcMap, GcVec, RuntimeValue, TerminateValue, ValueSlot},
+    value::{Captures, GcMap, GcVec, RuntimeValue, TerminateValue, ValueSlot},
 };
 use calibre_bytecode::{
     VMBlock, VMLiteral,
@@ -10,6 +10,7 @@ use calibre_bytecode::{
 };
 use calibre_lir::ast::BlockId;
 use calibre_parser::ast::ObjectMap;
+use dumpster::sync::Gc;
 use rustc_hash::FxHashSet;
 use std::sync::Arc;
 use tracing::instrument;
@@ -38,7 +39,7 @@ impl VMEvaluation for VMLoadLiteral {
                     self.dst,
                     RuntimeValue::Function {
                         name: label,
-                        captures: Arc::new(caps),
+                        captures: Gc::new(Captures(caps)),
                     },
                 );
             }
@@ -167,7 +168,7 @@ impl VMEvaluation for VMAggregate {
             self.dst,
             RuntimeValue::Aggregate(
                 layout.name.clone(),
-                Arc::new(GcMap::new(ObjectMap(
+                Gc::new(GcMap::new(ObjectMap(
                     entries.into_iter().map(|x| (*x.0, x.1)).collect(),
                 ))),
             ),

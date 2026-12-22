@@ -11,6 +11,7 @@ use calibre_bytecode::{
     instructions::access::{VMDiscriminant, VMIndex, VMLoadMember},
 };
 use calibre_lir::{FullyQualifiedPath, TypeKey, ast::BlockId};
+use dumpster::sync::Gc;
 use std::sync::Arc;
 use tracing::instrument;
 use ustr::Ustr;
@@ -73,7 +74,7 @@ impl RuntimeValue {
                 match index {
                     RuntimeValue::Range(start, end) => {
                         resolve_slice_range(items.len(), *start, *end).map(|(s, e)| {
-                            ValueSlot::new(RuntimeValue::List(GcVec(Arc::new(
+                            ValueSlot::new(RuntimeValue::List(GcVec(Gc::new(
                                 items.iter().skip(s).take(e - s).cloned().collect(),
                             ))))
                         })

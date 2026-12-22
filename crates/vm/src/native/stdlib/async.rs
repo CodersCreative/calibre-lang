@@ -13,6 +13,7 @@ use crate::{
         spawn::{ChannelInner, MutexGuardInner, MutexInner, WaitGroupInner},
     },
 };
+use dumpster::sync::Gc;
 use std::{
     sync::{Arc, atomic::Ordering},
     time::Duration,
@@ -26,7 +27,7 @@ impl NativeFunction for ChannelNew {
     }
 
     fn run(&self, _env: &mut VM, _args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        Ok(RuntimeValue::Channel(Arc::new(ChannelInner::default())))
+        Ok(RuntimeValue::Channel(Gc::new(ChannelInner::default())))
     }
 }
 
@@ -260,7 +261,7 @@ impl NativeFunction for MutexNew {
 
         let value = pop_or_null(&mut args);
 
-        Ok(RuntimeValue::Mutex(Arc::new(MutexInner::new(value))))
+        Ok(RuntimeValue::Mutex(Gc::new(MutexInner::new(value))))
     }
 }
 
@@ -275,7 +276,7 @@ impl NativeFunction for MutexGet {
         expect_num_args(&args, &[1])?;
 
         let m = resolve_mutex(env, pop_or_null(&mut args))?;
-        let guard = m.lock();
+        let guard = MutexInner::lock(&m);
 
         Ok(guard.get_clone())
     }
@@ -294,7 +295,7 @@ impl NativeFunction for MutexSet {
         let value = pop_or_null(&mut args);
         let m = resolve_mutex(env, pop_or_null(&mut args))?;
 
-        let guard = m.lock();
+        let guard = MutexInner::lock(&m);
         Ok(guard.set_value(value))
     }
 }
@@ -312,7 +313,7 @@ impl NativeFunction for MutexWith {
         let func = pop_or_null(&mut args);
         let m = resolve_mutex(env, pop_or_null(&mut args))?;
 
-        let guard = m.lock();
+        let guard = MutexInner::lock(&m);
         let current = guard.get_clone();
 
         let result = env.call_runtime_callable(func, vec![current], true)?;

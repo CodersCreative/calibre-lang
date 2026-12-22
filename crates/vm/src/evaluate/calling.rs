@@ -2,12 +2,13 @@ use super::super::VM;
 use crate::{
     TaskState,
     error::RuntimeError,
-    value::{DeepClone, RuntimeValue, TerminateValue, hashable::HashKey},
+    value::{Captures, DeepClone, RuntimeValue, TerminateValue, hashable::HashKey},
     vm_lookup::Binding,
 };
 use calibre_bytecode::{Reg, VMFunction};
 use calibre_lir::{VariableKey, ast::BlockId};
 use calibre_parser::ast::nodes::VarType;
+use dumpster::sync::Gc;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 use tracing::{instrument, trace};
@@ -49,10 +50,7 @@ impl VM {
         }
     }
 
-    fn refresh_captures(
-        &mut self,
-        captures: &[(VariableKey, RuntimeValue)],
-    ) -> Arc<Vec<(VariableKey, RuntimeValue)>> {
+    fn refresh_captures(&mut self, captures: &[(VariableKey, RuntimeValue)]) -> Gc<Captures> {
         if captures.is_empty() {
             return Self::empty_captures();
         }
@@ -84,7 +82,7 @@ impl VM {
             ));
         }
 
-        Arc::new(refreshed)
+        Gc::new(Captures(refreshed))
     }
 
     #[instrument(skip_all, fields(args_count = args.len()))]
@@ -102,7 +100,7 @@ impl VM {
                     return Ok(RuntimeValue::Null);
                 }
 
-                let refreshed = self.refresh_captures(captures.as_ref());
+                let refreshed = self.refresh_captures(&captures.0);
                 if func.memo
                     && let Some(key) = HashKey::memo_key(&func, &args)
                 {
@@ -158,7 +156,7 @@ impl VM {
         &mut self,
         function: &VMFunction,
         args: I,
-        captures: Arc<Vec<(VariableKey, RuntimeValue)>>,
+        captures: Gc<Captures>,
         get_result: bool,
     ) -> Result<RuntimeValue, RuntimeError>
     where
@@ -187,7 +185,7 @@ impl VM {
         &mut self,
         function: &VMFunction,
         args: &[Reg],
-        captures: Arc<Vec<(VariableKey, RuntimeValue)>>,
+        captures: Gc<Captures>,
         get_result: bool,
     ) -> Result<RuntimeValue, RuntimeError> {
         self.in_global = false;
@@ -211,7 +209,7 @@ impl VM {
         &mut self,
         function: &VMFunction,
         args: FunctionArgs<'b>,
-        captures: Arc<Vec<(VariableKey, RuntimeValue)>>,
+        captures: Gc<Captures>,
         budget: Option<usize>,
         state: &mut TaskState,
         get_result: bool,
@@ -258,7 +256,7 @@ impl VM {
         let prev_vars = if state.block.is_none() {
             let captures = if captures.is_empty() && !function.captures.is_empty() {
                 let mut seen = FxHashSet::default();
-                Arc::new(self.capture_values(&function.captures, &mut seen))
+                Gc::new(Captures(self.capture_values(&function.captures, &mut seen)))
             } else {
                 captures
             };
@@ -318,7 +316,7 @@ impl VM {
 
             self.install_captures(filtered_captures.as_slice(), &function.captures)
         } else {
-            self.install_captures(captures.as_ref(), &function.captures)
+            self.install_captures(&captures.0, &function.captures)
         };
 
         let mut block_id = state.block.unwrap_or(function.entry);
