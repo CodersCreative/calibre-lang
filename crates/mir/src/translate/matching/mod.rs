@@ -28,7 +28,7 @@ use calibre_parser::{
             access::AstIndex,
             binary::{AstBoolean, AstComparison},
             conditionals::{AstIf, IfComparisonType},
-            functions::{AstFunction, CallArg, FunctionHeader},
+            functions::CallArg,
             matching::{AstFnMatch, AstMatch, MatchArmType},
         },
         types::ParserDataType,
@@ -299,7 +299,7 @@ impl MirLowering for AstFnMatch {
     ) -> Result<MiddleNode, MiddleErr> {
         AstNode::new(
             span,
-            AstNodeType::FunctionDeclaration(ast_fn_match_to_function(self, span)),
+            AstNodeType::FunctionDeclaration(self.to_function(span)),
         )
         .lower(env, scope, span, data_type)
     }
@@ -311,24 +311,5 @@ impl MirLowering for AstFnMatch {
         span: Span,
     ) -> Option<MirDataType> {
         self.header.type_of(env, scope, span)
-    }
-}
-
-pub(crate) fn ast_fn_match_to_function(value: AstFnMatch, span: Span) -> AstFunction {
-    AstFunction {
-        body: Box::new(AstNode::new_temp_scope(vec![AstNode::new(
-            span,
-            AstNodeType::MatchStatement(AstMatch {
-                value: Some(Box::new(AstNode::identifier(
-                    span,
-                    value.header.parameters[0].identifier.clone(),
-                ))),
-                body: value.body,
-            }),
-        )])),
-        header: FunctionHeader {
-            param_destructures: Vec::new(),
-            ..value.header
-        },
     }
 }

@@ -5,7 +5,7 @@ use crate::{
     scoping::ScopeId,
     symbols::{FunctionParamDefault, VariableKey, resolve::ResolutionOptions},
     tags::TagInfo,
-    translate::{MirLowering, matching::ast_fn_match_to_function},
+    translate::MirLowering,
 };
 use calibre_parser::{
     Span,
@@ -186,10 +186,7 @@ impl MirLowering for AstDeclaration {
         if let AstNodeType::FnMatchDeclaration(function) = self.value.node_type.clone() {
             *self.value = AstNode::new(
                 self.value.span,
-                AstNodeType::FunctionDeclaration(ast_fn_match_to_function(
-                    function,
-                    self.value.span,
-                )),
+                AstNodeType::FunctionDeclaration(function.to_function(self.value.span)),
             );
         }
 

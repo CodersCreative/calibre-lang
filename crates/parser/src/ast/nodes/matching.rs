@@ -3,7 +3,11 @@ use crate::{
     ast::{
         EqSpan, Substitutable,
         idents::{ParserText, PotentialDollarIdentifier},
-        nodes::{AstNode, VarType, binary::IsType, functions::FunctionHeader},
+        nodes::{
+            AstNode, AstNodeType, VarType,
+            binary::IsType,
+            functions::{AstFunction, FunctionHeader},
+        },
         types::ParserDataType,
     },
 };
@@ -239,6 +243,27 @@ impl MatchBody {
 pub struct AstFnMatch {
     pub header: FunctionHeader,
     pub body: MatchBody,
+}
+
+impl AstFnMatch {
+    pub fn to_function(self, span: Span) -> AstFunction {
+        AstFunction {
+            body: Box::new(AstNode::new_temp_scope(vec![AstNode::new(
+                span,
+                AstNodeType::MatchStatement(AstMatch {
+                    value: Some(Box::new(AstNode::identifier(
+                        span,
+                        self.header.parameters[0].identifier.clone(),
+                    ))),
+                    body: self.body,
+                }),
+            )])),
+            header: FunctionHeader {
+                param_destructures: Vec::new(),
+                ..self.header
+            },
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

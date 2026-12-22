@@ -11,7 +11,7 @@ use crate::{
         resolve::{Key, ResolutionOptions},
     },
     tags::TagInfo,
-    translate::{MirLowering, matching::ast_fn_match_to_function},
+    translate::MirLowering,
     typing::{MiddleImpl, MiddleImplMember, MiddleObject, MiddleTypeDefType},
 };
 use calibre_parser::{
@@ -461,9 +461,7 @@ impl ProcessedVariable {
                 let value = match value.node_type {
                     AstNodeType::FnMatchDeclaration(function) => Box::new(AstNode::new(
                         value_span,
-                        AstNodeType::FunctionDeclaration(ast_fn_match_to_function(
-                            function, value_span,
-                        )),
+                        AstNodeType::FunctionDeclaration(function.to_function(value_span)),
                     )),
                     node_type => Box::new(AstNode {
                         span: value_span,

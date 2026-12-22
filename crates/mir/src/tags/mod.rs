@@ -731,7 +731,14 @@ impl MiddleEnvironment {
                     }
                 };
 
-                match node.node_type {
+                let node_type = match node.node_type {
+                    AstNodeType::FnMatchDeclaration(function) => {
+                        AstNodeType::FunctionDeclaration(function.to_function(span))
+                    }
+                    x => x,
+                };
+
+                match node_type {
                     AstNodeType::FunctionDeclaration(x) => {
                         let generics = x
                             .header
@@ -743,6 +750,7 @@ impl MiddleEnvironment {
                                     .map(|x| x.unwrap_dollar())
                             })
                             .collect::<Result<Vec<_>, _>>()?;
+
                         let overload = Overload {
                             operator,
                             body: x.body,
@@ -754,7 +762,14 @@ impl MiddleEnvironment {
                         }
                     }
                     AstNodeType::VariableDeclaration(x) => {
-                        match x.value.node_type.clone() {
+                        let value = match x.value.node_type.clone() {
+                            AstNodeType::FnMatchDeclaration(function) => {
+                                AstNodeType::FunctionDeclaration(function.to_function(span))
+                            }
+                            x => x,
+                        };
+
+                        match value {
                             AstNodeType::FunctionDeclaration(x) => {
                                 let generics = x
                                     .header
