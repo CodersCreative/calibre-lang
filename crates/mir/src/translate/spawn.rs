@@ -18,11 +18,11 @@ use calibre_parser::{
             conditionals::{AstIf, IfComparisonType},
             flow::AstBreak,
             functions::{AstFunction, CallArg, FunctionHeader},
+            lists::AstList,
             loops::{AstLoop, LoopType},
             memory::AstMut,
             scopes::AstScopeDef,
-            spawn::{AstSelect, AstSpawn, SelectArmKind},
-            unary::AstNot,
+            spawn::{AstSelect, AstSpawn, SelectArm, SelectArmKind},
         },
         types::{GenericTypes, ParserDataType, ParserInnerType},
     },
@@ -39,20 +39,10 @@ impl MirLowering for AstSelect {
         span: Span,
         _data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
-        let done_ident = PotentialDollarIdentifier::new(span, env.context.get_temp("select_done"));
-
-        let done_decl = AstNode::var_decl(
-            span,
-            done_ident.clone(),
-            VarType::Mutable,
-            AstNode::bool(span, false),
-            ParserDataType::new(span, ParserInnerType::Bool),
-        );
-
-        let mut loop_body = Vec::new();
-        let mut has_default = false;
-
-        let done_ident_node = || AstNode::identifier(span, done_ident.clone());
+        let idx_ident = PotentialDollarIdentifier::new(span, env.context.get_temp("select_idx"));
+        let sel_ident = PotentialDollarIdentifier::new(span, env.context.get_temp("select_sel"));
+        let cases_ident =
+            PotentialDollarIdentifier::new(span, env.context.get_temp("select_cases"));
 
         let break_node = || {
             AstNode::new(
@@ -63,8 +53,6 @@ impl MirLowering for AstSelect {
                 }),
             )
         };
-
-        let set_done_node = || AstNode::assign(span, done_ident_node(), AstNode::bool(span, true));
 
         let fold_guards = |initial: AstNode, guards: &[AstNode]| -> AstNode {
             let mut cond = initial;
@@ -81,12 +69,68 @@ impl MirLowering for AstSelect {
             cond
         };
 
-        for arm in self.arms {
+        let guards_first = |send_call: AstNode, guards: &[AstNode]| -> AstNode {
+            let mut cond = send_call;
+            for guard in guards.iter().rev() {
+                cond = AstNode::new(
+                    span,
+                    AstNodeType::BooleanExpression(AstBoolean {
+                        left: Box::new(guard.clone()),
+                        right: Box::new(cond),
+                        operator: BooleanOperator::And,
+                    }),
+                );
+            }
+            cond
+        };
+
+        let eq_idx = |value: i64| {
+            AstNode::new(
+                span,
+                AstNodeType::ComparisonExpression(AstComparison {
+                    left: Box::new(AstNode::identifier(span, idx_ident.clone())),
+                    right: Box::new(AstNode::int(span, value.to_string())),
+                    operator: ComparisonOperator::Equal,
+                }),
+            )
+        };
+
+        let eq_sel = |value: i64| {
+            AstNode::new(
+                span,
+                AstNodeType::ComparisonExpression(AstComparison {
+                    left: Box::new(AstNode::identifier(span, sel_ident.clone())),
+                    right: Box::new(AstNode::int(span, value.to_string())),
+                    operator: ComparisonOperator::Equal,
+                }),
+            )
+        };
+
+        let mut case_triples: Vec<(i64, AstNode, AstNode)> = Vec::new();
+        let mut verify_nodes: Vec<AstNode> = Vec::new();
+
+        let mut recv_dispatch: Vec<(i64, AstNode, AstNode)> = Vec::new();
+        let mut send_dispatch: Vec<(i64, AstNode)> = Vec::new();
+        let mut tmp_decls: Vec<(PotentialDollarIdentifier, ParserDataType)> = Vec::new();
+        let mut default_arms: Vec<&SelectArm> = Vec::new();
+        let mut has_default = false;
+
+        for arm in &self.arms {
             for (kind, left, right) in arm.patterns.iter() {
                 match kind {
                     SelectArmKind::Recv => {
-                        let Some(left) = left.clone() else { continue };
-                        let Some(right) = right.clone() else { continue };
+                        let (Some(left), Some(right)) = (left.clone(), right.clone()) else {
+                            continue;
+                        };
+
+                        let index = case_triples.len() as i64;
+
+                        case_triples.push((
+                            0,
+                            AstNode::member(span, right.clone(), "inner"),
+                            fold_guards(AstNode::bool(span, true), &arm.conditionals),
+                        ));
+
                         let tmp_ident = PotentialDollarIdentifier::new(
                             span,
                             env.context.get_temp("select_ident"),
@@ -94,35 +138,29 @@ impl MirLowering for AstSelect {
 
                         let get_call = AstNode::call(
                             span,
-                            AstNode::member(span, right, "get_ms"),
-                            vec![CallArg::Value(AstNode::int(span, "10u"))],
+                            AstNode::member(span, right.clone(), "get_ms"),
+                            vec![CallArg::Value(AstNode::int(span, "0u"))],
                         );
 
-                        loop_body.push(AstNode::var_decl(
-                            span,
-                            tmp_ident.clone(),
-                            VarType::Immutable,
-                            get_call,
-                            ParserDataType::auto(span),
-                        ));
+                        let tmp_data_type = right
+                            .type_of(env, scope, span)
+                            .and_then(|ty| match ty {
+                                MirDataType::Mut(inner) => Some(*inner),
+                                t => Some(t),
+                            })
+                            .and_then(|ty| match ty {
+                                MirDataType::Struct { generic_types, .. } => {
+                                    generic_types.into_iter().next()
+                                }
+                                _ => None,
+                            })
+                            .map(|elem| ParserDataType::from(MirDataType::Option(Box::new(elem))))
+                            .unwrap_or_else(|| ParserDataType::auto(span));
 
-                        let cond = AstNode::new(
-                            span,
-                            AstNodeType::ComparisonExpression(AstComparison {
-                                left: Box::new(AstNode::new(
-                                    span,
-                                    AstNodeType::Identifier(tmp_ident.clone().into()),
-                                )),
-                                right: Box::new(AstNode::none(span)),
-                                operator: ComparisonOperator::NotEqual,
-                            }),
-                        );
+                        tmp_decls.push((tmp_ident.clone(), tmp_data_type));
 
-                        let extracted = AstNode::member(
-                            span,
-                            AstNode::new(span, AstNodeType::Identifier(tmp_ident.clone().into())),
-                            "Some",
-                        );
+                        let tmp_node = AstNode::identifier(span, tmp_ident.clone());
+                        let extracted = AstNode::member(span, tmp_node.clone(), "Some");
 
                         let bind_node = match left.node_type {
                             AstNodeType::Identifier(ident) => AstNode::var_decl(
@@ -135,54 +173,63 @@ impl MirLowering for AstSelect {
                             _ => AstNode::assign(span, left, extracted),
                         };
 
-                        let mut body_items = vec![bind_node];
+                        recv_dispatch.push((index, bind_node, arm.body.clone()));
 
-                        let done_and_arm = AstNode::new_temp_scope(vec![
-                            set_done_node(),
-                            arm.body.clone(),
-                            break_node(),
-                        ]);
+                        let ready_cond = AstNode::new(
+                            span,
+                            AstNodeType::ComparisonExpression(AstComparison {
+                                left: Box::new(tmp_node.clone()),
+                                right: Box::new(AstNode::none(span)),
+                                operator: ComparisonOperator::NotEqual,
+                            }),
+                        );
 
-                        if arm.conditionals.is_empty() {
-                            body_items.push(done_and_arm);
-                        } else {
-                            let mut guard_cond = arm.conditionals[0].clone();
-                            for guard in arm.conditionals.iter().skip(1) {
-                                guard_cond = AstNode::new(
-                                    span,
-                                    AstNodeType::BooleanExpression(AstBoolean {
-                                        left: Box::new(guard_cond),
-                                        right: Box::new(guard.clone()),
-                                        operator: BooleanOperator::And,
-                                    }),
-                                );
-                            }
-                            body_items.push(AstNode::new(
-                                span,
-                                AstNodeType::IfStatement(AstIf {
-                                    comparison: Box::new(IfComparisonType::If(guard_cond)),
-                                    then: Box::new(done_and_arm),
-                                    otherwise: None,
-                                }),
-                            ));
-                        }
+                        let select_idx_assign = AstNode::assign(
+                            span,
+                            AstNode::identifier(span, sel_ident.clone()),
+                            AstNode::identifier(span, idx_ident.clone()),
+                        );
 
-                        let body = AstNode::new_temp_scope(body_items);
-
-                        loop_body.push(AstNode::new(
+                        let attempt = AstNode::new(
                             span,
                             AstNodeType::IfStatement(AstIf {
-                                comparison: Box::new(IfComparisonType::If(cond)),
-                                then: Box::new(body),
+                                comparison: Box::new(IfComparisonType::If(eq_idx(index))),
+                                then: Box::new(AstNode::new_temp_scope(vec![
+                                    AstNode::assign(span, tmp_node, get_call),
+                                    AstNode::new(
+                                        span,
+                                        AstNodeType::IfStatement(AstIf {
+                                            comparison: Box::new(IfComparisonType::If(ready_cond)),
+                                            then: Box::new(AstNode::new_temp_scope(vec![
+                                                select_idx_assign,
+                                                break_node(),
+                                            ])),
+                                            otherwise: None,
+                                        }),
+                                    ),
+                                ])),
                                 otherwise: None,
                             }),
-                        ));
+                        );
+
+                        verify_nodes.push(attempt);
                     }
                     SelectArmKind::Send => {
-                        let Some(left) = left.clone() else { continue };
-                        let Some(right) = right.clone() else { continue };
+                        let (Some(left), Some(right)) = (left.clone(), right.clone()) else {
+                            continue;
+                        };
 
-                        let cond = fold_guards(
+                        let index = case_triples.len() as i64;
+
+                        case_triples.push((
+                            1,
+                            AstNode::member(span, left.clone(), "inner"),
+                            fold_guards(AstNode::bool(span, true), &arm.conditionals),
+                        ));
+
+                        send_dispatch.push((index, arm.body.clone()));
+
+                        let send_cond = guards_first(
                             AstNode::call(
                                 span,
                                 AstNode::member(span, left, "send"),
@@ -191,102 +238,214 @@ impl MirLowering for AstSelect {
                             &arm.conditionals,
                         );
 
-                        let body = AstNode::new_temp_scope(vec![
-                            set_done_node(),
-                            arm.body.clone(),
-                            break_node(),
-                        ]);
-
-                        loop_body.push(AstNode::new(
+                        verify_nodes.push(AstNode::new(
                             span,
                             AstNodeType::IfStatement(AstIf {
-                                comparison: Box::new(IfComparisonType::If(cond)),
-                                then: Box::new(body),
+                                comparison: Box::new(IfComparisonType::If(eq_idx(index))),
+                                then: Box::new(AstNode::new_temp_scope(vec![AstNode::new(
+                                    span,
+                                    AstNodeType::IfStatement(AstIf {
+                                        comparison: Box::new(IfComparisonType::If(send_cond)),
+                                        then: Box::new(AstNode::new_temp_scope(vec![
+                                            AstNode::assign(
+                                                span,
+                                                AstNode::identifier(span, sel_ident.clone()),
+                                                AstNode::identifier(span, idx_ident.clone()),
+                                            ),
+                                            break_node(),
+                                        ])),
+                                        otherwise: None,
+                                    }),
+                                )])),
                                 otherwise: None,
                             }),
                         ));
                     }
                     SelectArmKind::Default => {
                         has_default = true;
-
-                        let mut body_items = vec![AstNode::assign(
-                            span,
-                            done_ident_node(),
-                            AstNode::bool(span, true),
-                        )];
-
-                        body_items.push(arm.body.clone());
-                        body_items.push(break_node());
-
-                        let default_body = AstNode::new_temp_scope(body_items);
-
-                        let cond = fold_guards(
-                            AstNode::new(
-                                span,
-                                AstNodeType::NotExpression(AstNot {
-                                    value: Box::new(done_ident_node()),
-                                }),
-                            ),
-                            &arm.conditionals,
-                        );
-
-                        loop_body.push(AstNode::new(
-                            span,
-                            AstNodeType::IfStatement(AstIf {
-                                comparison: Box::new(IfComparisonType::If(cond)),
-                                then: Box::new(default_body),
-                                otherwise: None,
-                            }),
-                        ));
+                        default_arms.push(arm);
                     }
                 }
             }
         }
 
-        loop_body.push(AstNode::new(
+        let idx_negative = AstNode::new(
             span,
-            AstNodeType::IfStatement(AstIf {
-                comparison: Box::new(IfComparisonType::If(done_ident_node())),
-                then: Box::new(break_node()),
-                otherwise: None,
+            AstNodeType::ComparisonExpression(AstComparison {
+                left: Box::new(AstNode::identifier(span, idx_ident.clone())),
+                right: Box::new(AstNode::int(span, "0")),
+                operator: ComparisonOperator::Lesser,
             }),
-        ));
+        );
 
-        if !has_default {
-            loop_body.push(AstNode::new(
+        let negative_branch = if has_default {
+            AstNode::new_temp_scope(vec![
+                AstNode::assign(
+                    span,
+                    AstNode::identifier(span, sel_ident.clone()),
+                    AstNode::identifier(span, idx_ident.clone()),
+                ),
+                break_node(),
+            ])
+        } else {
+            AstNode::new_temp_scope(vec![AstNode::call(
+                span,
+                AstNode::identifier(span, "wait"),
+                vec![CallArg::Value(AstNode::int(span, "1u"))],
+            )])
+        };
+
+        let mut loop_body = vec![
+            AstNode::var_decl(
+                span,
+                cases_ident.clone(),
+                VarType::Immutable,
+                AstNode::new(
+                    span,
+                    AstNodeType::ListLiteral(AstList {
+                        data_type: ParserDataType::new(
+                            span,
+                            ParserInnerType::List(Box::new(ParserDataType::new(
+                                span,
+                                ParserInnerType::Dynamic,
+                            ))),
+                        ),
+                        values: {
+                            let mut values = Vec::new();
+
+                            for (kind, channel, enabled) in case_triples {
+                                values.push(AstNode::int(span, kind.to_string()));
+                                values.push(channel);
+                                values.push(enabled);
+                            }
+
+                            values
+                        },
+                    }),
+                ),
+                ParserDataType::auto(span),
+            ),
+            AstNode::var_decl(
+                span,
+                idx_ident.clone(),
+                VarType::Immutable,
+                AstNode::call(
+                    span,
+                    AstNode::identifier(span, "select_wait"),
+                    vec![
+                        CallArg::Value(AstNode::identifier(span, cases_ident.clone())),
+                        CallArg::Value(AstNode::bool(span, has_default)),
+                    ],
+                ),
+                ParserDataType::auto(span),
+            ),
+            AstNode::new(
                 span,
                 AstNodeType::IfStatement(AstIf {
-                    comparison: Box::new(IfComparisonType::If(AstNode::new(
-                        span,
-                        AstNodeType::NotExpression(AstNot {
-                            value: Box::new(done_ident_node()),
-                        }),
-                    ))),
-                    then: Box::new(AstNode::call(
-                        span,
-                        AstNode::identifier(span, "wait"),
-                        vec![CallArg::Value(AstNode::int(span, "1u"))],
-                    )),
+                    comparison: Box::new(IfComparisonType::If(idx_negative)),
+                    then: Box::new(negative_branch),
                     otherwise: None,
                 }),
-            ));
-        }
+            ),
+        ];
 
-        let loop_body = AstNode::new_temp_scope(loop_body);
+        loop_body.extend(verify_nodes);
 
         let select_loop = AstNode::new(
             span,
             AstNodeType::LoopDeclaration(AstLoop {
                 loop_type: Box::new(LoopType::Loop),
-                body: Box::new(loop_body),
+                body: Box::new(AstNode::new_temp_scope(loop_body)),
                 until: None,
                 label: None,
                 else_body: None,
             }),
         );
 
+        let mut after_loop: Vec<AstNode> = Vec::new();
+
+        if has_default {
+            let mut default_body = Vec::new();
+
+            for arm in default_arms {
+                let cond = fold_guards(AstNode::bool(span, true), &arm.conditionals);
+
+                default_body.push(AstNode::new(
+                    span,
+                    AstNodeType::IfStatement(AstIf {
+                        comparison: Box::new(IfComparisonType::If(cond)),
+                        then: Box::new(arm.body.clone()),
+                        otherwise: None,
+                    }),
+                ));
+            }
+
+            let sel_negative = AstNode::new(
+                span,
+                AstNodeType::ComparisonExpression(AstComparison {
+                    left: Box::new(AstNode::identifier(span, sel_ident.clone())),
+                    right: Box::new(AstNode::int(span, "0")),
+                    operator: ComparisonOperator::Lesser,
+                }),
+            );
+
+            after_loop.push(AstNode::new(
+                span,
+                AstNodeType::IfStatement(AstIf {
+                    comparison: Box::new(IfComparisonType::If(sel_negative)),
+                    then: Box::new(AstNode::new_temp_scope(default_body)),
+                    otherwise: None,
+                }),
+            ));
+        }
+
+        for (index, bind_node, body) in recv_dispatch {
+            after_loop.push(AstNode::new(
+                span,
+                AstNodeType::IfStatement(AstIf {
+                    comparison: Box::new(IfComparisonType::If(eq_sel(index))),
+                    then: Box::new(AstNode::new_temp_scope(vec![bind_node, body])),
+                    otherwise: None,
+                }),
+            ));
+        }
+
+        for (index, body) in send_dispatch {
+            after_loop.push(AstNode::new(
+                span,
+                AstNodeType::IfStatement(AstIf {
+                    comparison: Box::new(IfComparisonType::If(eq_sel(index))),
+                    then: Box::new(body),
+                    otherwise: None,
+                }),
+            ));
+        }
+
+        let mut body = Vec::new();
+
+        for (tmp_ident, tmp_data_type) in tmp_decls {
+            body.push(AstNode::var_decl(
+                span,
+                tmp_ident,
+                VarType::Mutable,
+                AstNode::none(span),
+                tmp_data_type,
+            ));
+        }
+
+        body.push(AstNode::var_decl(
+            span,
+            sel_ident.clone(),
+            VarType::Mutable,
+            AstNode::int(span, "0"),
+            ParserDataType::auto(span),
+        ));
+
+        body.push(select_loop);
+        body.extend(after_loop);
+
         AstScopeDef {
-            body: vec![done_decl, select_loop],
+            body,
             named: None,
             is_temp: true,
             create_new_scope: false,

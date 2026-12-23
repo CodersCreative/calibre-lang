@@ -3,7 +3,7 @@ use crate::translation::FunctionTranslator;
 use crate::values::{CompiledValue, CraneliftTypes};
 use calibre_lir::MirDataType;
 use calibre_lir::ast::{
-    BlockId, LirAssign, LirBlock, LirExtern, LirLValue, LirNode, LirNodeType, LirTerminator,
+    BlockId, LirAssign, LirExtern, LirLValue, LirNode, LirNodeType, LirTerminator,
 };
 use calibre_lir::environment::{LirFunction, LirRegistry};
 use calibre_mir::symbols::VariableKey;
@@ -140,16 +140,51 @@ impl CompilerData {
             self.extern_functions.insert(key, (func, params, ret));
         }
 
-        let mut blocks: Vec<Option<LirBlock>> = Vec::new();
-        let mut block_id = 0;
+        let mut blocks = Vec::new();
+        let mut id_maps = Vec::new();
+        let mut first_ids = Vec::new();
+        let mut next_block_id = 0;
 
-        for (key, global) in &self.registry.globals {
-            let mut transformed_blocks = Vec::with_capacity(global.blocks.len());
+        for global in self.registry.globals.values() {
+            let mut id_map = FxHashMap::default();
+            let mut first_id = None;
+
+            for block in global.blocks.iter().flatten() {
+                let new_id = BlockId(next_block_id);
+                next_block_id += 1;
+
+                if first_id.is_none() {
+                    first_id = Some(new_id);
+                }
+
+                id_map.insert(block.id, new_id);
+            }
+
+            id_maps.push(id_map);
+            first_ids.push(first_id);
+        }
+
+        for (index, (key, global)) in self.registry.globals.iter().enumerate() {
+            let Some(id_map) = id_maps.get(index) else {
+                continue;
+            };
+
+            let continuation = first_ids[index + 1..]
+                .iter()
+                .flatten()
+                .next()
+                .map(|target| LirTerminator::Jump {
+                    span: Span::default(),
+                    target: *target,
+                })
+                .unwrap_or(LirTerminator::Return {
+                    span: Span::default(),
+                    value: None,
+                });
 
             for block in global.blocks.iter().flatten() {
                 let mut block = block.clone();
-                block.id = BlockId(block_id);
-                block_id += 1;
+                block.id = id_map[&block.id];
 
                 block.instructions = block
                     .instructions
@@ -166,28 +201,45 @@ impl CompilerData {
                     })
                     .collect();
 
-                if let Some(Some(last)) = blocks.last_mut()
-                    && last.terminator.is_none()
-                {
-                    last.terminator = Some(LirTerminator::Jump {
-                        span: Span::default(),
-                        target: block.id,
-                    })
+                if let Some(terminator) = &mut block.terminator {
+                    match terminator {
+                        LirTerminator::Jump { target, .. } => {
+                            if let Some(&mapped) = id_map.get(target) {
+                                *target = mapped;
+                            }
+                        }
+                        LirTerminator::Branch {
+                            then_block,
+                            else_block,
+                            ..
+                        } => {
+                            if let Some(&mapped) = id_map.get(then_block) {
+                                *then_block = mapped;
+                            }
+
+                            if let Some(else_block) = else_block
+                                && let Some(&mapped) = id_map.get(else_block)
+                            {
+                                *else_block = mapped;
+                            }
+                        }
+                        LirTerminator::Return { .. } => {}
+                    }
                 }
 
-                blocks.push(Some(block.clone()));
-                transformed_blocks.push(Some(block));
+                if block
+                    .terminator
+                    .as_ref()
+                    .is_none_or(|t| matches!(t, LirTerminator::Return { .. }))
+                {
+                    block.terminator = Some(continuation.clone());
+                }
+
+                blocks.push(Some(block));
             }
         }
 
         if !blocks.is_empty() {
-            if let Some(Some(block)) = blocks.last_mut() {
-                block.terminator = Some(LirTerminator::Return {
-                    span: Span::default(),
-                    value: None,
-                });
-            }
-
             let name = VariableKey::from("calibre_init_globals");
 
             let func = LirFunction {

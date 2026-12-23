@@ -133,6 +133,16 @@ impl ParserDataType {
                 ),
                 ("time.unix_now", Vec::new(), ParserInnerType::UInt),
                 ("wait", vec![ParserInnerType::UInt], ParserInnerType::Null),
+                (
+                    "select_wait",
+                    vec![
+                        ParserInnerType::List(Box::new(Self::native_type(
+                            ParserInnerType::Dynamic,
+                        ))),
+                        ParserInnerType::Bool,
+                    ],
+                    ParserInnerType::Int,
+                ),
                 ("assert", vec![ParserInnerType::Bool], ParserInnerType::Null),
                 ("gen_suspend", Vec::new(), ParserInnerType::Dynamic),
                 ("trim", vec![ParserInnerType::Str], ParserInnerType::Str),
@@ -576,24 +586,39 @@ impl ParserDataType {
                     ParserInnerType::Host,
                 ),
                 (
+                    "async.mutex_lock",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Null,
+                ),
+                (
+                    "async.mutex_unlock",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Null,
+                ),
+                (
+                    "async.mutex_try_lock",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Bool,
+                ),
+                (
+                    "async.mutex_locked",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Bool,
+                ),
+                (
                     "async.mutex_get",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::Dynamic))),
                 ),
                 (
-                    "async.mutex_set",
-                    vec![ParserInnerType::Host, ParserInnerType::Dynamic],
-                    ParserInnerType::Null,
-                ),
-                (
-                    "async.mutex_with",
-                    vec![ParserInnerType::Host, ParserInnerType::Dynamic],
-                    ParserInnerType::Dynamic,
-                ),
-                (
-                    "async.mutex_write",
+                    "async.mutex_peek",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Mut(Box::new(Self::native_type(ParserInnerType::Dynamic))),
+                ),
+                (
+                    "async.mutex_store",
+                    vec![ParserInnerType::Host, ParserInnerType::Dynamic],
+                    ParserInnerType::Null,
                 ),
                 ("context.raw_default", Vec::new(), ParserInnerType::Host),
                 (

@@ -17,6 +17,7 @@ const worker := fn(
 			print("worker " & id & " got " & job & " => " & score);
 			emit results <- score;
 
+			total.update(fn(t : int) -> int => return t + score);
 			handled += 1;
 		};
 	};
@@ -59,6 +60,7 @@ const main := fn => {
 				print("received " & received & " => " & value);
 			},
 			_ => {
+				wait(1);
 				if results.closed() && received >= total_jobs => break;
 			}
 		};

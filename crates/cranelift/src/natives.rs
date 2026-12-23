@@ -2299,6 +2299,17 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
             ),
             // async
             (
+                "calibre_select_wait",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::TagPayload),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Int),
+                },
+            ),
+            (
                 "calibre_channel_new",
                 RuntimeFunction {
                     params: vec![],
@@ -2353,6 +2364,38 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
+                "calibre_mutex_lock",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_mutex_unlock",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_mutex_try_lock",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I8),
+                    typed_return: Some(MirDataType::Bool),
+                },
+            ),
+            (
+                "calibre_mutex_locked",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I8),
+                    typed_return: Some(MirDataType::Bool),
+                },
+            ),
+            (
                 "calibre_mutex_get",
                 RuntimeFunction {
                     params: vec![(types::I64, ArgumentKind::Direct)],
@@ -2361,7 +2404,15 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
-                "calibre_mutex_set",
+                "calibre_mutex_peek",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Mut(Box::new(MirDataType::Dynamic))),
+                },
+            ),
+            (
+                "calibre_mutex_store",
                 RuntimeFunction {
                     params: vec![
                         (types::I64, ArgumentKind::Direct),
@@ -2369,14 +2420,6 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     ],
                     returns: Some(types::I64),
                     typed_return: Some(MirDataType::Null),
-                },
-            ),
-            (
-                "calibre_mutex_write",
-                RuntimeFunction {
-                    params: vec![(types::I64, ArgumentKind::Direct)],
-                    returns: Some(types::I64),
-                    typed_return: Some(MirDataType::Mut(Box::new(MirDataType::Dynamic))),
                 },
             ),
             (
@@ -2766,15 +2809,20 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             // process
             ("process.raw_exec", "calibre_process_raw_exec"),
             // async
+            ("select_wait", "calibre_select_wait"),
             ("async.channel_new", "calibre_channel_new"),
             ("async.channel_send", "calibre_channel_send"),
             ("async.channel_get", "calibre_channel_get"),
             ("async.channel_close", "calibre_channel_close"),
             ("async.channel_closed", "calibre_channel_closed"),
             ("async.mutex_new", "calibre_mutex_new"),
+            ("async.mutex_lock", "calibre_mutex_lock"),
+            ("async.mutex_unlock", "calibre_mutex_unlock"),
+            ("async.mutex_try_lock", "calibre_mutex_try_lock"),
+            ("async.mutex_locked", "calibre_mutex_locked"),
             ("async.mutex_get", "calibre_mutex_get"),
-            ("async.mutex_set", "calibre_mutex_set"),
-            ("async.mutex_write", "calibre_mutex_write"),
+            ("async.mutex_peek", "calibre_mutex_peek"),
+            ("async.mutex_store", "calibre_mutex_store"),
             ("async.waitgroup_new", "calibre_waitgroup_new"),
             ("async.waitgroup_raw_add", "calibre_waitgroup_raw_add"),
             ("async.waitgroup_raw_done", "calibre_waitgroup_raw_done"),

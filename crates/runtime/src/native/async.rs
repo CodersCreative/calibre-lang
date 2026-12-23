@@ -15,6 +15,8 @@ use std::{
     sync::atomic::{AtomicBool, AtomicIsize, Ordering},
     time::Duration,
 };
+
+pub const SELECT_WAIT_KEY: usize = usize::MAX;
 use wasm_sync::{Condvar, Mutex};
 
 pub struct ChannelState {
@@ -46,6 +48,8 @@ impl ChannelState {
 
 pub struct MutexState {
     pub lock: Mutex<()>,
+    pub locked: AtomicBool,
+    pub cvar: Condvar,
     pub value: UnsafeCell<Value>,
 }
 
@@ -75,6 +79,49 @@ impl MutexState {
 
     pub fn get_ptr(&self) -> *mut Value {
         self.value.get()
+    }
+
+    pub fn acquire(&self, key: usize) {
+        loop {
+            if self
+                .locked
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                return;
+            }
+
+            match scheduler::block_on(key, None, &|| !self.locked.load(Ordering::Acquire)) {
+                BlockResult::Woken | BlockResult::TimedOut => continue,
+                BlockResult::Unavailable => {
+                    let Ok(mut guard) = self.lock.lock() else {
+                        return;
+                    };
+
+                    while self.locked.load(Ordering::Acquire) {
+                        guard = match self.cvar.wait(guard) {
+                            Ok(x) => x,
+                            Err(_) => return,
+                        };
+                    }
+
+                    self.locked.store(true, Ordering::Release);
+                    return;
+                }
+            }
+        }
+    }
+
+    pub fn release(&self, key: usize) {
+        self.locked.store(false, Ordering::Release);
+        self.cvar.notify_one();
+        scheduler::wake_one(key);
+    }
+
+    pub fn try_acquire(&self) -> bool {
+        self.locked
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
     }
 
     pub fn from_ptr(ptr: *mut GcHost) -> Option<&'static Self> {
@@ -190,6 +237,7 @@ pub extern "C" fn calibre_channel_send(host: *mut GcHost, tag: ValueTag, payload
 
     drop(queue);
     scheduler::wake_one(host as usize);
+    scheduler::wake_all(SELECT_WAIT_KEY);
 
     true
 }
@@ -265,12 +313,89 @@ pub extern "C" fn calibre_channel_get(host: *mut GcHost, timeout_ms: i64) -> *mu
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn calibre_select_wait(
+    cases_tag: ValueTag,
+    cases_payload: i64,
+    has_default: i64,
+) -> i64 {
+    let cases = Value::from_tag(cases_tag, cases_payload);
+    let Some(list) = cases.to_list() else {
+        return -1;
+    };
+
+    let mut parsed: Vec<(i64, *mut GcHost, bool)> = Vec::new();
+    {
+        let data = &list.data;
+        let mut iter = data.iter();
+
+        while let (Some(kind), Some(chan), Some(enabled)) = (iter.next(), iter.next(), iter.next())
+        {
+            let Value::Host(ptr) = chan.clone().resolve_key() else {
+                continue;
+            };
+
+            let kind = match kind {
+                Value::Int(x) => *x,
+                Value::UInt(x) => *x as i64,
+                _ => 1,
+            };
+
+            let enabled = matches!(enabled, Value::Bool(true));
+
+            parsed.push((kind, ptr, enabled));
+        }
+    }
+
+    let case_ready = |kind: i64, ptr: *mut GcHost, enabled: bool| {
+        if !enabled {
+            return false;
+        }
+
+        ChannelState::from_ptr(ptr).is_some_and(|ch| {
+            if kind == 0 {
+                ch.queue.lock().is_ok_and(|q| !q.is_empty())
+            } else {
+                !ch.closed.load(Ordering::Acquire)
+            }
+        })
+    };
+
+    let ready_any = || {
+        parsed
+            .iter()
+            .any(|(kind, ptr, enabled)| case_ready(*kind, *ptr, *enabled))
+    };
+
+    loop {
+        for (index, (kind, ptr, enabled)) in parsed.iter().enumerate() {
+            if case_ready(*kind, *ptr, *enabled) {
+                return index as i64;
+            }
+        }
+
+        if has_default != 0 || parsed.is_empty() {
+            return -1;
+        }
+
+        match scheduler::block_on(SELECT_WAIT_KEY, Some(Duration::from_millis(50)), &ready_any) {
+            BlockResult::Woken => continue,
+            BlockResult::TimedOut => return -2,
+            BlockResult::Unavailable => {
+                std::thread::sleep(Duration::from_millis(1));
+                return -2;
+            }
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn calibre_channel_close(host: *mut GcHost) {
     if let Some(ch) = ChannelState::from_ptr(host) {
         ch.closed.store(true, Ordering::Release);
         ch.cvar.notify_all();
 
         scheduler::wake_all(host as usize);
+        scheduler::wake_all(SELECT_WAIT_KEY);
     }
 }
 
@@ -291,9 +416,35 @@ pub extern "C" fn calibre_channel_closed(host: *mut GcHost) -> bool {
 pub extern "C" fn calibre_mutex_new(tag: ValueTag, payload: i64) -> *mut GcHost {
     GcHost::new(MutexState {
         lock: Mutex::new(()),
+        locked: AtomicBool::new(false),
+        cvar: Condvar::new(),
         value: UnsafeCell::new(Value::from_tag(tag, payload)),
     })
     .alloc()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_mutex_lock(host: *mut GcHost) {
+    if let Some(m) = MutexState::from_ptr(host) {
+        m.acquire(host as usize);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_mutex_unlock(host: *mut GcHost) {
+    if let Some(m) = MutexState::from_ptr(host) {
+        m.release(host as usize);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_mutex_try_lock(host: *mut GcHost) -> bool {
+    MutexState::from_ptr(host).is_some_and(|m| m.try_acquire())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_mutex_locked(host: *mut GcHost) -> bool {
+    MutexState::from_ptr(host).is_some_and(|m| m.locked.load(Ordering::Acquire))
 }
 
 #[unsafe(no_mangle)]
@@ -302,7 +453,26 @@ pub extern "C" fn calibre_mutex_get(host: *mut GcHost) -> *mut Value {
         return std::ptr::null_mut();
     };
 
-    let _guard = m.lock.lock();
+    let key = host as usize;
+    m.acquire(key);
+
+    let (tag, payload) = m.get_clone().to_tag_and_payload();
+    let agg = calibre_dyn_box(tag, payload);
+
+    m.release(key);
+
+    if agg.is_null() {
+        return std::ptr::null_mut();
+    }
+
+    calibre_aggregate_get_field(agg, 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_mutex_peek(host: *mut GcHost) -> *mut Value {
+    let Some(m) = MutexState::from_ptr(host) else {
+        return std::ptr::null_mut();
+    };
 
     let (tag, payload) = m.get_clone().to_tag_and_payload();
     let agg = calibre_dyn_box(tag, payload);
@@ -315,24 +485,13 @@ pub extern "C" fn calibre_mutex_get(host: *mut GcHost) -> *mut Value {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_mutex_set(host: *mut GcHost, tag: ValueTag, payload: i64) -> i64 {
+pub extern "C" fn calibre_mutex_store(host: *mut GcHost, tag: ValueTag, payload: i64) -> i64 {
     let Some(m) = MutexState::from_ptr(host) else {
         return 0;
     };
 
-    let _guard = m.lock.lock();
     let old = m.set_value(Value::from_tag(tag, payload));
-
     i64::from(old)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn calibre_mutex_write(host: *mut GcHost) -> *mut Value {
-    let Some(m) = MutexState::from_ptr(host) else {
-        return std::ptr::null_mut();
-    };
-
-    m.get_ptr()
 }
 
 #[unsafe(no_mangle)]

@@ -129,6 +129,38 @@ impl MutexInner {
         })
     }
 
+    pub fn acquire(gc: &Gc<Self>) {
+        let this = &**gc;
+        if let Ok(mut guard) = this.mutex.lock() {
+            while this.locked.load(Ordering::Acquire) {
+                guard = if let Ok(x) = this.cvar.wait(guard) {
+                    x
+                } else {
+                    return;
+                };
+            }
+
+            this.locked.store(true, Ordering::Release);
+        }
+    }
+
+    pub fn release(&self) {
+        self.locked.store(false, Ordering::Release);
+        self.cvar.notify_one();
+    }
+
+    pub fn try_acquire(&self) -> bool {
+        if self.mutex.try_lock().is_err() {
+            return false;
+        }
+
+        !self.locked.swap(true, Ordering::AcqRel)
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.locked.load(Ordering::Acquire)
+    }
+
     pub fn try_get_clone(&self) -> Option<RuntimeValue> {
         let _guard = self.mutex.try_lock().ok()?;
 
@@ -147,8 +179,15 @@ impl MutexInner {
         self.cvar.notify_one();
     }
 
-    fn get_clone(&self) -> RuntimeValue {
+    pub fn get_clone(&self) -> RuntimeValue {
         unsafe { (*self.value.get()).clone() }
+    }
+
+    pub fn replace(&self, value: RuntimeValue) {
+        unsafe {
+            let ptr = self.value.get();
+            std::ptr::replace(ptr, value);
+        };
     }
 
     pub fn get_mut_unsafe(&self) -> &'static mut RuntimeValue {

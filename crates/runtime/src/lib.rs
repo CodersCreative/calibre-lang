@@ -966,6 +966,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
         },
         // native async
         RuntimeSymbol {
+            name: "calibre_select_wait",
+            ptr: r#async::calibre_select_wait as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_channel_new",
             ptr: r#async::calibre_channel_new as *const u8,
         },
@@ -990,16 +994,32 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: r#async::calibre_mutex_new as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_mutex_lock",
+            ptr: r#async::calibre_mutex_lock as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_mutex_unlock",
+            ptr: r#async::calibre_mutex_unlock as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_mutex_try_lock",
+            ptr: r#async::calibre_mutex_try_lock as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_mutex_locked",
+            ptr: r#async::calibre_mutex_locked as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_mutex_get",
             ptr: r#async::calibre_mutex_get as *const u8,
         },
         RuntimeSymbol {
-            name: "calibre_mutex_set",
-            ptr: r#async::calibre_mutex_set as *const u8,
+            name: "calibre_mutex_peek",
+            ptr: r#async::calibre_mutex_peek as *const u8,
         },
         RuntimeSymbol {
-            name: "calibre_mutex_write",
-            ptr: r#async::calibre_mutex_write as *const u8,
+            name: "calibre_mutex_store",
+            ptr: r#async::calibre_mutex_store as *const u8,
         },
         RuntimeSymbol {
             name: "calibre_waitgroup_new",

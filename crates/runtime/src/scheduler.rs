@@ -207,6 +207,14 @@ mod imp {
             w.co.unpark();
         }
     }
+
+    pub fn sleep(dur: Duration) {
+        if coroutine::is_coroutine() {
+            coroutine::park_timeout(dur);
+        } else {
+            std::thread::sleep(dur);
+        }
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -232,6 +240,10 @@ mod imp {
     pub fn wake_all(_key: usize) {}
     pub fn wake_one(_key: usize) {}
     pub fn configure(_max_per_thread: i64) {}
+
+    pub fn sleep(dur: Duration) {
+        std::thread::sleep(dur);
+    }
 }
 
 fn spawn(closure: *mut GcAggregate, waitgroup: *mut GcHost) -> bool {
@@ -272,6 +284,11 @@ pub fn wake_all(key: usize) {
 #[inline(always)]
 pub fn wake_one(key: usize) {
     imp::wake_one(key)
+}
+
+#[inline(always)]
+pub fn sleep(dur: Duration) {
+    imp::sleep(dur)
 }
 
 #[unsafe(no_mangle)]

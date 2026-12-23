@@ -1,8 +1,8 @@
+use crate::scheduler;
 use crate::values::{Value, ValueTag, aggregate::GcAggregate, string::GcString};
 use std::{
     io::{self, BufRead, Write},
     process::exit,
-    thread,
     time::Duration,
 };
 
@@ -148,5 +148,5 @@ pub extern "C" fn calibre_trim(text: *mut GcString) -> *mut GcString {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_wait(time: u64) {
-    thread::sleep(Duration::from_millis(time));
+    scheduler::sleep(Duration::from_millis(time));
 }

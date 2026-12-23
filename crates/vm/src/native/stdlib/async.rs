@@ -4,20 +4,92 @@ use crate::{
     native::{
         NativeFunction,
         utils::{
-            expect_num_args, pop_or_null, resolve_channel, resolve_int, resolve_mutex,
-            resolve_waitgroup,
+            expect_num_args, pop_or_null, resolve_bool, resolve_channel, resolve_int, resolve_list,
+            resolve_mutex, resolve_waitgroup,
         },
     },
     value::{
         RuntimeValue, ValueSlot,
-        spawn::{ChannelInner, MutexGuardInner, MutexInner, WaitGroupInner},
+        spawn::{ChannelInner, MutexInner, WaitGroupInner},
     },
 };
 use dumpster::sync::Gc;
 use std::{
-    sync::{Arc, atomic::Ordering},
+    sync::{Arc, Condvar, Mutex, atomic::Ordering},
     time::Duration,
 };
+
+static SELECT_LOCK: Mutex<()> = Mutex::new(());
+static SELECT_CVAR: Condvar = Condvar::new();
+
+fn notify_select_waiters() {
+    if let Ok(_guard) = SELECT_LOCK.lock() {
+        SELECT_CVAR.notify_all();
+    }
+}
+
+pub struct SelectWait;
+
+impl NativeFunction for SelectWait {
+    fn name(&self) -> String {
+        String::from("select_wait")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[2])?;
+
+        let has_default = resolve_bool(env, pop_or_null(&mut args))?;
+        let cases = resolve_list(env, pop_or_null(&mut args))?;
+
+        let mut parsed: Vec<(isize, Gc<ChannelInner>, bool)> = Vec::new();
+        {
+            let list = cases.clone();
+            let mut iter = list.iter();
+
+            while let (Some(kind_slot), Some(chan_slot), Some(enabled_slot)) =
+                (iter.next(), iter.next(), iter.next())
+            {
+                let kind = resolve_int(env, kind_slot.get().clone())?;
+                let ch = resolve_channel(env, chan_slot.get().clone())?;
+                let enabled = resolve_bool(env, enabled_slot.get().clone())?;
+                parsed.push((kind, ch, enabled));
+            }
+        }
+
+        loop {
+            for (index, (kind, ch, enabled)) in parsed.iter().enumerate() {
+                if !enabled {
+                    continue;
+                }
+
+                let is_ready = if *kind == 0 {
+                    ch.queue.lock().is_ok_and(|q| !q.is_empty())
+                } else {
+                    !ch.closed.load(Ordering::Acquire)
+                };
+
+                if is_ready {
+                    return Ok(RuntimeValue::Int(index as isize));
+                }
+            }
+
+            if has_default || parsed.is_empty() {
+                return Ok(RuntimeValue::Int(-1));
+            }
+
+            if let Ok(guard) = SELECT_LOCK.lock() {
+                match SELECT_CVAR.wait_timeout(guard, Duration::from_millis(50)) {
+                    Ok((_, result)) if result.timed_out() => {
+                        return Ok(RuntimeValue::Int(-2));
+                    }
+                    _ => {}
+                }
+            } else {
+                return Ok(RuntimeValue::Int(-2));
+            }
+        }
+    }
+}
 
 pub struct ChannelNew;
 
@@ -54,6 +126,7 @@ impl NativeFunction for ChannelSend {
 
         queue.push_back(value);
         ch.cvar.notify_one();
+        notify_select_waiters();
 
         Ok(RuntimeValue::Bool(true))
     }
@@ -117,6 +190,7 @@ impl NativeFunction for ChannelClose {
 
         ch.closed.store(true, Ordering::Release);
         ch.cvar.notify_all();
+        notify_select_waiters();
         Ok(RuntimeValue::Null)
     }
 }
@@ -265,6 +339,107 @@ impl NativeFunction for MutexNew {
     }
 }
 
+pub struct MutexLock;
+
+impl NativeFunction for MutexLock {
+    fn name(&self) -> String {
+        String::from("async.mutex_lock")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let m = resolve_mutex(env, pop_or_null(&mut args))?;
+        MutexInner::acquire(&m);
+
+        Ok(RuntimeValue::Null)
+    }
+}
+
+pub struct MutexUnlock;
+
+impl NativeFunction for MutexUnlock {
+    fn name(&self) -> String {
+        String::from("async.mutex_unlock")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let m = resolve_mutex(env, pop_or_null(&mut args))?;
+        m.release();
+
+        Ok(RuntimeValue::Null)
+    }
+}
+
+pub struct MutexTryLock;
+
+impl NativeFunction for MutexTryLock {
+    fn name(&self) -> String {
+        String::from("async.mutex_try_lock")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let m = resolve_mutex(env, pop_or_null(&mut args))?;
+
+        Ok(RuntimeValue::Bool(m.try_acquire()))
+    }
+}
+
+pub struct MutexLocked;
+
+impl NativeFunction for MutexLocked {
+    fn name(&self) -> String {
+        String::from("async.mutex_locked")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let m = resolve_mutex(env, pop_or_null(&mut args))?;
+
+        Ok(RuntimeValue::Bool(m.is_locked()))
+    }
+}
+
+pub struct MutexPeek;
+
+impl NativeFunction for MutexPeek {
+    fn name(&self) -> String {
+        String::from("async.mutex_peek")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let m = resolve_mutex(env, pop_or_null(&mut args))?;
+
+        Ok(m.get_clone())
+    }
+}
+
+pub struct MutexStore;
+
+impl NativeFunction for MutexStore {
+    fn name(&self) -> String {
+        String::from("async.mutex_store")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[2])?;
+
+        let value = env.resolve_value(pop_or_null(&mut args))?;
+        let m = resolve_mutex(env, pop_or_null(&mut args))?;
+
+        m.replace(value);
+
+        Ok(RuntimeValue::Null)
+    }
+}
+
 pub struct MutexGet;
 
 impl NativeFunction for MutexGet {
@@ -279,64 +454,5 @@ impl NativeFunction for MutexGet {
         let guard = MutexInner::lock(&m);
 
         Ok(guard.get_clone())
-    }
-}
-
-pub struct MutexSet;
-
-impl NativeFunction for MutexSet {
-    fn name(&self) -> String {
-        String::from("async.mutex_set")
-    }
-
-    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        expect_num_args(&args, &[2])?;
-
-        let value = pop_or_null(&mut args);
-        let m = resolve_mutex(env, pop_or_null(&mut args))?;
-
-        let guard = MutexInner::lock(&m);
-        Ok(guard.set_value(value))
-    }
-}
-
-pub struct MutexWith;
-
-impl NativeFunction for MutexWith {
-    fn name(&self) -> String {
-        String::from("async.mutex_with")
-    }
-
-    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        expect_num_args(&args, &[2])?;
-
-        let func = pop_or_null(&mut args);
-        let m = resolve_mutex(env, pop_or_null(&mut args))?;
-
-        let guard = MutexInner::lock(&m);
-        let current = guard.get_clone();
-
-        let result = env.call_runtime_callable(func, vec![current], true)?;
-
-        guard.set_value(result.clone());
-        Ok(result)
-    }
-}
-
-pub struct MutexWrite;
-
-impl NativeFunction for MutexWrite {
-    fn name(&self) -> String {
-        String::from("async.mutex_write")
-    }
-
-    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        expect_num_args(&args, &[1])?;
-
-        let m = resolve_mutex(env, pop_or_null(&mut args))?;
-
-        Ok(RuntimeValue::MutexGuard(Arc::new(
-            MutexGuardInner::unlocked(m),
-        )))
     }
 }

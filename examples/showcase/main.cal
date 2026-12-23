@@ -346,8 +346,7 @@ const main :=
 			value <- channel => {
 				print("select recv => " & value);
 				received += 1;
-			},
-			_ => {}
+			}
 		};
 
 		// Membership checks.

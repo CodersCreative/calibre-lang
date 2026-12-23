@@ -294,7 +294,7 @@ impl Http {
 				if !options.idle_timeout.is_zero() =>
 					let _ := stream.set_timeout(some(options.idle_timeout));
 
-				let count := active.with(fn(n : int) -> int => n + 1);
+				let count := active.update(fn(n : int) -> int => n + 1);
 
 				if options.max_connections > 0 && count > options.max_connections => {
 					active.update(fn(n : int) -> int => n - 1);
