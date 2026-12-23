@@ -1,0 +1,158 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create (e.g. v0.1.0). Defaults to the workspace version."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-latest }
+          - { name: linux-aarch64, os: ubuntu-24.04-arm }
+          - { name: macos-aarch64, os: macos-latest }
+          - { name: windows-x86_64, os: windows-latest }
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Resolve release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          elif [ -n "${{ inputs.tag }}" ]; then
+            VERSION="${{ inputs.tag }}"
+            VERSION="${VERSION#v}"
+          else
+            VERSION=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          fi
+          [ -n "$VERSION" ]
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Build calibre, calibre-lsp, calibre-fmt and calibre-runtime
+        run: |
+          cargo build --release --locked -p calibre --bin calibre
+          cargo build --release --locked -p calibre-lsp
+          cargo build --release --locked -p calibre-fmt --bin calibre-fmt
+          cargo build --release --locked -p calibre-runtime
+
+      - name: Package tools (unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET=$(rustc -vV | sed -n 's/host: //p')
+          DIR="calibre-${VERSION}-${TARGET}"
+          mkdir -p "$DIR"
+          cp target/release/calibre target/release/calibre-lsp target/release/calibre-fmt "$DIR/"
+          strip "$DIR"/calibre "$DIR"/calibre-lsp "$DIR"/calibre-fmt
+          tar -czf "${DIR}.tar.gz" "$DIR"
+          rm -rf "$DIR"
+
+      - name: Package calibre-runtime (unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET=$(rustc -vV | sed -n 's/host: //p')
+          DIR="calibre-runtime-${VERSION}-${TARGET}"
+          mkdir -p "$DIR"
+          shopt -s nullglob
+          files=(
+            target/release/libcalibre_runtime.a
+            target/release/libcalibre_runtime.so
+            target/release/libcalibre_runtime.dylib
+          )
+          test "${#files[@]}" -gt 0
+          cp "${files[@]}" "$DIR/"
+          tar -czf "${DIR}.tar.gz" "$DIR"
+          rm -rf "$DIR"
+
+      - name: Package tools (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = (rustc -vV | Select-String 'host: (.+)').Matches[0].Groups[1].Value
+          $dir = "calibre-$env:VERSION-$target"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item target/release/calibre.exe, target/release/calibre-lsp.exe, target/release/calibre-fmt.exe -Destination $dir
+          Compress-Archive -Path $dir -DestinationPath "${dir}.zip"
+          Remove-Item -Recurse -Force $dir
+
+      - name: Package calibre-runtime (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = (rustc -vV | Select-String 'host: (.+)').Matches[0].Groups[1].Value
+          $dir = "calibre-runtime-$env:VERSION-$target"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $libs = Get-ChildItem -Path target/release/calibre_runtime.lib, target/release/calibre_runtime.dll -ErrorAction SilentlyContinue
+          if (-not $libs) { throw "No calibre-runtime artifacts found" }
+          Copy-Item $libs.FullName -Destination $dir
+          Compress-Archive -Path $dir -DestinationPath "${dir}.zip"
+          Remove-Item -Recurse -Force $dir
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calibre-${{ matrix.name }}
+          path: |
+            *.tar.gz
+            *.zip
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+            [[ "$TAG" == v* ]] || TAG="v$TAG"
+          else
+            VERSION=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+            TAG="v$VERSION"
+          fi
+
+          shopt -s nullglob
+          assets=(dist/*.tar.gz dist/*.zip)
+          test "${#assets[@]}" -gt 0
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" --title "$TAG" --generate-notes
+          fi

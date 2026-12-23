@@ -144,9 +144,9 @@ impl MirLowering for AstSelect {
 
                         let tmp_data_type = right
                             .type_of(env, scope, span)
-                            .and_then(|ty| match ty {
-                                MirDataType::Mut(inner) => Some(*inner),
-                                t => Some(t),
+                            .map(|ty| match ty {
+                                MirDataType::Mut(inner) => *inner,
+                                t => t,
                             })
                             .and_then(|ty| match ty {
                                 MirDataType::Struct { generic_types, .. } => {
