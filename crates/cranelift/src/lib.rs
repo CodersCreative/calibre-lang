@@ -166,6 +166,15 @@ impl CompilerData {
                     })
                     .collect();
 
+                if let Some(Some(last)) = blocks.last_mut()
+                    && last.terminator.is_none()
+                {
+                    last.terminator = Some(LirTerminator::Jump {
+                        span: Span::default(),
+                        target: block.id,
+                    })
+                }
+
                 blocks.push(Some(block.clone()));
                 transformed_blocks.push(Some(block));
             }

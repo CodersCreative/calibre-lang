@@ -247,7 +247,7 @@ impl LirLowering for MirFunction {
             }
 
             let variable = env.env.symbols.variables.get(&key);
-            
+
             let (data_type, mutable) = variable
                 .map(|v| (v.data_type.clone(), v.var_type == VarType::Mutable))
                 .unwrap_or((MirDataType::Dynamic, false));
