@@ -417,7 +417,7 @@ checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
 name = "calibre"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bincode-next",
  "blake3",
@@ -432,7 +432,7 @@ dependencies = [
  "cbindgen",
  "clap",
  "derive_builder",
- "getrandom 0.2.17",
+ "getrandom 0.4.4",
  "include_dir",
  "js-sys",
  "mimalloc",
@@ -444,7 +444,7 @@ dependencies = [
  "serde_json",
  "smol",
  "thiserror",
- "toml_edit 0.25.22+spec-1.1.0",
+ "toml_edit",
  "tracing",
  "tracing-appender",
  "tracing-flame",
@@ -456,11 +456,11 @@ dependencies = [
 
 [[package]]
 name = "calibre-backend"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "calibre-bytecode"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "calibre-lir",
  "calibre-parser",
@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-cranelift"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "calibre-lir",
  "calibre-mir",
@@ -492,13 +492,13 @@ dependencies = [
 
 [[package]]
 name = "calibre-fmt"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "calibre-frontend",
  "calibre-parser",
  "cbindgen",
  "clap",
- "getrandom 0.2.17",
+ "getrandom 0.4.4",
  "mimalloc",
  "pyo3",
  "rayon",
@@ -511,7 +511,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-frontend"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ariadne",
  "calibre-mir",
@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-lir"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "calibre-mir",
  "calibre-parser",
@@ -541,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-lsp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-lsp",
  "calibre-mir",
@@ -561,7 +561,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-mir"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "calibre-parser",
  "calibre-std",
@@ -578,7 +578,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-parser"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ariadne",
  "chumsky",
@@ -596,7 +596,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-runtime"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "astro-float",
  "blake3",
@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-std"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "include_dir",
  "tracing",
@@ -633,7 +633,7 @@ dependencies = [
 
 [[package]]
 name = "calibre-vm"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "astro-float",
  "blake3",
@@ -666,12 +666,12 @@ dependencies = [
 
 [[package]]
 name = "cbindgen"
-version = "0.28.0"
+version = "0.29.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eadd868a2ce9ca38de7eeafdcec9c7065ef89b42b32f0839278d55f35c54d1ff"
+checksum = "2ecb53484c9c167ba674026b656d8a27d7657a58e6066aa902bfb1a4aa00ae20"
 dependencies = [
  "clap",
- "heck 0.4.1",
+ "heck",
  "indexmap",
  "log",
  "proc-macro2",
@@ -680,7 +680,7 @@ dependencies = [
  "serde_json",
  "syn 2.0.119",
  "tempfile",
- "toml 0.8.23",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
@@ -749,7 +749,7 @@ version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4c174f11f949b9ca8c60580925e282b9cbd5454750e506f08648b2038080cd7"
 dependencies = [
- "heck 0.5.0",
+ "heck",
  "proc-macro2",
  "quote",
  "syn 3.0.10",
@@ -929,7 +929,7 @@ dependencies = [
  "cranelift-assembler-x64-meta",
  "cranelift-codegen-shared",
  "cranelift-srcgen",
- "heck 0.5.0",
+ "heck",
 ]
 
 [[package]]
@@ -1494,10 +1494,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
 dependencies = [
  "cfg-if",
- "js-sys",
  "libc",
  "wasi",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -1559,12 +1557,6 @@ checksum = "8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae"
 dependencies = [
  "hashbrown 0.17.2",
 ]
-
-[[package]]
-name = "heck"
-version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95505c38b4572b2d910cecb0281560f54b440a19336cbbcb27bf6ce6adc6f5a8"
 
 [[package]]
 name = "heck"
@@ -2493,7 +2485,7 @@ version = "0.30.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "38b89f066f2ae72a2aef52d1537ca2fcd104440ebfadee06e97aa90738a25b9b"
 dependencies = [
- "heck 0.5.0",
+ "heck",
  "proc-macro2",
  "quote",
  "syn 3.0.10",
@@ -2902,15 +2894,6 @@ dependencies = [
 
 [[package]]
 name = "serde_spanned"
-version = "0.6.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf41e0cfaf7226dca15e8197172c295a782857fcb97fad1808a166870dee75a3"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "serde_spanned"
 version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
@@ -3209,14 +3192,17 @@ dependencies = [
 
 [[package]]
 name = "toml"
-version = "0.8.23"
+version = "0.9.12+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc1beb996b9d83529a9e75c17a1686767d148d70663143c7854d8b4a09ced362"
+checksum = "cf92845e79fc2e2def6a5d828f0801e29a2f8acc037becc5ab08595c7d5e9863"
 dependencies = [
- "serde",
- "serde_spanned 0.6.9",
- "toml_datetime 0.6.11",
- "toml_edit 0.22.27",
+ "indexmap",
+ "serde_core",
+ "serde_spanned",
+ "toml_datetime 0.7.5+spec-1.1.0",
+ "toml_parser",
+ "toml_writer",
+ "winnow 0.7.15",
 ]
 
 [[package]]
@@ -3227,7 +3213,7 @@ checksum = "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073"
 dependencies = [
  "indexmap",
  "serde_core",
- "serde_spanned 1.1.3",
+ "serde_spanned",
  "toml_datetime 1.1.3+spec-1.1.0",
  "toml_parser",
  "toml_writer",
@@ -3236,11 +3222,11 @@ dependencies = [
 
 [[package]]
 name = "toml_datetime"
-version = "0.6.11"
+version = "0.7.5+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22cddaf88f4fbc13c51aebbf5f8eceb5c7c5a9da2ac40a13519eb5b0a0e8f11c"
+checksum = "92e1cfed4a3038bc5a127e35a2d360f145e1f4b971b551a2ba5fd7aedf7e1347"
 dependencies = [
- "serde",
+ "serde_core",
 ]
 
 [[package]]
@@ -3250,20 +3236,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49"
 dependencies = [
  "serde_core",
-]
-
-[[package]]
-name = "toml_edit"
-version = "0.22.27"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41fe8c660ae4257887cf66394862d21dbca4a6ddd26f04a3560410406a2f819a"
-dependencies = [
- "indexmap",
- "serde",
- "serde_spanned 0.6.9",
- "toml_datetime 0.6.11",
- "toml_write",
- "winnow 0.7.15",
 ]
 
 [[package]]
@@ -3287,12 +3259,6 @@ checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
 dependencies = [
  "winnow 1.0.5",
 ]
-
-[[package]]
-name = "toml_write"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d99f8c9a7727884afe522e9bd5edbfc91a3312b36a77b5fb8926e4c31a41801"
 
 [[package]]
 name = "toml_writer"
@@ -3805,9 +3771,6 @@ name = "winnow"
 version = "0.7.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
-dependencies = [
- "memchr",
-]
 
 [[package]]
 name = "winnow"

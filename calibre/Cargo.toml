@@ -42,7 +42,7 @@ rustflags = [
 default = ["cli", "cranelift"]
 native = ["calibre-frontend/native", "calibre-vm/native", "calibre-mir/native", "calibre-lir/native", "calibre-bytecode/native", "calibre-parser/native"]
 cli = ["clap", "rustyline", "smol", "tracing-flame", "tracing-appender", "tracing-subscriber", "native", "notify"]
-wasm = ["wasm-bindgen", "js-sys", "getrandom/js", "calibre-parser/wasm", "calibre-mir/wasm", "calibre-lir/native", "calibre-bytecode/native", "calibre-vm/wasm", "calibre-frontend/wasm"]
+wasm = ["wasm-bindgen", "js-sys", "getrandom/wasm_js", "calibre-parser/wasm", "calibre-mir/wasm", "calibre-lir/native", "calibre-bytecode/native", "calibre-vm/wasm", "calibre-frontend/wasm"]
 python = ["pyo3", "native"]
 cranelift = ["calibre-cranelift"]
 ffi = ["cbindgen", "native"]
@@ -79,11 +79,11 @@ notify = { version = "9", optional = true }
 
 wasm-bindgen = { version = "0.2", optional = true }
 js-sys = { version = "0.3", optional = true }
-getrandom = { version = "0.2", optional = true }
+getrandom = { version = "0.4", optional = true }
 pyo3 = { version = "0.30", optional = true, features = ["extension-module"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 mimalloc = { workspace = true }
 
 [build-dependencies]
-cbindgen = {version = "0.28", optional = true}
+cbindgen = {version = "0.29", optional = true}

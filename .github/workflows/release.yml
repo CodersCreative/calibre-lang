@@ -75,12 +75,13 @@ jobs:
           TARGET=$(rustc -vV | sed -n 's/host: //p')
           DIR="calibre-runtime-${VERSION}-${TARGET}"
           mkdir -p "$DIR"
-          shopt -s nullglob
-          files=(
-            target/release/libcalibre_runtime.a
-            target/release/libcalibre_runtime.so
-            target/release/libcalibre_runtime.dylib
-          )
+          files=()
+          for f in \
+            target/release/libcalibre_runtime.a \
+            target/release/libcalibre_runtime.so \
+            target/release/libcalibre_runtime.dylib; do
+            [ -f "$f" ] && files+=("$f")
+          done
           test "${#files[@]}" -gt 0
           cp "${files[@]}" "$DIR/"
           tar -czf "${DIR}.tar.gz" "$DIR"
