@@ -28,7 +28,7 @@ fn format_with_width(source: &str, max_width: usize) -> PyResult<String> {
 }
 
 #[pymodule]
-fn calibre_fmt(_py: Python, m: &PyModule) -> PyResult<()> {
+fn calibre_fmt(_py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(format, m)?)?;
     m.add_function(wrap_pyfunction!(format_with_width, m)?)?;
     Ok(())

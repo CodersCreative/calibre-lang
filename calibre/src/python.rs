@@ -87,8 +87,8 @@ struct PyRunResult {
 struct PyCalibreEngine {
     inner: CalibreEngine,
     input_buffer: Vec<String>,
-    output_callback: Option<PyObject>,
-    input_callback: Option<PyObject>,
+    output_callback: Option<Py<PyAny>>,
+    input_callback: Option<Py<PyAny>>,
 }
 
 #[pymethods]
@@ -156,11 +156,11 @@ impl PyCalibreEngine {
         self.input_buffer.push(input);
     }
 
-    fn set_output_callback(&mut self, cb: Option<PyObject>) {
+    fn set_output_callback(&mut self, cb: Option<Py<PyAny>>) {
         self.output_callback = cb;
     }
 
-    fn set_input_callback(&mut self, cb: Option<PyObject>) {
+    fn set_input_callback(&mut self, cb: Option<Py<PyAny>>) {
         self.input_callback = cb;
     }
 
@@ -229,13 +229,13 @@ fn compile(source: &str) -> PyResult<PyCalibreArtifacts> {
 }
 
 #[pymodule]
-fn calibre(py: Python, m: &PyModule) -> PyResult<()> {
+fn calibre(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyCalibreEngine>()?;
     m.add_class::<PyCalibreArtifacts>()?;
     m.add_class::<PyValue>()?;
     m.add_class::<PyRunResult>()?;
     m.add_function(wrap_pyfunction!(run, m)?)?;
     m.add_function(wrap_pyfunction!(compile, m)?)?;
-    py.allow_threads(|| {});
+    py.detach(|| {});
     Ok(())
 }
