@@ -45,4 +45,3 @@ Identifier
 As
 Identifier
 NewLine
-NewLine

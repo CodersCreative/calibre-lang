@@ -9,7 +9,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 publish = false
 authors = ["Creative Coders <officialccoders@gmail.com>"]
@@ -69,6 +69,7 @@ unimplemented = "warn"
 get_unwrap = "warn"
 unwrap_in_result = "warn"
 unchecked_time_subtraction = "warn"
+large_unopt_stack_frames = "allow"
 panic_in_result_fn = "warn"
 # Optional - see post for caveats
 # expect_used = "warn"

@@ -7,9 +7,6 @@ RightParen
 RightArrow
 Identifier
 FatArrow
-LeftBracket
-NewLine
 Return
 Identifier
 NewLine
-RightBracket
