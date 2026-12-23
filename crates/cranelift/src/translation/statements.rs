@@ -27,6 +27,27 @@ impl CraneliftTranslation for LirDeclare {
             translator.unwrap_ref_value(value, &self.data_type)?
         };
 
+        if let Some((data_type, data_id)) = translator.globals.get(&self.dest).cloned() {
+            let global = translator
+                .module
+                .declare_data_in_func(data_id, translator.builder.func);
+
+            let addr = translator
+                .builder
+                .ins()
+                .symbol_value(translator.types.ptr(), global);
+
+            let cl_type = translator.types.to_cranelift_type(&data_type);
+            let value = translator.cast_to(cl_type, value);
+
+            translator
+                .builder
+                .ins()
+                .store(MachMemFlags::new(), value, addr, 0);
+
+            return Ok(CompiledValue::new(value, data_type));
+        }
+
         if !self.data_type.is_mut()
             && (self.is_referenced || translator.mutable_captures.contains(&self.dest))
         {

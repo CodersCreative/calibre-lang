@@ -18,7 +18,7 @@ use cranelift::prelude::*;
 use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, ModuleError};
 use cranelift_object::{ObjectBuilder, ObjectModule};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::error::Error;
 use std::sync::Arc;
 
@@ -198,8 +198,18 @@ impl CompilerData {
             self.registry.functions.insert(name, func);
         }
 
+        let mut data_names = FxHashSet::default();
+
         for (key, global) in &self.registry.globals {
-            let data_id = module.declare_data(&key.to_string(), Linkage::Export, true, false)?;
+            let mut name = key.to_string();
+            let mut suffix = 0;
+
+            while !data_names.insert(name.clone()) {
+                suffix += 1;
+                name = format!("{}#{}", key, suffix);
+            }
+
+            let data_id = module.declare_data(&name, Linkage::Export, true, false)?;
 
             self.globals
                 .insert(key.clone(), (global.data_type.clone(), data_id));

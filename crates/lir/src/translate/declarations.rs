@@ -8,8 +8,8 @@ ExternFunction
 
 use crate::{
     ast::{
-        LirCapture, LirClone, LirClosure, LirDeclare, LirExtern, LirNode, LirNodeType,
-        LirTerminator,
+        BlockId, LirBlock, LirCapture, LirClone, LirClosure, LirDeclare, LirExtern, LirNode,
+        LirNodeType, LirTerminator,
     },
     environment::{LabelContext, LirEnvironment, LirFunction, LirGlobal},
     translate::LirLowering,
@@ -205,6 +205,8 @@ impl LirLowering for MirFunction {
             .collect();
 
         let mut seen_captures = FxHashSet::default();
+        let mut phantom_captures = Vec::new();
+
         let captures: Vec<LirCapture> = self
             .body
             .captured()
@@ -213,6 +215,22 @@ impl LirLowering for MirFunction {
             .filter(|x| seen_captures.insert(VariableKey::clone(*x)))
             .map(|cap| {
                 let variable = env.env.symbols.variables.get(cap);
+
+                if let Some(variable) = variable
+                    && !variable.data_type.contains_mut()
+                    && env
+                        .env
+                        .scoping
+                        .scope_or_err(self.scope_id)
+                        .is_ok_and(|scope| !scope.path.to_string_lossy().contains("stdlib"))
+                    && !self
+                        .scope_id
+                        .ancestors(&env.env.scoping.scopes)
+                        .any(|scope| scope == variable.scope)
+                {
+                    phantom_captures.push(cap.clone());
+                }
+
                 LirCapture {
                     name: cap.clone(),
                     data_type: variable
@@ -222,6 +240,42 @@ impl LirLowering for MirFunction {
                 }
             })
             .collect();
+
+        for key in phantom_captures {
+            if env.registry.globals.contains_key(&key) {
+                continue;
+            }
+
+            let variable = env.env.symbols.variables.get(&key);
+            
+            let (data_type, mutable) = variable
+                .map(|v| (v.data_type.clone(), v.var_type == VarType::Mutable))
+                .unwrap_or((MirDataType::Dynamic, false));
+
+            env.registry.globals.insert(
+                key.clone(),
+                LirGlobal {
+                    name: key.clone(),
+                    data_type: data_type.clone(),
+                    blocks: vec![Some(LirBlock {
+                        id: BlockId(0),
+                        instructions: vec![LirNode {
+                            span: _span,
+                            node_type: LirNodeType::Declare(LirDeclare {
+                                dest: key,
+                                value: Box::new(LirNodeType::null()),
+                                data_type,
+                                is_referenced: mutable,
+                            }),
+                        }],
+                        terminator: None,
+                    })]
+                    .into_boxed_slice(),
+                    mutable,
+                    source_file: env.source_file(self.scope_id),
+                },
+            );
+        }
 
         let internal_name = env.next_function_label();
 
