@@ -84,6 +84,11 @@ pyo3 = { version = "0.30", optional = true, features = ["extension-module"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 mimalloc = { workspace = true }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+tar = "0.4"
+flate2 = "1"
+sha2 = "0.11"
+zip = "2"
 
 [build-dependencies]
 cbindgen = {version = "0.29", optional = true}
