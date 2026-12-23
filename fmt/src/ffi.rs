@@ -2,7 +2,7 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::ptr;
 
-use calibre_parser::ast::formatter::Formatter;
+use calibre_parser::formatter::Formatter;
 
 #[repr(C)]
 pub struct CalibreFmtResult {
@@ -12,20 +12,24 @@ pub struct CalibreFmtResult {
 
 impl CalibreFmtResult {
     fn ok(output: impl Into<String>) -> *mut Self {
-        let output = CString::new(output.into()).unwrap();
+        let output = CString::new(output.into()).expect("Failed to create a cstring");
+
         let result = Box::new(Self {
             output: output.into_raw(),
             error: ptr::null_mut(),
         });
+
         Box::into_raw(result)
     }
 
     fn err(message: impl Into<String>) -> *mut Self {
-        let error = CString::new(message.into()).unwrap();
+        let error = CString::new(message.into()).expect("Failed to create a cstring");
+
         let result = Box::new(Self {
             output: ptr::null_mut(),
             error: error.into_raw(),
         });
+
         Box::into_raw(result)
     }
 }

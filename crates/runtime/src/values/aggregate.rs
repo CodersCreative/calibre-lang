@@ -55,7 +55,7 @@ impl GcAggregate {
         }
 
         let index = Self::field_index(agg, name, fallback);
-        unsafe { (&(*agg).data).get(index).cloned() }
+        unsafe { (*agg).data.get(index).cloned() }
     }
 
     pub fn string_field(agg: *mut GcAggregate, name: &str, fallback: usize) -> Option<String> {
@@ -190,7 +190,8 @@ pub extern "C" fn calibre_aggregate_get_field_and_deref(agg: *mut GcAggregate, i
 
     unsafe {
         i64::from(
-            (&(*agg).data)
+            (*agg)
+                .data
                 .get(index as usize)
                 .cloned()
                 .unwrap_or(Value::Null),
@@ -205,7 +206,7 @@ pub extern "C" fn calibre_aggregate_get_field(agg: *mut GcAggregate, index: u64)
     }
 
     unsafe {
-        match (&mut (*agg).data).get_mut(index as usize) {
+        match (*agg).data.get_mut(index as usize) {
             Some(value) => value as *mut Value,
             None => std::ptr::null_mut(),
         }

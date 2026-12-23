@@ -1,6 +1,7 @@
 use super::*;
 use crate::building::standalone::CalibreStandalone;
 use pyo3::prelude::*;
+use ustr::Ustr;
 
 #[pyclass]
 struct PyCalibreArtifacts {

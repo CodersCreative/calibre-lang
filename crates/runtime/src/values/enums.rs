@@ -17,7 +17,7 @@ pub extern "C" fn calibre_enum_get(val: *mut GcAggregate) -> *mut Value {
         return std::ptr::null_mut();
     }
 
-    unsafe { (&mut (*val).data).get_mut(1).unwrap() as *mut Value }
+    unsafe { (&mut (*val).data[1]) as *mut Value }
 }
 
 #[unsafe(no_mangle)]
@@ -39,7 +39,7 @@ pub extern "C" fn calibre_enum_discriminant(val: *mut GcAggregate) -> u64 {
     }
 
     unsafe {
-        match (&(*val).data).first().cloned().unwrap_or(Value::Null) {
+        match (*val).data.first().cloned().unwrap_or(Value::Null) {
             Value::Int(x) => x.cast_unsigned(),
             Value::UInt(x) => x,
             _ => 0,

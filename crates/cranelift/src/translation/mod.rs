@@ -1005,7 +1005,7 @@ impl CraneliftTranslation for LirNodeType {
         data_type: Option<MirDataType>,
     ) -> Result<CompiledValue, Box<dyn Error>> {
         match self {
-            LirNodeType::Noop => {
+            LirNodeType::Noop | LirNodeType::ExternFunction(_) => {
                 let val = translator.builder.ins().iconst(translator.types.int(), 0);
                 Ok(CompiledValue::new(val, MirDataType::Null))
             }
@@ -1033,9 +1033,6 @@ impl CraneliftTranslation for LirNodeType {
             LirNodeType::Range(x) => x.translate(translator, data_type),
             LirNodeType::Index(x) => x.translate(translator, data_type),
             LirNodeType::Spawn(x) => x.translate(translator, data_type),
-            x => {
-                unimplemented!("executing {}", x)
-            }
         }
     }
 }

@@ -4,8 +4,8 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::ptr;
 
-type OutputCallback = Option<unsafe extern "C" fn() -> *const c_char>;
-type InputCallback = Option<unsafe extern "C" fn(*const c_char) -> *const c_char>;
+type _OutputCallback = Option<unsafe extern "C" fn() -> *const c_char>;
+type _InputCallback = Option<unsafe extern "C" fn(*const c_char) -> *const c_char>;
 
 #[repr(C)]
 pub struct CalibreRunResult {
@@ -93,18 +93,23 @@ pub extern "C" fn calibre_compile_source(
 
     match engine.compile_source(source, false) {
         Ok(arts) => {
-            let entry = CString::new(arts.entry_name.to_string()).unwrap();
+            let entry =
+                CString::new(arts.entry_name.to_string()).expect("Failed to create cstring.");
             let entry_ptr = entry.into_raw();
 
             let mut mapping_ptrs: Vec<*mut c_char> = arts
                 .mappings
                 .into_iter()
-                .map(|m| CString::new(m.to_string()).unwrap().into_raw())
+                .map(|m| {
+                    CString::new(m.to_string())
+                        .expect("Failed to create cstring.")
+                        .into_raw()
+                })
                 .collect();
 
             let mappings_len = mapping_ptrs.len();
             let mappings_buf = mapping_ptrs.as_mut_ptr();
-            std::mem::forget(mapping_ptrs);
+            drop(mapping_ptrs);
 
             let ca = CalibreArtifacts {
                 entry_name: entry_ptr,
@@ -162,12 +167,13 @@ pub extern "C" fn calibre_engine_run_source(
 
     match engine.run_source(source, false) {
         Ok(result) => {
-            let mut vm = result.vm;
-            let ret_display = result.return_value.display(&mut vm);
-            let captured = vm.captured_output.clone();
+            let ret_display = result.return_value.display(&result.vm);
+            let captured = result.vm.captured_output.clone();
 
             let r = CalibreRunResult {
-                return_value: CString::new(ret_display).unwrap().into_raw(),
+                return_value: CString::new(ret_display)
+                    .expect("Failed to create cstring.")
+                    .into_raw(),
                 captured_output: CString::new(
                     captured
                         .into_iter()
@@ -175,7 +181,7 @@ pub extern "C" fn calibre_engine_run_source(
                         .collect::<Vec<_>>()
                         .join(""),
                 )
-                .unwrap()
+                .expect("Failed to create cstring.")
                 .into_raw(),
             };
 

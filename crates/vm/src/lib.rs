@@ -759,19 +759,21 @@ impl VM {
     ) -> Option<SlotOrRuntimeValueMut<'a>> {
         match value {
             RuntimeValue::Ref(pointer) => {
-                if let Some(value) = self.variables.get_mut(pointer) {
-                    Some(SlotOrRuntimeValueMut::Value(value))
-                } else {
-                    self.get_function_ref(pointer).map(|value| {
-                        SlotOrRuntimeValueMut::Owned(self.make_runtime_function(value))
-                    })
+                if self.variables.contains_key(pointer) {
+                    let value = self.variables.get_mut(pointer)?;
+                    return Some(SlotOrRuntimeValueMut::Value(value));
                 }
+
+                let func = self.get_function_ref(pointer).cloned()?;
+                Some(SlotOrRuntimeValueMut::Owned(
+                    self.make_runtime_function(&func),
+                ))
             }
-            RuntimeValue::RegRef { frame, reg } => self
-                .resolve_frame_slot(*frame, *reg)
-                .map(|pos| SlotOrRuntimeValueMut::Value(&mut self.reg_arena[pos])),
+            RuntimeValue::RegRef { frame, reg } => {
+                let pos = self.resolve_frame_slot(*frame, *reg)?;
+                Some(SlotOrRuntimeValueMut::Value(&mut self.reg_arena[pos]))
+            }
             RuntimeValue::MutexGuard(guard) => {
-                // This can be VERY VERY BAD and cause a race condition
                 Some(SlotOrRuntimeValueMut::Value(guard.get_mut_unsafe()))
             }
             RuntimeValue::GcRef(x) => Some(SlotOrRuntimeValueMut::Slot(x.clone())),

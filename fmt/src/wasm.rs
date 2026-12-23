@@ -1,4 +1,4 @@
-use calibre_parser::ast::formatter::Formatter;
+use calibre_parser::formatter::Formatter;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

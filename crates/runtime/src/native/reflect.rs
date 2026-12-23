@@ -408,7 +408,7 @@ pub extern "C" fn calibre_reflect_field_get_value(
         return calibre_option_none();
     }
 
-    let Some(field) = (unsafe { (&(*agg).data).get(index).cloned() }) else {
+    let Some(field) = (unsafe { (*agg).data.get(index).cloned() }) else {
         return calibre_option_none();
     };
 
@@ -440,7 +440,7 @@ pub extern "C" fn calibre_reflect_field_set_value(
     let field = Value::from_tag(field_tag, field_payload).resolve_key();
 
     unsafe {
-        if let Some(slot) = (&mut (*agg).data).get_mut(index) {
+        if let Some(slot) = (*agg).data.get_mut(index) {
             *slot = field;
             true
         } else {
@@ -489,7 +489,7 @@ pub extern "C" fn calibre_reflect_enum_payload_value(
         return calibre_option_none();
     };
 
-    let Some(field) = (unsafe { (&(*agg).data).get(1).cloned() }) else {
+    let Some(field) = (unsafe { (*agg).data.get(1).cloned() }) else {
         return calibre_option_none();
     };
 
