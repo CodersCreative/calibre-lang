@@ -12,7 +12,7 @@ use libffi::{
 use libloading::Library;
 use std::{
     collections::HashMap,
-    ffi::{CStr, CString},
+    ffi::{CStr, CString, c_char},
     os::raw::c_void,
     sync::{LazyLock, Mutex},
 };
@@ -356,8 +356,8 @@ pub extern "C" fn calibre_ffi_call(
     param_count: i64,
     return_kind: FFI,
 ) -> i64 {
-    let library_c = unsafe { CStr::from_ptr(library as *const i8) };
-    let symbol_c = unsafe { CStr::from_ptr(symbol as *const i8) };
+    let library_c = unsafe { CStr::from_ptr(library as *const c_char) };
+    let symbol_c = unsafe { CStr::from_ptr(symbol as *const c_char) };
 
     let library = library_c.to_string_lossy();
     let symbol = symbol_c.to_string_lossy();
@@ -557,7 +557,7 @@ pub extern "C" fn calibre_ffi_call(
                 res.to_bits() as i64
             }
             FFI::Cstr => {
-                let res: *const i8 = cif.call(code, &ffi_args);
+                let res: *const c_char = cif.call(code, &ffi_args);
                 if res.is_null() {
                     0
                 } else {
