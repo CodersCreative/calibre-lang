@@ -1,3 +1,4 @@
+use crate::cli::Lto;
 use calibre_bytecode::VMRegistry;
 use calibre_frontend::config::ProjectContext;
 use calibre_lir::VariableKey;
@@ -5,6 +6,7 @@ use calibre_mir::tags::context::PackageMetadata;
 use calibre_vm::config::VMConfig;
 use std::{
     error::Error,
+    ffi::OsString,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -26,6 +28,92 @@ pub fn aot_output_name(path: &Path, package_metadata: Option<&PackageMetadata>) 
         .filter(|stem| !stem.is_empty())
         .unwrap_or("main")
         .to_string()
+}
+
+pub fn executable_name(name: &str) -> String {
+    if cfg!(windows) && !name.to_ascii_lowercase().ends_with(".exe") {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    }
+}
+
+pub fn install_binary_name(out: Option<&str>, fallback: &str) -> String {
+    let candidate = out
+        .and_then(|out| Path::new(out).file_stem())
+        .and_then(|stem| stem.to_str())
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or(fallback);
+
+    Path::new(candidate)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or("calibre")
+        .to_string()
+}
+
+pub fn calibre_bin_dir() -> Result<PathBuf, Box<dyn Error>> {
+    let root = std::env::var_os("CALIBRE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| directories::BaseDirs::new().map(|dirs| dirs.home_dir().join(".calibre")))
+        .ok_or("CALIBRE_HOME is not set and the home directory could not be determined")?;
+
+    Ok(root.join("bin"))
+}
+
+pub fn lto_linker_args(lto: Lto) -> Vec<String> {
+    match lto {
+        Lto::Off => Vec::new(),
+        Lto::Thin if cfg!(windows) => vec!["/LTCG:INCREMENTAL".to_string()],
+        Lto::Thin if cfg!(target_os = "macos") => vec!["-flto=thin".to_string()],
+        Lto::Thin => vec!["-flto".to_string()],
+        Lto::Max if cfg!(windows) => vec!["/LTCG".to_string()],
+        Lto::Max if cfg!(target_os = "macos") => vec!["-flto=full".to_string()],
+        Lto::Max => vec!["-flto=auto".to_string()],
+    }
+}
+
+pub fn aot_link_command(
+    obj_path: &Path,
+    bin_path: &Path,
+    runtime_lib_path: &Path,
+    lto: Lto,
+) -> Result<Command, Box<dyn Error>> {
+    if cfg!(windows) {
+        let mut command = Command::new("cl.exe");
+        command.arg("/nologo").arg(obj_path);
+
+        let mut output = OsString::from("/Fe:");
+        output.push(bin_path);
+        command.arg(output).arg(runtime_lib_path);
+
+        let lto_args = lto_linker_args(lto);
+        if !lto_args.is_empty() {
+            command.arg("/link").args(lto_args);
+        }
+
+        Ok(command)
+    } else {
+        let linker = if cfg!(target_os = "linux") || cfg!(target_os = "freebsd") {
+            "cc"
+        } else if cfg!(target_os = "macos") {
+            "clang"
+        } else {
+            return Err(String::from("Unsupported platform for AOT linking").into());
+        };
+
+        let mut command = Command::new(linker);
+        command
+            .arg(obj_path)
+            .arg("-o")
+            .arg(bin_path)
+            .arg(runtime_lib_path)
+            .arg("-lm")
+            .args(lto_linker_args(lto));
+
+        Ok(command)
+    }
 }
 
 pub fn package_metadata_from_project(project: Option<&ProjectContext>) -> Option<PackageMetadata> {

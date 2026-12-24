@@ -1,4 +1,4 @@
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args as ClapArgs, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -46,6 +46,41 @@ pub enum Backend {
     Interpreter,
     Jit,
     Aot,
+}
+
+#[derive(Debug, Default, Clone, Copy, Parser, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
+pub enum Lto {
+    Off,
+    Thin,
+    #[default]
+    Max,
+}
+
+#[derive(ClapArgs, Debug, Clone)]
+pub struct BuildArgs {
+    pub paths: Vec<String>,
+    #[arg(short, long)]
+    pub example: Option<String>,
+    #[arg(long)]
+    pub verbosity: Option<Verbosity>,
+    #[arg(long)]
+    pub no_std: Option<bool>,
+    #[arg(long, default_value_t = false)]
+    pub no_type_check: bool,
+    #[arg(long, default_value_t = false)]
+    pub no_cache: bool,
+    #[arg(long, default_value_t = false)]
+    pub sequential: bool,
+    #[arg(long, default_value_t = false)]
+    pub time: bool,
+    #[arg(long, default_value_t = false)]
+    pub readable: bool,
+    #[arg(long)]
+    pub output_type: Option<BuildOutputType>,
+    #[arg(long)]
+    pub out: Option<String>,
+    #[arg(long, default_value = "max")]
+    pub lto: Lto,
 }
 
 #[derive(Subcommand, Debug)]
@@ -181,27 +216,12 @@ pub enum Commands {
         readable: bool,
     },
     Build {
-        paths: Vec<String>,
-        #[arg(short, long)]
-        example: Option<String>,
-        #[arg(long)]
-        verbosity: Option<Verbosity>,
-        #[arg(long)]
-        no_std: Option<bool>,
-        #[arg(long, default_value_t = false)]
-        no_type_check: bool,
-        #[arg(long, default_value_t = false)]
-        no_cache: bool,
-        #[arg(long, default_value_t = false)]
-        sequential: bool,
-        #[arg(long, default_value_t = false)]
-        time: bool,
-        #[arg(long, default_value_t = false)]
-        readable: bool,
-        #[arg(long)]
-        output_type: Option<BuildOutputType>,
-        #[arg(long)]
-        out: Option<String>,
+        #[command(flatten)]
+        args: BuildArgs,
+    },
+    Install {
+        #[command(flatten)]
+        args: BuildArgs,
     },
     #[command(external_subcommand)]
     External(Vec<String>),

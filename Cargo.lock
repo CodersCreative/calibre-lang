@@ -486,6 +486,7 @@ dependencies = [
  "cbindgen",
  "clap",
  "derive_builder",
+ "directories",
  "flate2",
  "getrandom 0.4.4",
  "include_dir",

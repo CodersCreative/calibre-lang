@@ -1,7 +1,7 @@
 use crate::commands::{
-    bench::BenchmarksBuilder, build::BuildBuilder, check::CheckBuilder, clear::Clear,
-    debug::DebugBuilder, get::GetBuilder, new::NewBuilder, package::PackageBuilder, repl::Repl,
-    run::RunBuilder, test::TestingBuilder,
+    bench::BenchmarksBuilder, check::CheckBuilder, clear::Clear,
+    debug::DebugBuilder, get::GetBuilder, install::InstallBuilder, new::NewBuilder,
+    package::PackageBuilder, repl::Repl, run::RunBuilder, test::TestingBuilder,
 };
 use clap::Parser;
 use cli::{Args, Commands};
@@ -244,31 +244,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                     .execute()
                     .await
             }
-            Some(Commands::Build {
-                paths,
-                example,
-                verbosity,
-                no_std,
-                out,
-                no_cache,
-                sequential,
-                no_type_check,
-                readable,
-                time,
-                output_type,
-            }) => {
-                BuildBuilder::default()
-                    .paths(paths)
-                    .example(example)
-                    .verbosity(verbosity)
-                    .no_std(no_std)
-                    .out(out)
-                    .cache_enabled(!no_cache)
-                    .parallel(!sequential)
-                    .type_check(!no_type_check)
-                    .readable(readable)
-                    .time(time)
-                    .output_type(output_type)
+            Some(Commands::Build { args }) => args.to_build(None)?.execute().await,
+            Some(Commands::Install { args }) => {
+                InstallBuilder::default()
+                    .args(args)
                     .build()?
                     .execute()
                     .await

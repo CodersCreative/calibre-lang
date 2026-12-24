@@ -333,7 +333,9 @@ impl RunSource {
             }
             #[cfg(feature = "cranelift")]
             Backend::Aot => {
+                use crate::cli::Lto;
                 use crate::commands::find_runtime_static_lib;
+                use crate::commands::utils::aot_link_command;
                 use calibre_cranelift::AotCompiler;
                 use std::process::Command;
 
@@ -369,23 +371,8 @@ impl RunSource {
                 let runtime_lib_path = find_runtime_static_lib()
                     .ok_or("Failed to locate calibre_runtime static library. Please build the runtime crate first with: cargo build --release -p calibre-runtime")?;
 
-                let linker = if cfg!(target_os = "linux") || cfg!(target_os = "freebsd") {
-                    "cc"
-                } else if cfg!(target_os = "macos") {
-                    "clang"
-                } else if cfg!(target_os = "windows") {
-                    "cl.exe"
-                } else {
-                    return Err(String::from("Unsupported platform for linking").into());
-                };
-
-                let link_result = Command::new(linker)
-                    .arg(&obj_path)
-                    .arg("-o")
-                    .arg(&bin_path)
-                    .arg(&runtime_lib_path)
-                    .arg("-lm")
-                    .output();
+                let link_result =
+                    aot_link_command(&obj_path, &bin_path, &runtime_lib_path, Lto::Off)?.output();
 
                 match link_result {
                     Ok(output) => {

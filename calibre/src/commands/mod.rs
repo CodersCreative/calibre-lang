@@ -4,6 +4,7 @@ pub mod check;
 pub mod clear;
 pub mod debug;
 pub mod get;
+pub mod install;
 pub mod new;
 pub mod package;
 pub mod repl;

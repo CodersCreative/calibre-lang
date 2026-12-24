@@ -1,6 +1,11 @@
-use crate::cli::{BuildOutputType, Verbosity};
+use crate::cli::{BuildArgs, BuildOutputType, Lto, Verbosity};
 use crate::commands::utils::aot_output_name;
-use crate::commands::{output_debug_info, utils::package_metadata_from_project};
+use crate::commands::{
+    output_debug_info,
+    utils::{
+        aot_link_command, executable_name, install_binary_name, package_metadata_from_project,
+    },
+};
 use calibre::CalibreEngine;
 use calibre::{CalibreArtifacts, PackagedProgramBlob};
 use calibre_frontend::config::ProjectContext;
@@ -26,7 +31,36 @@ pub struct Build {
     time: bool,
     output_type: Option<BuildOutputType>,
     out: Option<String>,
+    lto: Lto,
+    install_dir: Option<PathBuf>,
 }
+
+impl BuildArgs {
+    #[allow(clippy::wrong_self_convention)]
+    pub fn to_build(
+        self,
+        install_dir: Option<PathBuf>,
+    ) -> Result<Build, Box<dyn Error>> {
+        BuildBuilder::default()
+            .paths(self.paths)
+            .example(self.example)
+            .verbosity(self.verbosity)
+            .no_std(self.no_std)
+            .parallel(!self.sequential)
+            .cache_enabled(!self.no_cache)
+            .type_check(!self.no_type_check)
+            .readable(self.readable)
+            .time(self.time)
+            .output_type(self.output_type)
+            .out(self.out)
+            .lto(self.lto)
+            .install_dir(install_dir)
+            .build()
+            .map_err(|e| e.into())
+    }
+}
+
+
 
 impl Build {
     #[instrument]
@@ -69,7 +103,13 @@ impl Build {
             build.readable(self.readable);
             build.time(self.time);
             build.out(self.out.clone());
-            build.output_type(self.output_type.clone().unwrap_or_default());
+            build.output_type(if self.install_dir.is_some() {
+                BuildOutputType::Binary
+            } else {
+                self.output_type.clone().unwrap_or_default()
+            });
+            build.lto(self.lto);
+            build.install_dir(self.install_dir.clone());
 
             let build = build.build()?;
             if self.parallel {
@@ -116,6 +156,8 @@ struct BuildSource {
     time: bool,
     out: Option<String>,
     output_type: BuildOutputType,
+    lto: Lto,
+    install_dir: Option<PathBuf>,
     included: Vec<PackagedProgramBlob>,
 }
 
@@ -186,6 +228,11 @@ impl BuildSource {
 
             fs::create_dir_all(&cache_dir).await?;
 
+            let install_name = self
+                .install_dir
+                .as_ref()
+                .map(|_| install_binary_name(self.out.as_deref(), &output_name));
+
             let obj_path = if let Some(out) = self.out {
                 cache_dir.join(out)
             } else {
@@ -195,29 +242,21 @@ impl BuildSource {
             fs::write(&obj_path, &obj).await?;
 
             if self.output_type == BuildOutputType::Binary {
-                let bin_path = obj_path.with_extension("");
+                let bin_path = if let Some(dir) = &self.install_dir {
+                    fs::create_dir_all(dir).await?;
+                    dir.join(executable_name(
+                        install_name.as_deref().unwrap_or(&output_name),
+                    ))
+                } else {
+                    obj_path.with_extension("")
+                };
 
                 let runtime_lib_path = find_runtime_static_lib().ok_or(
                     "Failed to locate calibre_runtime static library. Please build the runtime crate first with: cargo build --release -p calibre-runtime",
                 )?;
 
-                let linker = if cfg!(target_os = "linux") || cfg!(target_os = "freebsd") {
-                    "cc"
-                } else if cfg!(target_os = "macos") {
-                    "clang"
-                } else if cfg!(target_os = "windows") {
-                    "cl.exe"
-                } else {
-                    return Err(String::from("Unsupported platform for AOT linking").into());
-                };
-
-                let link_result = std::process::Command::new(linker)
-                    .arg(&obj_path)
-                    .arg("-o")
-                    .arg(&bin_path)
-                    .arg(&runtime_lib_path)
-                    .arg("-lm")
-                    .output();
+                let mut link = aot_link_command(&obj_path, &bin_path, &runtime_lib_path, self.lto)?;
+                let link_result = link.output();
 
                 match link_result {
                     Ok(output) => {
@@ -225,7 +264,11 @@ impl BuildSource {
                             let stderr = String::from_utf8_lossy(&output.stderr);
                             return Err(format!("Linking failed: {}", stderr).into());
                         }
-                        println!("Binary written to {}", bin_path.display());
+                        if self.install_dir.is_some() {
+                            println!("Installed binary to {}", bin_path.display());
+                        } else {
+                            println!("Binary written to {}", bin_path.display());
+                        }
                     }
                     Err(e) => {
                         return Err(format!("Failed to execute linker: {}", e).into());
