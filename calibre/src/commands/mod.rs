@@ -33,11 +33,9 @@ use ustr::Ustr;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn find_runtime_static_lib() -> Option<PathBuf> {
     use crate::runtime::DiscoveredRuntime;
-    
+
     match DiscoveredRuntime::new(None, None) {
-        Ok(runtime) => {
-            runtime.static_lib_path()
-        }
+        Ok(runtime) => runtime.static_lib_path(),
         Err(e) => {
             eprintln!("calibre-runtime discovery failed: {e}");
             None

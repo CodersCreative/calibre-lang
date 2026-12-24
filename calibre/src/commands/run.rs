@@ -1,7 +1,7 @@
 use crate::cli::{Backend, Verbosity};
 use crate::commands::output_debug_info;
 use crate::commands::repl::{Repl, ReplBuilder};
-use crate::commands::utils::{is_repl_file, package_metadata_from_project};
+use crate::commands::utils::{aot_output_name, is_repl_file, package_metadata_from_project};
 use crate::commands::watch::WatchConfig;
 use calibre::CalibreEngine;
 use calibre::{CalibreArtifacts, PackagedProgramBlob};
@@ -216,6 +216,9 @@ impl RunSource {
             engine = engine.with_cache_dir(PathBuf::from("target/calibre"));
         }
 
+        let output_name =
+           aot_output_name(&self.path, self.package_metadata.as_ref());
+
         if let Some(metadata) = self.package_metadata {
             engine = engine.with_package_metadata(metadata);
         }
@@ -359,8 +362,8 @@ impl RunSource {
 
                 fs::create_dir_all(&cache_dir).await?;
 
-                let obj_path = cache_dir.join(format!("{}.o", entry_name));
-                let bin_path = cache_dir.join(entry_name.to_string());
+                let obj_path = cache_dir.join(format!("{output_name}.o"));
+                let bin_path = cache_dir.join(&output_name);
 
                 fs::write(&obj_path, &obj).await?;
                 println!("Object file written to {}", obj_path.display());

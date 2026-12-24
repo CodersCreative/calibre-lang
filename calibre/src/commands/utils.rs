@@ -3,9 +3,30 @@ use calibre_frontend::config::ProjectContext;
 use calibre_lir::VariableKey;
 use calibre_mir::tags::context::PackageMetadata;
 use calibre_vm::config::VMConfig;
-use std::{error::Error, fs, path::PathBuf, process::Command, time::Duration};
+use std::{
+    error::Error,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    time::Duration,
+};
 use tracing::instrument;
 use ustr::Ustr;
+
+pub fn aot_output_name(path: &Path, package_metadata: Option<&PackageMetadata>) -> String {
+    if let Some(metadata) = package_metadata {
+        let name = metadata.name.to_string();
+        if !name.is_empty() {
+            return name;
+        }
+    }
+
+    path.file_stem()
+        .and_then(|stem| stem.to_str())
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or("main")
+        .to_string()
+}
 
 pub fn package_metadata_from_project(project: Option<&ProjectContext>) -> Option<PackageMetadata> {
     project.map(|project| PackageMetadata {

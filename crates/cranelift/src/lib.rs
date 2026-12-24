@@ -534,13 +534,22 @@ impl CompilerData {
 
         let mut start_signature = module.make_signature();
         start_signature.call_conv = CallConv::SystemV;
-        let start_func_id = module.declare_function("_start", Linkage::Export, &start_signature)?;
-
+        start_signature.returns.push(AbiParam::new(types::I32));
+        
+        let start_func_id = module.declare_function("main", Linkage::Export, &start_signature)?;
         let start_name = VariableKey::from("_start");
+
         self.functions.insert(start_name.clone(), start_func_id);
 
         self.context.func.signature.params.clear();
         self.context.func.signature.returns.clear();
+        self.context.func.signature.call_conv = CallConv::SystemV;
+
+        self.context
+            .func
+            .signature
+            .returns
+            .push(AbiParam::new(types::I32));
 
         {
             let builder = FunctionBuilder::new(&mut self.context.func, &mut self.builder_context);
@@ -607,7 +616,8 @@ impl CompilerData {
             translator.runtime_call_void("calibre_scheduler_drain", &[])?;
             translator.runtime_call_void("calibre_exit_flush", &[])?;
 
-            translator.builder.ins().return_(&[]);
+            let zero = translator.builder.ins().iconst(types::I32, 0);
+            translator.builder.ins().return_(&[zero]);
             translator.builder.seal_all_blocks();
 
             let frontend_config = translator.isa.frontend_config();
@@ -619,7 +629,7 @@ impl CompilerData {
             Err(ModuleError::Compilation(CodegenError::Verifier(verifier_errors))) => {
                 let formatted_error =
                     pretty_verifier_error(&self.context.func, None, verifier_errors);
-                return Err(format!("Verifier error in _start:\n{}", formatted_error).into());
+                return Err(format!("Verifier error in main:\n{}", formatted_error).into());
             }
             Err(x) => return Err(Box::new(x)),
         };

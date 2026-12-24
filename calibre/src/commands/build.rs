@@ -1,4 +1,5 @@
 use crate::cli::{BuildOutputType, Verbosity};
+use crate::commands::utils::aot_output_name;
 use crate::commands::{output_debug_info, utils::package_metadata_from_project};
 use calibre::CalibreEngine;
 use calibre::{CalibreArtifacts, PackagedProgramBlob};
@@ -88,7 +89,11 @@ impl Build {
         }
 
         for handle in handles {
-            let _ = handle.join();
+            match handle.join() {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => return Err(e.into()),
+                Err(_) => return Err("parallel build task panicked".into()),
+            }
         }
 
         Ok(())
@@ -129,6 +134,9 @@ impl BuildSource {
         };
 
         engine = engine.with_cache_dir(cache_dir.clone());
+
+        let output_name =
+            aot_output_name(&self.path, self.package_metadata.as_ref());
 
         if let Some(metadata) = self.package_metadata {
             engine = engine.with_package_metadata(metadata);
@@ -182,7 +190,7 @@ impl BuildSource {
             let obj_path = if let Some(out) = self.out {
                 cache_dir.join(out)
             } else {
-                cache_dir.join(format!("{}.o", artifacts.entry_name))
+                cache_dir.join(format!("{output_name}.o"))
             };
 
             fs::write(&obj_path, &obj).await?;

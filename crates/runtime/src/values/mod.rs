@@ -1083,3 +1083,15 @@ impl ValueTag {
         unsafe { (*header).type_tag }
     }
 }
+
+#[cfg(not(feature = "ffi"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_ffi_call(
+    _library: i64,
+    _symbol: i64,
+    _params: i64,
+    _param_count: i64,
+    _return_kind: i64,
+) -> i64 {
+    0
+}
