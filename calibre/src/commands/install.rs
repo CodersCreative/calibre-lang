@@ -12,8 +12,16 @@ pub struct Install {
 impl Install {
     #[instrument]
     pub async fn execute(self) -> Result<(), Box<dyn Error>> {
-        self.args.to_build(Some(calibre_bin_dir()?))?
-            .execute()
-            .await
+        let bin_dir = calibre_bin_dir()?;
+        self.args.to_build(Some(bin_dir.clone()))?.execute().await?;
+
+        match onpath::add(&bin_dir, "calibre") {
+            Ok(_) => println!("Added {} to PATH", bin_dir.display()),
+            Err(e) => {
+                eprintln!("Faile to add {} to PATH: {e}", bin_dir.display());
+            }
+        }
+
+        Ok(())
     }
 }

@@ -37,10 +37,7 @@ pub struct Build {
 
 impl BuildArgs {
     #[allow(clippy::wrong_self_convention)]
-    pub fn to_build(
-        self,
-        install_dir: Option<PathBuf>,
-    ) -> Result<Build, Box<dyn Error>> {
+    pub fn to_build(self, install_dir: Option<PathBuf>) -> Result<Build, Box<dyn Error>> {
         BuildBuilder::default()
             .paths(self.paths)
             .example(self.example)
@@ -59,8 +56,6 @@ impl BuildArgs {
             .map_err(|e| e.into())
     }
 }
-
-
 
 impl Build {
     #[instrument]

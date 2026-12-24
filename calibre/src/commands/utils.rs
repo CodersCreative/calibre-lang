@@ -53,13 +53,32 @@ pub fn install_binary_name(out: Option<&str>, fallback: &str) -> String {
         .to_string()
 }
 
-pub fn calibre_bin_dir() -> Result<PathBuf, Box<dyn Error>> {
-    let root = std::env::var_os("CALIBRE_HOME")
+fn env_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|value| !value.is_empty())
         .map(PathBuf::from)
-        .or_else(|| directories::BaseDirs::new().map(|dirs| dirs.home_dir().join(".calibre")))
-        .ok_or("CALIBRE_HOME is not set and the home directory could not be determined")?;
+}
 
-    Ok(root.join("bin"))
+pub fn calibre_home_dir() -> Result<PathBuf, Box<dyn Error>> {
+    if let Some(root) = env_path("CALIBRE_HOME") {
+        return Ok(root);
+    }
+
+    let home_var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let home = env_path(home_var)
+        .ok_or_else(|| format!("CALIBRE_HOME is not set and {home_var} could not be found"))?;
+
+    Ok(home.join(".calibre"))
+}
+
+pub fn calibre_bin_dir() -> Result<PathBuf, Box<dyn Error>> {
+    let bin = calibre_home_dir()?.join("bin");
+
+    if bin.is_absolute() {
+        Ok(bin)
+    } else {
+        Ok(std::env::current_dir()?.join(bin))
+    }
 }
 
 pub fn lto_linker_args(lto: Lto) -> Vec<String> {
