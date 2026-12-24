@@ -14,15 +14,161 @@ type NativeBinding := struct {
 	targets : list:<NativeTarget>
 };
 
-type BuildContext := struct { target_triple : str, native_bindings : list:<NativeBinding> };
+type RegisteredNativeBinding := struct {
+	name source : str,
+	aot_policy : NativeAotPolicy,
+	targets : list:<NativeTarget>,
+	selected_target : NativeTarget
+};
+
+type BuildContext := struct { target_triple : str, native_bindings : list:<RegisteredNativeBinding> };
+
+const expand_build_template := fn(value target source output : str) -> str => {
+	let mut expanded := value.replace("{target}", target);
+	expanded := expanded.replace("{source}", source);
+	expanded := expanded.replace("{output}", output);
+
+	if expanded.contains("{") && expanded.contains("}") =>
+		panic("unsupported native build placeholder in `" & value & "`");
+
+	return expanded;
+};
+
+impl NativeCommand {
+	const expand :=
+		fn(self : NativeCommand, target source output : str) -> NativeCommand => {
+			let mut args : list:<str> = [];
+
+			for arg in self.args => args.push_back(expand_build_template(
+				arg,
+				target,
+				source,
+				output
+			));
+
+			return NativeCommand { program : expand_build_template(
+				self.program,
+				target,
+				source,
+				output
+			), args };
+		};
+};
+
+impl ArtifactRecipe {
+	const expand :=
+		fn(self : ArtifactRecipe, target source output : str) -> ArtifactRecipe => {
+			let artifact := expand_build_template(
+				self.artifact,
+				target,
+				source,
+				output
+			);
+			let mut commands : list:<NativeCommand> = [];
+
+			for command in self.commands =>
+				commands <<= command.expand(target, source, output);
+
+			return ArtifactRecipe { artifact, commands };
+		};
+};
+
+const artifact_recipe_is_valid :=
+	fn(recipe : ArtifactRecipe, target source : str) -> bool => {
+		if recipe.artifact.is_empty() => return false;
+		let template := recipe.artifact.replace("\\", "/");
+
+		if template.starts_with("{output}/") = false => return false;
+		if template.ends_with("/") => return false;
+		if template.contains("/../") => return false;
+		if template.ends_with("/..") => return false;
+
+		let expanded := recipe.expand(target, source, "build-output");
+		let expanded_path := expanded.artifact.replace("\\", "/");
+
+		if expanded_path.starts_with("build-output/") = false => return false;
+		if expanded_path.ends_with("/") => return false;
+		if expanded_path.contains("/../") => return false;
+		if expanded_path.ends_with("/..") => return false;
+
+		for i in len(expanded.commands) => {
+			if expanded.commands[i]!.program.is_empty() => return false;
+		};
+
+		return true;
+	};
 
 impl BuildContext {
 	const default := fn -> BuildContext =>
 		return BuildContext { target_triple : target_triple(), native_bindings : [] };
 
 	const register_native_binding :=
-		fn(mut self : BuildContext, binding : NativeBinding) -> BuildContext => {
-			self.native_bindings.push_back(binding);
+		fn(
+			mut self : BuildContext,
+			binding : NativeBinding
+		) -> BuildContext => {
+			if binding.name.is_empty() =>
+				panic("native binding names cannot be empty");
+			if binding.source.is_empty() =>
+				panic("native binding sources cannot be empty");
+
+			let mut selected_target : NativeTarget? = none;
+			for i in len(binding.targets) => {
+				let target := binding.targets[i]!;
+
+				// TODO Probably allow this and have it apply to all triples outside of the ones explicitly defined.
+				// Also probably add helper "triples" like `unix`, `linux`, `android`, etc...
+				if target.triple.is_empty() =>
+					panic("native binding `" & binding.name & "` has an empty target triple");
+
+				for previous in i => {
+					if binding.targets[previous]!.triple = target.triple => panic(
+						"native binding `" & binding.name & "` has duplicate target `" & target.triple & "`"
+					);
+				};
+
+				if target.triple = self.target_triple => {
+					if selected_target.is_some() => panic(
+						"native binding `" & binding.name & "` has multiple recipes for `" & self.target_triple & "`"
+					);
+
+					selected_target := some(target);
+				};
+			};
+
+			let active_target :=
+				try selected_target => panic(
+					"native binding `" & binding.name & "` has no recipe for `" & self.target_triple & "`"
+				);
+
+			if active_target.dynamic.is_none() && active_target.static.is_none() => panic(
+				"native binding `" & binding.name & "` has no artifact recipe for `" & self.target_triple & "`"
+			);
+
+			if active_target.dynamic.is_none() => {
+				let dynamic_recipe := try active_target.dynamic =>
+					panic("native binding `" & binding.name & "` has an invalid dynamic recipe");
+
+				if artifact_recipe_is_valid(dynamic_recipe, self.target_triple, binding.source) = false =>
+					panic("native binding `" & binding.name & "` has an invalid dynamic recipe");
+			};
+
+			if active_target.static.is_some() => {
+				let static_recipe := try active_target.static =>
+					panic("native binding `" & binding.name & "` has an invalid static recipe");
+
+				if artifact_recipe_is_valid(static_recipe, self.target_triple, binding.source) = false =>
+					panic("native binding `" & binding.name & "` has an invalid static recipe");
+			};
+
+			self.native_bindings.push_back(RegisteredNativeBinding {
+				name : binding.name,
+				source : binding.source,
+				aot_policy : binding.aot_policy,
+				targets : binding.targets,
+				selected_target : active_target
+			});
+
 			return self;
 		};
 };

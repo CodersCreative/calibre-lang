@@ -82,7 +82,7 @@ impl CalibreLanguageServer {
                     }
                 }
 
-                MiddleNodeType::CallExpression(MirCall { caller, args }) => {
+                MiddleNodeType::CallExpression(MirCall { caller, args, ..}) => {
                     traverse(caller, pos, text, current_scope, smallest_span);
                     for arg in args {
                         traverse(arg, pos, text, current_scope, smallest_span);
