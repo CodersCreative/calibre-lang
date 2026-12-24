@@ -1,9 +1,15 @@
-#[unsafe(no_mangle)]
-pub extern "C" fn calibre_random_rand(value: i64) -> f64 {
-    let from = value as i32 as f64;
-    let to = (value >> 32) as i32 as f64;
+use crate::values::{Value, aggregate::GcAggregate};
 
-    from + fastrand::f64() * (to - from)
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_random_rand(range: *mut GcAggregate) -> f64 {
+    let (from, to) = Value::range_bounds(range);
+    let (start, end) = if to > from {
+        (from, to)
+    } else {
+        (to + 1, from + 1)
+    };
+
+    start as f64 + fastrand::f64() * (end - start) as f64
 }
 
 #[unsafe(no_mangle)]

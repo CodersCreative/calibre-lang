@@ -9,10 +9,10 @@ use calibre_lir::{
 };
 use cranelift::codegen::{
     FxHashMap,
-    ir::{InstBuilder, MachMemFlags, types},
+    ir::{InstBuilder, types},
 };
 use cranelift::prelude::IntCC;
-use cranelift_module::Module;
+use cranelift_module::{DataDescription, Linkage, Module};
 use std::error::Error;
 
 impl CraneliftTranslation for LirLiteral {
@@ -68,41 +68,35 @@ impl CraneliftTranslation for LirLiteral {
                 Ok(CompiledValue::new(value, MirDataType::Char))
             }
             LirLiteral::String(s) => {
+                let bytes = s.as_bytes();
+                let name = format!("calibre_str_literal_{}", *translator.counter);
+                *translator.counter += 1;
+
+                let data_id =
+                    translator
+                        .module
+                        .declare_data(&name, Linkage::Local, false, false)?;
+
+                let mut data = DataDescription::new();
+                data.define(bytes.to_vec().into_boxed_slice());
+                translator.module.define_data(data_id, &data)?;
+
+                let handle = translator
+                    .module
+                    .declare_data_in_func(data_id, translator.builder.func);
+
+                let data_ptr = translator
+                    .builder
+                    .ins()
+                    .symbol_value(translator.types.ptr(), handle);
+
                 let len = translator
                     .builder
                     .ins()
-                    .iconst(translator.types.int(), s.len() as i64);
+                    .iconst(translator.types.int(), bytes.len() as i64);
 
-                let alloc_func_id = translator
-                    .runtime_functions
-                    .get("calibre_gc_alloc_string")
-                    .ok_or("calibre_gc_alloc_string not found in runtime_functions")?;
-
-                let alloc_func_ref = translator
-                    .module
-                    .declare_func_in_func(*alloc_func_id, translator.builder.func);
-
-                let ptr = translator.builder.ins().call(alloc_func_ref, &[len]);
-                let ptr = translator.builder.inst_results(ptr)[0];
-
-                let data_ptr = translator.builder.ins().load(
-                    translator.types.ptr(),
-                    MachMemFlags::new(),
-                    ptr,
-                    translator.types.pointer_bytes() as i32,
-                );
-
-                for (i, &byte) in s.as_bytes().iter().enumerate() {
-                    let value = translator
-                        .builder
-                        .ins()
-                        .iconst(translator.types.byte(), byte as i64);
-
-                    translator
-                        .builder
-                        .ins()
-                        .store(MachMemFlags::new(), value, data_ptr, i as i32);
-                }
+                let ptr =
+                    translator.runtime_call("calibre_gc_string_from_utf8", &[data_ptr, len])?;
 
                 Ok(CompiledValue::new(ptr, MirDataType::Str))
             }

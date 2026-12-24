@@ -41,6 +41,17 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
+                "calibre_gc_string_from_utf8",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Str),
+                },
+            ),
+            (
                 "calibre_gc_alloc_big_from_float",
                 RuntimeFunction {
                     params: vec![(types::F64, ArgumentKind::Direct)],

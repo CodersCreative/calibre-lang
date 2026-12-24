@@ -438,7 +438,7 @@ fn lib_in(dir: &Path) -> Option<PathBuf> {
     })
 }
 
-fn static_lib_in(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn static_lib_in(dir: &Path) -> Option<PathBuf> {
     STATIC_CANDIDATES
         .iter()
         .map(|name| dir.join(name))

@@ -54,6 +54,21 @@ pub extern "C" fn calibre_gc_alloc_string(capacity: usize) -> *mut GcString {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn calibre_gc_string_from_utf8(ptr: *const u8, len: usize) -> *mut GcString {
+    if ptr.is_null() {
+        return GcString {
+            data: String::new(),
+        }
+        .alloc();
+    }
+
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let data = String::from_utf8_lossy(bytes).into_owned();
+
+    GcString { data }.alloc()
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn calibre_string_push(string: *mut GcString, char: u32) {
     unsafe {
         if !string.is_null() {

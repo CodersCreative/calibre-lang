@@ -149,6 +149,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: string::calibre_gc_alloc_string as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_gc_string_from_utf8",
+            ptr: string::calibre_gc_string_from_utf8 as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_string_push",
             ptr: string::calibre_string_push as *const u8,
         },
