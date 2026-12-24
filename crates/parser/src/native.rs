@@ -107,6 +107,7 @@ impl ParserDataType {
             let lst: Vec<(&str, Vec<ParserInnerType>, ParserInnerType)> = vec![
                 ("console_input", Vec::new(), ParserInnerType::Str),
                 ("console.input_stream", Vec::new(), ParserInnerType::Host),
+                ("build.target_triple", Vec::new(), ParserInnerType::Str),
                 #[cfg(not(target_arch = "wasm32"))]
                 ("libc.get_c_errno", Vec::new(), ParserInnerType::Int),
                 #[cfg(not(target_arch = "wasm32"))]

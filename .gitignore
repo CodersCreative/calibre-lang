@@ -14,7 +14,6 @@ target/
 rustc-ice-*.txt
 
 # Node artifacts
-**/build/
 **/prebuilds/
 **/node_modules/
 

@@ -228,6 +228,7 @@ impl MiddleEnvironment {
         add("str", true);
         add("time", true);
         add("math", true);
+        add("build", false);
         add("libc", false);
         add("console", false);
         add("async", true);

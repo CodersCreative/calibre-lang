@@ -4,6 +4,7 @@ use crate::commands::repl::{Repl, ReplBuilder};
 use crate::commands::utils::{aot_output_name, is_repl_file, package_metadata_from_project};
 use crate::commands::watch::WatchConfig;
 use calibre::CalibreEngine;
+use calibre::building::build_script::BuildScriptManager;
 use calibre::{CalibreArtifacts, PackagedProgramBlob};
 use calibre_bytecode::VMRegistry;
 use calibre_frontend::config::ProjectContext;
@@ -82,6 +83,7 @@ impl Run {
 
         let mut handles = Vec::new();
         self.parallel = self.parallel && targets.len() > 1;
+        let mut build_scripts = BuildScriptManager::default();
 
         for (index, path) in targets.into_iter().enumerate() {
             let contents = fs::read_to_string(&path).await?;
@@ -94,6 +96,7 @@ impl Run {
             }
 
             let project = ProjectContext::load(&path).map_err(|e| format!("config error: {e}"))?;
+            let script_bindings = build_scripts.run_for_project(project.as_ref())?;
 
             let mut run = RunSourceBuilder::default();
             run.path(path);
@@ -103,6 +106,7 @@ impl Run {
             run.package_metadata(package_metadata_from_project(project.as_ref()));
             run.cache_base_dir(project.as_ref().map(|p| p.root.clone()));
             run.included(PackagedProgramBlob::load(project.as_ref()));
+            run.build_script_bindings(script_bindings);
 
             if let Some(project) = project
                 && self.no_std.is_none()
@@ -178,6 +182,7 @@ struct RunSource {
     profiling_output: Option<PathBuf>,
     backtrace: bool,
     included: Vec<PackagedProgramBlob>,
+    build_script_bindings: Vec<serde_json::Value>,
 }
 
 enum ExitOutcome {
@@ -208,7 +213,8 @@ impl RunSource {
             .with_vm_config(self.vm_config.clone())
             .with_source_path(self.path.to_path_buf())
             .with_cache_enabled(self.cache)
-            .with_included(self.included);
+            .with_included(self.included)
+            .with_build_script_bindings(self.build_script_bindings);
 
         if let Some(dir) = &self.cache_base_dir {
             engine = engine.with_cache_dir(dir.join("target").join("calibre"));

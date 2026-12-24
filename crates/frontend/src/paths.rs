@@ -64,6 +64,13 @@ pub fn collect_project_sources(
 
         let benches_dir = project.root.join("benches");
         collect_cal_sources(&benches_dir, out);
+
+        if let Some(build_script) = project
+            .resolve_build_script_path()
+            .and_then(|path| std::fs::canonicalize(path).ok())
+        {
+            out.retain(|source| std::fs::canonicalize(source).ok().as_ref() != Some(&build_script));
+        }
     } else {
         collect_cal_sources(cwd, out);
     }

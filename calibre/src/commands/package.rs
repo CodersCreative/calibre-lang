@@ -1,12 +1,14 @@
 use crate::cli::Verbosity;
 use crate::commands::utils::package_metadata_from_project;
 use calibre::PackagedProgramBlob;
+use calibre::building::build_script::BuildScriptManager;
 use calibre::{CalibreEngine, CalibreError, building::packaging::CalibrePackaging};
 use calibre_frontend::config::ProjectContext;
 use calibre_frontend::paths::resolve_run_targets;
 use calibre_mir::tags::context::PackageMetadata;
 use calibre_vm::config::VMConfig;
 use derive_builder::Builder;
+use serde_json::Value as JsonValue;
 use smol::fs;
 use std::path::Path;
 use std::{error::Error, path::PathBuf};
@@ -38,6 +40,7 @@ impl Package {
 
         let mut handles = Vec::new();
         self.parallel = self.parallel && targets.len() > 1;
+        let mut build_scripts = BuildScriptManager::default();
 
         for (index, path) in targets.into_iter().enumerate() {
             let contents = fs::read_to_string(&path).await?;
@@ -48,6 +51,8 @@ impl Package {
                 return Err("calibre.toml is required for packaging".into());
             };
 
+            let script_bindings = build_scripts.run_for_project(Some(&project))?;
+
             let mut package = PackageSourceBuilder::default();
             package.path(path);
             package.contents(contents);
@@ -55,6 +60,7 @@ impl Package {
             package.package_metadata(package_metadata_from_project(Some(&project)));
             package.output_path(self.out.clone());
             package.included(PackagedProgramBlob::load(Some(&project)));
+            package.build_script_bindings(script_bindings);
 
             if self.no_std.is_none() {
                 self.no_std = Some(project.config.no_std);
@@ -110,6 +116,7 @@ struct PackageSource {
     output_path: Option<String>,
     readable: bool,
     included: Vec<PackagedProgramBlob>,
+    build_script_bindings: Vec<JsonValue>,
 }
 
 impl PackageSource {
@@ -117,7 +124,8 @@ impl PackageSource {
         let mut engine = CalibreEngine::default()
             .with_vm_config(self.vm_config.clone())
             .with_source_path(self.path.to_path_buf())
-            .with_included(self.included);
+            .with_included(self.included)
+            .with_build_script_bindings(self.build_script_bindings);
 
         if let Some(metadata) = self.package_metadata {
             engine = engine.with_package_metadata(metadata);
@@ -195,6 +203,7 @@ pub(crate) async fn package_project_targets(
     )?;
 
     let mut packaged = Vec::new();
+    let mut build_scripts = BuildScriptManager::default();
 
     for target in targets {
         let contents = fs::read_to_string(&target).await?;
@@ -203,6 +212,7 @@ pub(crate) async fn package_project_targets(
         let Some(project) = project else {
             return Err("calibre.toml is required for packaging".into());
         };
+        let script_bindings = build_scripts.run_for_project(Some(&project))?;
 
         let mut package = PackageSourceBuilder::default();
         package.path(target.clone());
@@ -211,6 +221,7 @@ pub(crate) async fn package_project_targets(
         package.package_metadata(package_metadata_from_project(Some(&project)));
         package.output_path(None);
         package.included(PackagedProgramBlob::load(Some(&project)));
+        package.build_script_bindings(script_bindings);
         package.no_std(Some(project.config.no_std));
         package.verbosity(Verbosity::default());
         package.readable(readable);

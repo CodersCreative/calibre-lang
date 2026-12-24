@@ -41,6 +41,7 @@ pub struct MiddleEnvironment {
     pub testing: Testing,
     pub monomorphizer: Monomorphizer,
     pub function_stack: Vec<InferredErrorFrame>,
+    build_script_mode: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -284,12 +285,46 @@ impl MiddleEnvironment {
 
     #[instrument(skip_all, fields(path = ?path, no_std = no_std))]
     pub fn new_and_evaluate_with_package(
+        node: AstNode,
+        path: PathBuf,
+        package_metadata: Option<PackageMetadata>,
+        included: Vec<Manifest>,
+        no_std: bool,
+        type_check: bool,
+    ) -> (Self, ScopeId, MiddleNode) {
+        Self::new_and_evaluate_with_package_mode(
+            node,
+            path,
+            package_metadata,
+            included,
+            no_std,
+            type_check,
+            false,
+        )
+    }
+
+    #[instrument(skip_all, fields(path = ?path, no_std = no_std))]
+    pub fn new_and_evaluate_for_build_script(
+        node: AstNode,
+        path: PathBuf,
+        included: Vec<Manifest>,
+        no_std: bool,
+        type_check: bool,
+    ) -> (Self, ScopeId, MiddleNode) {
+        Self::new_and_evaluate_with_package_mode(
+            node, path, None, included, no_std, type_check, true,
+        )
+    }
+
+    #[instrument(skip_all, fields(path = ?path, no_std = no_std))]
+    fn new_and_evaluate_with_package_mode(
         mut node: AstNode,
         path: PathBuf,
         package_metadata: Option<PackageMetadata>,
         included: Vec<Manifest>,
         no_std: bool,
         type_check: bool,
+        build_script_mode: bool,
     ) -> (Self, ScopeId, MiddleNode) {
         debug!("creating MIR environment with package metadata");
         let mut env = Self {
@@ -298,6 +333,7 @@ impl MiddleEnvironment {
                 type_check,
                 ..Default::default()
             },
+            build_script_mode,
             ..Default::default()
         };
 
@@ -348,6 +384,21 @@ impl MiddleEnvironment {
 
         debug!("MIR construction completed");
         (env, scope, middle)
+    }
+
+    pub fn can_import_build_stdlib(&self, scope: ScopeId) -> bool {
+        if !self.build_script_mode {
+            return false;
+        }
+
+        let Ok(current) = self.scoping.scope_or_err(scope) else {
+            return false;
+        };
+
+        current
+            .path
+            .file_name()
+            .is_some_and(|name| name == "build.cal")
     }
 
     pub fn new_and_evaluate(

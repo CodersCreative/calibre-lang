@@ -531,12 +531,22 @@ impl CalibreStandalone for CalibreEngine {
             });
         }
 
-        let (mut env, scope, mut mir) = if let Some(metadata) = &self.package_metadata {
+        let included = self.included.iter().map(|x| x.manifest.clone()).collect();
+
+        let (mut env, scope, mut mir) = if self.build_script_mode {
+            MiddleEnvironment::new_and_evaluate_for_build_script(
+                ast.clone(),
+                path.clone(),
+                included,
+                self.no_std,
+                self.type_check,
+            )
+        } else if let Some(metadata) = &self.package_metadata {
             MiddleEnvironment::new_and_evaluate_with_package(
                 ast.clone(),
                 path.clone(),
                 Some(metadata.clone()),
-                self.included.iter().map(|x| x.manifest.clone()).collect(),
+                included,
                 self.no_std,
                 self.type_check,
             )
@@ -544,7 +554,7 @@ impl CalibreStandalone for CalibreEngine {
             MiddleEnvironment::new_and_evaluate(
                 ast.clone(),
                 path.clone(),
-                self.included.iter().map(|x| x.manifest.clone()).collect(),
+                included,
                 self.no_std,
                 self.type_check,
             )

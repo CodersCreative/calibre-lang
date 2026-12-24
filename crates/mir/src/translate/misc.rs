@@ -160,6 +160,17 @@ impl MirLowering for AstImport {
             .map(|x| Ustr::from(&x.to_string()))
             .collect();
 
+        if module_path.starts_with(&[Ustr::from("std"), Ustr::from("build")])
+            && !env.can_import_build_stdlib(scope)
+        {
+            return Err(MiddleErr::At(
+                span,
+                Box::new(MiddleErr::CantImport(
+                    "std::build is only available to the project root build.cal script".into(),
+                )),
+            ));
+        }
+
         let alias = if let Some(alias) = &self.alias {
             env.resolve(scope, alias, ResolutionOptions::default().with_dollar())
                 .ok()

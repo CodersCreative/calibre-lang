@@ -7,12 +7,14 @@ use crate::commands::{
     },
 };
 use calibre::CalibreEngine;
+use calibre::building::build_script::BuildScriptManager;
 use calibre::{CalibreArtifacts, PackagedProgramBlob};
 use calibre_frontend::config::ProjectContext;
 use calibre_frontend::paths::resolve_run_targets;
 use calibre_mir::tags::context::PackageMetadata;
 use calibre_vm::config::VMConfig;
 use derive_builder::Builder;
+use serde_json::Value as JsonValue;
 use smol::fs;
 use std::{error::Error, path::PathBuf};
 use tracing::instrument;
@@ -71,10 +73,12 @@ impl Build {
         }
 
         let mut handles = Vec::new();
+        let mut build_scripts = BuildScriptManager::default();
 
         for (index, path) in targets.into_iter().enumerate() {
             let contents = fs::read_to_string(&path).await?;
             let project = ProjectContext::load(&path).map_err(|e| format!("config error: {e}"))?;
+            let script_bindings = build_scripts.run_for_project(project.as_ref())?;
 
             let mut build = BuildSourceBuilder::default();
             build.path(path);
@@ -84,6 +88,7 @@ impl Build {
             build.package_metadata(package_metadata_from_project(project.as_ref()));
             build.cache_base_dir(project.as_ref().map(|p| p.root.clone()));
             build.included(PackagedProgramBlob::load(project.as_ref()));
+            build.build_script_bindings(script_bindings);
 
             if let Some(project) = project
                 && self.no_std.is_none()
@@ -154,6 +159,7 @@ struct BuildSource {
     lto: Lto,
     install_dir: Option<PathBuf>,
     included: Vec<PackagedProgramBlob>,
+    build_script_bindings: Vec<JsonValue>,
 }
 
 impl BuildSource {
@@ -162,7 +168,8 @@ impl BuildSource {
             .with_vm_config(self.vm_config.clone())
             .with_source_path(self.path.to_path_buf())
             .with_cache_enabled(self.cache)
-            .with_included(self.included);
+            .with_included(self.included)
+            .with_build_script_bindings(self.build_script_bindings);
 
         let cache_dir = if let Some(dir) = &self.cache_base_dir {
             dir.join("target").join("calibre")

@@ -1,0 +1,36 @@
+type NativeAotPolicy := enum {
+	PreferStatic, PreferDynamic, StaticOnly, DynamicOnly
+};
+
+type NativeCommand := struct { program : str, args : list:<str> };
+
+type ArtifactRecipe := struct { artifact : str, commands : list:<NativeCommand> };
+
+type NativeTarget := struct { triple : str, dynamic static : ArtifactRecipe? };
+
+type NativeBinding := struct {
+	name source : str,
+	aot_policy : NativeAotPolicy,
+	targets : list:<NativeTarget>
+};
+
+type BuildContext := struct { target_triple : str, native_bindings : list:<NativeBinding> };
+
+impl BuildContext {
+	const default := fn -> BuildContext =>
+		return BuildContext { target_triple : target_triple(), native_bindings : [] };
+
+	const register_native_binding :=
+		fn(mut self : BuildContext, binding : NativeBinding) -> BuildContext => {
+			self.native_bindings.push_back(binding);
+			return self;
+		};
+};
+
+const command := fn(
+	program : str, args : list:<str>
+) -> NativeCommand => return NativeCommand { program, args };
+
+const recipe :=
+	fn(artifact : str, commands : list:<NativeCommand>) -> ArtifactRecipe =>
+		return ArtifactRecipe { artifact, commands };

@@ -30,6 +30,7 @@ impl RuntimeValue {
             let lst: Vec<(&str, Arc<dyn NativeFunction>)> = vec![
                 ("console_output", Arc::new(native::global::ConsoleOutput)),
                 ("console_input", Arc::new(native::global::ConsoleInput)),
+                ("build.target_triple", Arc::new(stdlib::build::TargetTriple)),
                 (
                     "console.input_stream",
                     Arc::new(stdlib::console::InputStream),

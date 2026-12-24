@@ -1,27 +1,4 @@
-// These would already be defined in some build specific calibre library. For now lets just call it std::build
-type NativeAotPolicy := enum {
-	PreferStatic, PreferDynamic, StaticOnly, DynamicOnly
-};
-
-type NativeCommand := struct { program : str, args : list:<str> };
-
-type ArtifactRecipe := struct { artifact : str, commands : list:<NativeCommand> };
-
-type NativeTarget := struct { triple : str, dynamic static : ArtifactRecipe? };
-
-type NativeBinding := struct {
-	name source : str,
-	aot_policy : NativeAotPolicy,
-	targets : list:<NativeTarget>
-};
-
-const command := fn(
-	program : str, args : list:<str>
-) -> NativeCommand => return NativeCommand { program, args };
-
-const recipe :=
-	fn(artifact : str, commands : list:<NativeCommand>) -> ArtifactRecipe =>
-		return ArtifactRecipe { artifact, commands };
+import * from std::build;
 
 // My definition for the tinyexpr library
 // For AOT, PreferStatic falls back only when the target has no static recipe.
@@ -143,9 +120,10 @@ const tinyexpr :=
 		]
 	};
 
-// The build runner would load this root-level script and provide BuildContext.
 const main :=
-	fn(mut ctx : BuildContext) -> BuildContext => {
+	fn -> BuildContext => {
+		let mut ctx := BuildContext.default();
+
 		// BuildContext could possibly in the future gain tons of different functionality that effects how programs compile
 		ctx := ctx.register_native_binding(tinyexpr);
 		return ctx;

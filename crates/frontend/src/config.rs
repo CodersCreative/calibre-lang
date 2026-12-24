@@ -148,6 +148,11 @@ impl ProjectContext {
         Self::load(&cwd)
     }
 
+    pub fn resolve_build_script_path(&self) -> Option<PathBuf> {
+        let path = self.root.join("build.cal");
+        path.is_file().then_some(path)
+    }
+
     pub fn load(start: impl AsRef<Path>) -> Result<Option<ProjectContext>, String> {
         let Some(manifest_path) = find_manifest_from(start) else {
             return Ok(None);

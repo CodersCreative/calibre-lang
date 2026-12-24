@@ -9,6 +9,7 @@ use calibre_mir::{
 use calibre_parser::{ParserError, ast::nodes::AstNode};
 use calibre_vm::{VM, config::VMConfig, error::RuntimeError, value::RuntimeValue};
 use serde::{Deserialize, Serialize};
+use serde_json::Value as JsonValue;
 use std::{
     error::Error,
     fmt::Debug,
@@ -218,6 +219,8 @@ pub struct CalibreEngine {
     input_buffer: Vec<String>,
     type_check: bool,
     included: Vec<PackagedProgramBlob>,
+    build_script_bindings: Vec<JsonValue>,
+    build_script_mode: bool,
 }
 
 impl Default for CalibreEngine {
@@ -236,6 +239,8 @@ impl Default for CalibreEngine {
             input_buffer: Vec::new(),
             type_check: true,
             included: Vec::new(),
+            build_script_bindings: Vec::new(),
+            build_script_mode: false,
         }
     }
 }
@@ -253,6 +258,11 @@ impl CalibreEngine {
 
     pub fn with_entry_name(mut self, name: impl Into<String>) -> Self {
         self.entry_name = name.into();
+        self
+    }
+
+    pub(crate) fn with_build_script_mode(mut self) -> Self {
+        self.build_script_mode = true;
         self
     }
 
@@ -294,6 +304,15 @@ impl CalibreEngine {
     pub fn with_included(mut self, included: Vec<PackagedProgramBlob>) -> Self {
         self.included = included;
         self
+    }
+
+    pub fn with_build_script_bindings(mut self, bindings: Vec<JsonValue>) -> Self {
+        self.build_script_bindings = bindings;
+        self
+    }
+
+    pub fn build_script_bindings(&self) -> &[JsonValue] {
+        &self.build_script_bindings
     }
 
     pub fn package_metadata(&self) -> Option<&PackageMetadata> {
