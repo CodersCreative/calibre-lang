@@ -236,33 +236,6 @@ impl Scoping {
         self.new_scope(Some(parent), path, None)
     }
 
-    pub fn new_build_scope_from_parent(
-        &mut self,
-        parent: ScopeId,
-        namespace: &Ustr,
-    ) -> Option<ScopeId> {
-        let path = self.scope_or_err(parent).ok()?.path.clone();
-        let parent_name = path.file_name()?;
-        let folder = path.parent()?.to_path_buf();
-
-        let extra = if parent_name == "main.cal" || parent_name == "mod.cal" {
-            Ustr::default()
-        } else {
-            let parent_str = parent_name.to_str()?;
-            let base = parent_str.split('.').next()?;
-            Ustr::from(&format!("{base}/"))
-        };
-
-        let mut path1 = folder.clone();
-        path1 = path1.join(format!("{extra}{namespace}/build.cal"));
-
-        if path1.exists() || get_stdlib_file(&path1.to_string_lossy()).is_some() {
-            Some(self.new_scope(Some(parent), path1, Some(namespace)))
-        } else {
-            None
-        }
-    }
-
     #[inline(always)]
     pub fn get_scope_from_children(
         &self,

@@ -177,19 +177,19 @@ impl MirLowering for AstImport {
                 });
             }
 
-            let (new_scope_id, build_node) = env.import_scope_list(scope, &module_path)?;
+            let (new_scope, node) = env.import_scope_list(scope, &module_path)?;
 
             let scope_ref = env.scoping.scope_mut_or_err(scope)?;
-            scope_ref.children.insert(alias, new_scope_id);
-            scope_ref.imported_scopes.insert(new_scope_id);
+            scope_ref.children.insert(alias, new_scope);
+            scope_ref.imported_scopes.insert(new_scope);
 
-            return Ok(build_node.unwrap_or(MiddleNode {
+            return Ok(node.unwrap_or(MiddleNode {
                 node_type: MiddleNodeType::EmptyLine,
                 span,
             }));
         }
 
-        let (new_scope, build_node) = env.import_scope_list(scope, &module_path)?;
+        let (new_scope, node) = env.import_scope_list(scope, &module_path)?;
 
         if values.is_empty() {
             let scope_ref = env.scoping.scope_mut_or_err(scope)?;
@@ -199,7 +199,7 @@ impl MirLowering for AstImport {
                 scope_ref.children.insert(*leaf, new_scope);
             }
 
-            return Ok(build_node.unwrap_or(MiddleNode {
+            return Ok(node.unwrap_or(MiddleNode {
                 node_type: MiddleNodeType::EmptyLine,
                 span,
             }));
@@ -268,7 +268,7 @@ impl MirLowering for AstImport {
             }
         }
 
-        Ok(build_node.unwrap_or(MiddleNode {
+        Ok(node.unwrap_or(MiddleNode {
             node_type: MiddleNodeType::EmptyLine,
             span,
         }))
