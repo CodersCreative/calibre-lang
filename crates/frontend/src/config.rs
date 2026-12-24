@@ -195,7 +195,7 @@ impl ProjectContext {
 
         if let Some(ex_cfg) = &self.config.examples {
             for member in &ex_cfg.members {
-                #[cfg(feature = "fs")]
+                #[cfg(not(target_arch = "wasm32"))]
                 {
                     let has_glob =
                         member.contains('*') || member.contains('?') || member.contains('[');

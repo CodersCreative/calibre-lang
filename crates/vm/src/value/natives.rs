@@ -55,12 +55,12 @@ impl RuntimeValue {
                 ),
                 ("str.to_bytes", Arc::new(stdlib::str::StrToBytes)),
                 ("str.from_bytes", Arc::new(stdlib::str::StrFromBytes)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "compression.compress",
                     Arc::new(stdlib::compression::Compress),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "compression.decompress",
                     Arc::new(stdlib::compression::Decompress),
@@ -74,115 +74,115 @@ impl RuntimeValue {
                 ("env.remove_var", Arc::new(stdlib::env::EnvRemoveVar)),
                 ("env.vars", Arc::new(stdlib::env::EnvVars)),
                 ("env.load_all", Arc::new(stdlib::env::EnvLoadAll)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("env.terminal_size", Arc::new(stdlib::env::EnvTerminalSize)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.dir_create", Arc::new(stdlib::fs::FsDirCreate)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.dir_create_all", Arc::new(stdlib::fs::FsDirCreateAll)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.dir_remove", Arc::new(stdlib::fs::FsDirRemove)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.dir_remove_all", Arc::new(stdlib::fs::FsDirRemoveAll)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_new", Arc::new(stdlib::fs::FsPathNew)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_as_str", Arc::new(stdlib::fs::FsPathAsStr)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_exists", Arc::new(stdlib::fs::FsPathExists)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_file_type", Arc::new(stdlib::fs::FsPathFileType)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_canonicalize",
                     Arc::new(stdlib::fs::FsPathCanonicalize),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_parent", Arc::new(stdlib::fs::FsPathParent)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_file_name", Arc::new(stdlib::fs::FsPathFileName)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_extension", Arc::new(stdlib::fs::FsPathExtension)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_stem", Arc::new(stdlib::fs::FsPathStem)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_join", Arc::new(stdlib::fs::FsPathJoin)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_with_extension",
                     Arc::new(stdlib::fs::FsPathWithExtension),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_with_file_name",
                     Arc::new(stdlib::fs::FsPathWithFileName),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_read_dir", Arc::new(stdlib::fs::FsPathReadDir)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.direntry_path", Arc::new(stdlib::fs::FsDirEntryPath)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.direntry_file_name",
                     Arc::new(stdlib::fs::FsDirEntryFileName),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.direntry_file_type",
                     Arc::new(stdlib::fs::FsDirEntryFileType),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.path_metadata", Arc::new(stdlib::fs::FsPathMetadata)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.direntry_metadata",
                     Arc::new(stdlib::fs::FsDirEntryMetadata),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_file_type",
                     Arc::new(stdlib::fs::FsMetadataFileType),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.metadata_len", Arc::new(stdlib::fs::FsMetadataLen)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_modified",
                     Arc::new(stdlib::fs::FsMetadataModified),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_created",
                     Arc::new(stdlib::fs::FsMetadataCreated),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_accessed",
                     Arc::new(stdlib::fs::FsMetadataAccessed),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_is_readonly",
                     Arc::new(stdlib::fs::FsMetadataIsReadOnly),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.file_open", Arc::new(stdlib::fs::FsFileOpen)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.file_close", Arc::new(stdlib::fs::FsFileClose)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.file_write", Arc::new(stdlib::fs::FsFileWrite)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.file_write_line", Arc::new(stdlib::fs::FsFileWriteLine)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.file_read_all", Arc::new(stdlib::fs::FsFileReadAll)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.file_read_bytes", Arc::new(stdlib::fs::FsFileReadBytes)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.file_stream_lines",
                     Arc::new(stdlib::fs::FsFileStreamLines),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("fs.file_flush", Arc::new(stdlib::fs::FsFileFlush)),
                 ("console_panic", Arc::new(native::global::ConsolePanicFn)),
                 ("assert", Arc::new(native::global::AssertFn)),
@@ -293,41 +293,41 @@ impl RuntimeValue {
                 ),
                 ("array.matmul", Arc::new(stdlib::array::ArrayMatmul)),
                 ("array.transpose", Arc::new(stdlib::array::ArrayTranspose)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_connect", Arc::new(stdlib::net::TcpConnect)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_listen", Arc::new(stdlib::net::TcpListen)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_accept", Arc::new(stdlib::net::TcpAccept)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_read", Arc::new(stdlib::net::TcpRead)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_read_exact", Arc::new(stdlib::net::TcpReadExact)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_read_line", Arc::new(stdlib::net::TcpReadLine)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_write", Arc::new(stdlib::net::TcpWrite)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_write_bytes", Arc::new(stdlib::net::TcpWriteBytes)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_read_bytes", Arc::new(stdlib::net::TcpReadBytes)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_close", Arc::new(stdlib::net::TcpClose)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_set_timeout", Arc::new(stdlib::net::TcpSetTimeout)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_connect_timeout",
                     Arc::new(stdlib::net::TcpConnectTimeout),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tls_connect", Arc::new(stdlib::net::TlsConnect)),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tls_connect_timeout",
                     Arc::new(stdlib::net::TlsConnectTimeout),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("net.tls_accept", Arc::new(stdlib::net::TlsAccept)),
                 (
                     "async.waitgroup_new",
@@ -480,27 +480,27 @@ impl RuntimeValue {
                     "reflect.enum_payload_value",
                     Arc::new(stdlib::reflect::EnumPayloadValue),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "database.sqlite_connect",
                     Arc::new(stdlib::database::SqliteConnect),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "database.sqlite_close",
                     Arc::new(stdlib::database::SqliteClose),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "database.sqlite_execute",
                     Arc::new(stdlib::database::SqliteExecute),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "database.sqlite_query",
                     Arc::new(stdlib::database::SqliteQuery),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "database.sql_row_value",
                     Arc::new(stdlib::database::SqlRowValue),

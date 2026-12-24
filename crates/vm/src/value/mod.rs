@@ -1,4 +1,4 @@
-#[cfg(feature = "native")]
+#[cfg(not(target_arch = "wasm32"))]
 use crate::value::ffi::ExternFunction;
 use crate::{
     VM,
@@ -41,7 +41,7 @@ pub mod json;
 pub mod natives;
 pub mod spawn;
 
-#[cfg(feature = "native")]
+#[cfg(not(target_arch = "wasm32"))]
 pub mod ffi;
 
 pub mod operation;
@@ -348,7 +348,7 @@ pub enum RuntimeValue {
     HashMap(RuntimeHashMap),
     HashSet(RuntimeHashSet),
     NativeFunction(Arc<dyn NativeFunction>),
-    #[cfg(feature = "native")]
+    #[cfg(not(target_arch = "wasm32"))]
     ExternFunction(Arc<ExternFunction>),
     Function {
         name: VariableKey,
@@ -435,7 +435,7 @@ unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
 
                 Ok(())
             }
-            #[cfg(feature = "native")]
+            #[cfg(not(target_arch = "wasm32"))]
             RuntimeValue::ExternFunction(_) => Ok(()),
             RuntimeValue::Ptr(_) => Ok(()),
             _ => Ok(()),

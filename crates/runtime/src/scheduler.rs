@@ -239,7 +239,7 @@ mod imp {
 
     pub fn wake_all(_key: usize) {}
     pub fn wake_one(_key: usize) {}
-    pub fn configure(_max_per_thread: i64) {}
+    pub fn configure(_max_per_thread: u64) {}
 
     pub fn sleep(dur: Duration) {
         std::thread::sleep(dur);

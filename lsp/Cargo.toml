@@ -16,8 +16,8 @@ workspace = true
 
 [dependencies]
 clap = { workspace = true }
-calibre-parser = { workspace = true, features=["native"] }
-calibre-mir = { workspace = true, features=["native"] }
+calibre-parser = { workspace = true }
+calibre-mir = { workspace = true }
 
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }

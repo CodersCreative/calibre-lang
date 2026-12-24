@@ -133,7 +133,7 @@ impl VM {
                 self.run_function(func.as_ref(), args, refreshed, get_result)
             }
             RuntimeValue::NativeFunction(func) => func.run(self, args),
-            #[cfg(feature = "native")]
+            #[cfg(not(target_arch = "wasm32"))]
             RuntimeValue::ExternFunction(func) => func.call(self, &args),
             other => Err(RuntimeError::InvalidFunctionCallValue(Box::new(other))),
         }
@@ -217,7 +217,7 @@ impl VM {
         trace!("running function with budget");
         let caller_frame = self.frames.len().saturating_sub(1);
 
-        #[cfg(feature = "native")]
+        #[cfg(not(target_arch = "wasm32"))]
         if function.params.is_empty()
             && let Some(calibre_bytecode::VMLiteral::ExternFunction {
                 abi,
@@ -430,7 +430,7 @@ impl VM {
                     return Ok(Some(step));
                 }
             }
-            #[cfg(feature = "native")]
+            #[cfg(not(target_arch = "wasm32"))]
             RuntimeValue::ExternFunction(func) => {
                 let args = self.collect_call_args_vec(args);
                 let value = func.call(self, &args)?;

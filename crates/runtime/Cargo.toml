@@ -20,7 +20,6 @@ fastrand = { workspace = true }
 regex = "1.10"
 sha2 = "0.11"
 blake3 = "1.5"
-errno = { version = "0.3"}
 hex = "0.4"
 astro-float = "0.9"
 rustc-hash = { workspace = true }
@@ -28,20 +27,22 @@ dyn-hash = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
 calibre-backend = { workspace = true }
-libffi = { version = "5", optional = true }
-libloading = { version = "0.9", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 may = "0.3"
+libffi = { version = "5", optional = true }
+libloading = { version = "0.9", optional = true }
 socket2 = "0.6"
 terminal_size = "0.4"
 rustls = "0.23"
 rustls-native-certs = "0.8"
 flate2 = "1"
 rusqlite = { version = "0.44", features = ["bundled", "column_decltype"] }
+errno = { version = "0.3" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 rayon = "1"
+getrandom = { version = "0.2", features = ["js"] }
 
 [features]
 default = ["ffi"]

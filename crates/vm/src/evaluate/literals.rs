@@ -12,6 +12,7 @@ use calibre_lir::ast::BlockId;
 use calibre_parser::ast::ObjectMap;
 use dumpster::sync::Gc;
 use rustc_hash::FxHashSet;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 use tracing::instrument;
 
@@ -43,7 +44,7 @@ impl VMEvaluation for VMLoadLiteral {
                     },
                 );
             }
-            #[cfg(feature = "native")]
+            #[cfg(not(target_arch = "wasm32"))]
             VMLiteral::ExternFunction {
                 abi,
                 library,
@@ -67,7 +68,7 @@ impl VMEvaluation for VMLoadLiteral {
 
                 vm.set_reg_value(self.dst, RuntimeValue::ExternFunction(Arc::new(func)));
             }
-            #[cfg(all(feature = "wasm", not(feature = "native")))]
+            #[cfg(target_arch = "wasm32")]
             VMLiteral::ExternFunction { .. } => {}
             other => {
                 let literal = RuntimeValue::from_vm_literal(other, &mut vm.big_consts);

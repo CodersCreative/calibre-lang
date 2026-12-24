@@ -1,5 +1,5 @@
 pub mod embedded;
 pub mod standalone;
 
-#[cfg(feature = "cli")]
+#[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
 pub mod packaging;

@@ -214,10 +214,10 @@ impl NativeFunction for EnvLoadAll {
     }
 }
 
-#[cfg(feature = "native")]
+#[cfg(not(target_arch = "wasm32"))]
 pub struct EnvTerminalSize;
 
-#[cfg(feature = "native")]
+#[cfg(not(target_arch = "wasm32"))]
 impl NativeFunction for EnvTerminalSize {
     fn name(&self) -> String {
         String::from("env.terminal_size")

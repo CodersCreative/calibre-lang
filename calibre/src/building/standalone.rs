@@ -5,18 +5,20 @@ use calibre_lir::environment::{LirEnvironment, LirRegistry};
 use calibre_mir::symbols::resolve::ResolutionOptions;
 use calibre_mir::{environment::MiddleEnvironment, errors::MiddleErr, testing::Testing};
 use calibre_parser::Parser;
+#[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
 use calibre_std::STD_DIR;
 use calibre_vm::VM;
+#[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
 use include_dir;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tracing::{debug, instrument};
 use ustr::Ustr;
 
-#[cfg(feature = "cli")]
+#[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
 use std::fs::{self, File};
 
-const CACHE_FORMAT_VERSION: &str = "0.1.2";
+const CACHE_FORMAT_VERSION: &str = "0.1.3";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CachedProgramBlob {
@@ -75,21 +77,24 @@ pub trait CalibreStandalone {
 }
 
 impl CalibreStandalone for CalibreEngine {
-    #[cfg(feature = "cli")]
+    #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     fn compile_file(self, path: impl AsRef<Path>) -> Result<CalibreArtifacts, CalibreError> {
         let path = path.as_ref();
         self.with_source_path(path.to_path_buf())
             .compile_source(fs::read_to_string(path)?, false)
     }
 
-    #[cfg(feature = "cli")]
+    #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     fn run_file(self, path: impl AsRef<Path>) -> Result<RunResult, CalibreError> {
         let path = path.as_ref();
         self.with_source_path(path.to_path_buf())
             .run_source(fs::read_to_string(path)?, false)
     }
 
-    #[cfg(not(feature = "cli"))]
+    #[cfg(any(
+        not(all(feature = "cli", not(target_arch = "wasm32"))),
+        target_arch = "wasm32"
+    ))]
     fn compile_file(self, _path: impl AsRef<Path>) -> Result<CalibreArtifacts, CalibreError> {
         Err(CalibreError::Io(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
@@ -97,7 +102,10 @@ impl CalibreStandalone for CalibreEngine {
         )))
     }
 
-    #[cfg(not(feature = "cli"))]
+    #[cfg(any(
+        not(all(feature = "cli", not(target_arch = "wasm32"))),
+        target_arch = "wasm32"
+    ))]
     fn run_file(self, _path: impl AsRef<Path>) -> Result<RunResult, CalibreError> {
         Err(CalibreError::Io(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
@@ -143,14 +151,17 @@ impl CalibreStandalone for CalibreEngine {
             return_value: vm.run(main.as_ref(), Vec::new()).map_err(|error| {
                 let error_path = path.to_path_buf();
 
-                #[cfg(feature = "cli")]
+                #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
                 let error_contents = if error_path != path {
                     fs::read_to_string(&error_path).unwrap_or_else(|_| full_source.clone())
                 } else {
                     full_source.clone()
                 };
 
-                #[cfg(not(feature = "cli"))]
+                #[cfg(any(
+                    not(all(feature = "cli", not(target_arch = "wasm32"))),
+                    target_arch = "wasm32"
+                ))]
                 let error_contents = full_source.clone();
 
                 CalibreError::Runtime {
@@ -163,7 +174,7 @@ impl CalibreStandalone for CalibreEngine {
         })
     }
 
-    #[cfg(feature = "cli")]
+    #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     fn stdlib_cache_tag() -> String {
         let mut hasher = blake3::Hasher::new();
 
@@ -189,7 +200,10 @@ impl CalibreStandalone for CalibreEngine {
         hasher.finalize().to_string()
     }
 
-    #[cfg(not(feature = "cli"))]
+    #[cfg(any(
+        not(all(feature = "cli", not(target_arch = "wasm32"))),
+        target_arch = "wasm32"
+    ))]
     fn stdlib_cache_tag() -> String {
         "wasm-stdlib-tag".to_string()
     }
@@ -250,7 +264,7 @@ impl CalibreStandalone for CalibreEngine {
         )
     }
 
-    #[cfg(feature = "cli")]
+    #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     fn cache_root(&self) -> Option<PathBuf> {
         use calibre_frontend::config::ProjectContext;
 
@@ -268,12 +282,15 @@ impl CalibreStandalone for CalibreEngine {
         Some(cwd.join("target").join("calibre").join("bins"))
     }
 
-    #[cfg(not(feature = "cli"))]
+    #[cfg(any(
+        not(all(feature = "cli", not(target_arch = "wasm32"))),
+        target_arch = "wasm32"
+    ))]
     fn cache_root(&self) -> Option<PathBuf> {
         self.cache_dir.clone()
     }
 
-    #[cfg(feature = "cli")]
+    #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     fn try_load_cached_program(
         &self,
         full_source: &str,
@@ -319,7 +336,10 @@ impl CalibreStandalone for CalibreEngine {
         }
     }
 
-    #[cfg(not(feature = "cli"))]
+    #[cfg(any(
+        not(all(feature = "cli", not(target_arch = "wasm32"))),
+        target_arch = "wasm32"
+    ))]
     fn try_load_cached_program(
         &self,
         _full_source: &str,
@@ -328,7 +348,7 @@ impl CalibreStandalone for CalibreEngine {
         Ok(None)
     }
 
-    #[cfg(feature = "cli")]
+    #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     fn store_cached_program(
         &self,
         full_source: &str,
@@ -385,7 +405,10 @@ impl CalibreStandalone for CalibreEngine {
         Ok(())
     }
 
-    #[cfg(not(feature = "cli"))]
+    #[cfg(any(
+        not(all(feature = "cli", not(target_arch = "wasm32"))),
+        target_arch = "wasm32"
+    ))]
     fn store_cached_program(
         &self,
         _full_source: &str,
@@ -610,7 +633,7 @@ impl CalibreStandalone for CalibreEngine {
 }
 
 impl CalibreEngine {
-    #[cfg(feature = "cli")]
+    #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     fn deps_unchanged(&self, cached: &CachedProgramBlob) -> bool {
         let Some(dep_hashes) = &cached.dep_hashes else {
             return true;
@@ -623,12 +646,15 @@ impl CalibreEngine {
         })
     }
 
-    #[cfg(not(feature = "cli"))]
+    #[cfg(any(
+        not(all(feature = "cli", not(target_arch = "wasm32"))),
+        target_arch = "wasm32"
+    ))]
     fn deps_unchanged(&self, _cached: &CachedProgramBlob) -> bool {
         true
     }
 
-    #[cfg(feature = "cli")]
+    #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     fn collect_deps(&self, env: &MiddleEnvironment, entry: &Path) -> Vec<PathBuf> {
         let mut deps: Vec<PathBuf> = env
             .scoping
@@ -647,7 +673,10 @@ impl CalibreEngine {
         deps
     }
 
-    #[cfg(not(feature = "cli"))]
+    #[cfg(any(
+        not(all(feature = "cli", not(target_arch = "wasm32"))),
+        target_arch = "wasm32"
+    ))]
     fn collect_deps(&self, _env: &MiddleEnvironment, _entry: &Path) -> Vec<PathBuf> {
         Vec::new()
     }

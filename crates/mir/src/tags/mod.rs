@@ -122,9 +122,9 @@ impl MiddleEnvironment {
              node: AstNode,
              data_type: Option<MirDataType>,
              args: Vec<AstNode>| {
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 let backend = "interpreter-native";
-                #[cfg(not(feature = "native"))]
+                #[cfg(target_arch = "wasm32")]
                 let backend = "interpreter-wasm";
                 let mut build = false;
 

@@ -22,8 +22,3 @@ rustc-hash = { workspace = true }
 serde = { workspace = true }
 indextree = { workspace = true }
 ustr = { workspace = true }
-
-[features]
-default = ["native"]
-native = [ "calibre-parser/native", "calibre-lir/native"]
-wasm = ["calibre-parser/wasm", "calibre-lir/wasm"]

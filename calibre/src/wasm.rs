@@ -1,6 +1,8 @@
-use crate::{CalibreArtifacts, CalibreEngine, RunResult, standalone::CalibreStandalone};
+use crate::building::standalone::CalibreStandalone;
+use crate::{CalibreArtifacts, CalibreEngine, RunResult};
 use calibre_mir::tags::context::PackageMetadata;
 use calibre_vm::{config::VMConfig, value::RuntimeValue};
+use ustr::Ustr;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -26,42 +28,42 @@ impl WasmCalibreEngine {
     }
 
     pub fn set_vm_config(&mut self, _config: WasmVMConfig) {
-        let vm_config = VMConfig::default();
-        self.inner.vm_config = vm_config;
+        self.inner = std::mem::take(&mut self.inner).with_vm_config(VMConfig::default());
     }
 
     pub fn set_no_std(&mut self, no_std: bool) {
-        self.inner.no_std = no_std;
+        self.inner.set_no_std(no_std);
     }
 
     pub fn set_entry_name(&mut self, name: String) {
-        self.inner.entry_name = name;
+        self.inner.set_entry_name(name);
     }
 
     pub fn set_source_path(&mut self, path: String) {
-        self.inner.source_path = Some(std::path::PathBuf::from(path));
+        self.inner =
+            std::mem::take(&mut self.inner).with_source_path(std::path::PathBuf::from(path));
     }
 
     pub fn set_package_metadata(&mut self, metadata: WasmPackageMetadata) {
         let pkg_metadata = PackageMetadata {
-            name: metadata.name,
-            version: metadata.version,
-            description: metadata.description,
-            license: metadata.license,
-            repository: metadata.repository,
-            homepage: metadata.homepage,
-            src: metadata.src,
-            root: metadata.root,
+            name: Ustr::from(metadata.name.as_str()),
+            version: Ustr::from(metadata.version.as_str()),
+            description: Ustr::from(metadata.description.as_str()),
+            license: Ustr::from(metadata.license.as_str()),
+            repository: Ustr::from(metadata.repository.as_str()),
+            homepage: Ustr::from(metadata.homepage.as_str()),
+            src: Ustr::from(metadata.src.as_str()),
+            root: Ustr::from(metadata.root.as_str()),
         };
-        self.inner.package_metadata = Some(pkg_metadata);
+        self.inner = std::mem::take(&mut self.inner).with_package_metadata(pkg_metadata);
     }
 
     pub fn set_cache_enabled(&mut self, enabled: bool) {
-        self.inner.cache_enabled = enabled;
+        self.inner.set_cache_enabled(enabled);
     }
 
     pub fn set_cache_dir(&mut self, path: String) {
-        self.inner.cache_dir = Some(std::path::PathBuf::from(path));
+        self.inner.set_cache_dir(std::path::PathBuf::from(path));
     }
 
     pub fn compile_source(&mut self, source: String) -> Result<WasmCalibreArtifacts, JsError> {
@@ -72,7 +74,7 @@ impl WasmCalibreEngine {
     }
 
     pub fn add_prelude(&mut self, source: String) {
-        self.inner.prelude.push(source);
+        self.inner.add_prelude(source);
     }
 
     pub fn set_output_callback(&mut self, callback: js_sys::Function) {
@@ -88,22 +90,28 @@ impl WasmCalibreEngine {
     }
 
     pub fn run_source(&mut self, source: String) -> Result<WasmRunResult, JsError> {
-        self.inner.suppress_output = true;
-
-        self.inner.input_buffer = self.input_buffer.clone();
+        self.inner = std::mem::take(&mut self.inner)
+            .with_suppress_output(true)
+            .with_input_buffer(self.input_buffer.clone());
 
         let result = self
             .inner
             .run_source(source, false)
             .map_err(|e| JsError::from(e.to_string()))?;
 
-        let captured_output = result.vm.captured_output.clone();
+        let captured_output = result
+            .vm
+            .captured_output
+            .iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join("");
 
         if !captured_output.is_empty()
             && let Some(callback) = &self.output_callback
         {
             let output_str = JsValue::from_str(&captured_output);
-            let _ = callback.call0(&output_str);
+            let _ = callback.call1(&JsValue::UNDEFINED, &output_str);
         }
 
         let mut wasm_result = WasmRunResult::from(result);
@@ -183,7 +191,7 @@ impl From<RunResult> for WasmRunResult {
             return_value: WasmValue {
                 inner: value.return_value,
             },
-            captured_output: value.vm.captured_output.clone(),
+            captured_output: String::new(),
         }
     }
 }
@@ -209,8 +217,8 @@ pub struct WasmCalibreArtifacts {
 impl From<CalibreArtifacts> for WasmCalibreArtifacts {
     fn from(value: CalibreArtifacts) -> Self {
         Self {
-            entry_name: value.entry_name,
-            mappings: value.mappings,
+            entry_name: value.entry_name.to_string(),
+            mappings: value.mappings.iter().map(|key| key.to_string()).collect(),
         }
     }
 }
@@ -263,7 +271,7 @@ impl WasmValue {
 
     pub fn as_string(&self) -> String {
         match &self.inner {
-            RuntimeValue::Str(s) => s.lock().unwrap().clone(),
+            RuntimeValue::Str(s) => s.to_string(),
             _ => String::new(),
         }
     }

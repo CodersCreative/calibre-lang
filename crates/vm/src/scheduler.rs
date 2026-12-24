@@ -318,7 +318,7 @@ fn run_task_slice(
             let _ = func.run(&mut task.vm, Vec::new());
             TaskStatus::Finished
         }
-        #[cfg(feature = "native")]
+        #[cfg(not(target_arch = "wasm32"))]
         RuntimeValue::ExternFunction(func) => {
             let _ = func.call(&mut task.vm, &[]);
             TaskStatus::Finished

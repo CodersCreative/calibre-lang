@@ -19,7 +19,7 @@ use thiserror::Error;
 
 pub mod building;
 
-#[cfg(all(feature = "wasm", target_family = "wasm"))]
+#[cfg(target_family = "wasm")]
 pub mod wasm;
 
 #[cfg(feature = "ffi")]

@@ -216,8 +216,7 @@ impl RunSource {
             engine = engine.with_cache_dir(PathBuf::from("target/calibre"));
         }
 
-        let output_name =
-           aot_output_name(&self.path, self.package_metadata.as_ref());
+        let output_name = aot_output_name(&self.path, self.package_metadata.as_ref());
 
         if let Some(metadata) = self.package_metadata {
             engine = engine.with_package_metadata(metadata);

@@ -13,7 +13,7 @@ use std::{
 };
 use tracing::{debug, instrument, warn};
 
-#[cfg(any(feature = "wasm", target_arch = "wasm32"))]
+#[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
 #[cfg(feature = "ffi")]

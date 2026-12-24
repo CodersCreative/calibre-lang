@@ -9,6 +9,7 @@ use std::{
 pub mod array;
 pub mod r#async;
 pub mod collections;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod compression;
 pub mod console;
 pub mod context;
@@ -18,6 +19,7 @@ pub mod database;
 pub mod env;
 pub mod fs;
 pub mod json;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod libc;
 pub mod list;
 #[cfg(not(target_arch = "wasm32"))]

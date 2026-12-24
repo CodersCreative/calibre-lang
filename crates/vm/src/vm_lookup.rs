@@ -1,5 +1,8 @@
 use super::*;
-use calibre_bytecode::{VMBlock, VMLiteral, VMTypeInfo};
+#[cfg(not(target_arch = "wasm32"))]
+use calibre_bytecode::VMLiteral;
+use calibre_bytecode::{VMBlock, VMTypeInfo};
+#[cfg(not(target_arch = "wasm32"))]
 use calibre_lir::MirDataType;
 use calibre_lir::{TypeKey, VariableKey};
 use ustr::Ustr;
@@ -64,6 +67,7 @@ impl VM {
                 other => other,
             };
 
+            #[allow(unused_mut)]
             let mut out: Vec<String> = Vec::new();
 
             #[cfg(target_os = "android")]
@@ -123,7 +127,7 @@ impl VM {
         out
     }
 
-    #[cfg(feature = "native")]
+    #[cfg(not(target_arch = "wasm32"))]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn load_extern_function(
         &self,
@@ -179,7 +183,7 @@ impl VM {
         })
     }
 
-    #[cfg(feature = "native")]
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn extern_function_literal(&self, function: &VMFunction) -> Option<VMLiteral> {
         function
             .blocks

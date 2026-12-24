@@ -130,10 +130,10 @@ cargo build -p calibre
 ```sh
 # To build the calibre engine API to WASM
 # Replace <output-dir> with where you want the bindings to be built to. Use "../examples/wasm/pkg/calibre" for the example
-wasm-pack build -d <output-dir> --no-pack ./calibre --target web --no-default-features --features wasm
+wasm-pack build -d <output-dir> --no-pack ./calibre --target web
 
 # Use "../examples/wasm/pkg/fmt" for <output-dir> for the example
-wasm-pack build -d  <output-dir> --no-pack ./fmt --target web --no-default-features --features wasm
+wasm-pack build -d  <output-dir> --no-pack ./fmt --target web
 ```
 
 ### REPL

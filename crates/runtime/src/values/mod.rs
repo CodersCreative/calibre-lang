@@ -26,7 +26,7 @@ pub mod clone;
 pub mod closure;
 pub mod convert;
 pub mod enums;
-#[cfg(feature = "ffi")]
+#[cfg(all(feature = "ffi", not(target_arch = "wasm32")))]
 pub mod ffi;
 pub mod hasher;
 pub mod host;
@@ -1084,7 +1084,7 @@ impl ValueTag {
     }
 }
 
-#[cfg(not(feature = "ffi"))]
+#[cfg(any(not(feature = "ffi"), target_arch = "wasm32"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_ffi_call(
     _library: i64,

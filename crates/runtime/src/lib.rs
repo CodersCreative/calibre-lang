@@ -198,7 +198,7 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: aggregate::calibre_aggregate_ref_get_field as *const u8,
         },
         // ffi
-        #[cfg(feature = "ffi")]
+        #[cfg(all(feature = "ffi", not(target_arch = "wasm32")))]
         RuntimeSymbol {
             name: "calibre_ffi_call",
             ptr: values::ffi::calibre_ffi_call as *const u8,
@@ -361,6 +361,7 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_env_load_all",
             ptr: native::env::calibre_env_load_all as *const u8,
         },
+        #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {
             name: "calibre_env_terminal_size",
             ptr: native::env::calibre_env_terminal_size as *const u8,
@@ -402,10 +403,12 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_str_from_bytes",
             ptr: native::str::calibre_str_from_bytes as *const u8,
         },
+        #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {
             name: "calibre_compression_compress",
             ptr: native::compression::calibre_compression_compress as *const u8,
         },
+        #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {
             name: "calibre_compression_decompress",
             ptr: native::compression::calibre_compression_decompress as *const u8,
@@ -424,14 +427,17 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: native::crypto::calibre_crypto_blake3 as *const u8,
         },
         // native libc
+        #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {
             name: "calibre_libc_get_c_errno",
             ptr: native::libc::calibre_libc_get_c_errno as *const u8,
         },
+        #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {
             name: "calibre_libc_get_c_errno_description",
             ptr: native::libc::calibre_libc_get_c_errno_description as *const u8,
         },
+        #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {
             name: "calibre_libc_set_c_errno",
             ptr: native::libc::calibre_libc_set_c_errno as *const u8,
@@ -950,10 +956,12 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_net_tcp_connect_timeout",
             ptr: native::net::calibre_net_tcp_connect_timeout as *const u8,
         },
+        #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {
             name: "calibre_net_tcp_write_bytes",
             ptr: native::net::calibre_net_tcp_write_bytes as *const u8,
         },
+        #[cfg(not(target_arch = "wasm32"))]
         RuntimeSymbol {
             name: "calibre_net_tcp_read_bytes",
             ptr: native::net::calibre_net_tcp_read_bytes as *const u8,

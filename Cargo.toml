@@ -9,7 +9,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 publish = false
 authors = ["Creative Coders <officialccoders@gmail.com>"]
@@ -22,14 +22,14 @@ license = "MIT"
 
 [workspace.dependencies]
 # Internal packages
-calibre-parser = { path="./crates/parser", default-features = false }
-calibre-mir = { path="./crates/mir", default-features = false }
-calibre-lir = { path="./crates/lir", default-features = false }
-calibre-bytecode = { path="./crates/bytecode", default-features = false }
-calibre-vm = { path="./crates/vm", default-features = false }
+calibre-parser = { path="./crates/parser" }
+calibre-mir = { path="./crates/mir" }
+calibre-lir = { path="./crates/lir" }
+calibre-bytecode = { path="./crates/bytecode" }
+calibre-vm = { path="./crates/vm" }
 calibre-cranelift = { path="./crates/cranelift" }
 calibre-runtime = { path="./crates/runtime" }
-calibre-frontend = { path="./crates/frontend", default-features = false }
+calibre-frontend = { path="./crates/frontend" }
 calibre-backend = { path="./crates/backend" }
 calibre-std = { path="./crates/std" }
 calibre-fmt = { path = "./fmt" }

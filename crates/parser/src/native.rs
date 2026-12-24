@@ -107,15 +107,15 @@ impl ParserDataType {
             let lst: Vec<(&str, Vec<ParserInnerType>, ParserInnerType)> = vec![
                 ("console_input", Vec::new(), ParserInnerType::Str),
                 ("console.input_stream", Vec::new(), ParserInnerType::Host),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 ("libc.get_c_errno", Vec::new(), ParserInnerType::Int),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "libc.set_c_errno",
                     vec![ParserInnerType::Int],
                     ParserInnerType::Null,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "libc.get_c_errno_description",
                     Vec::new(),
@@ -247,7 +247,7 @@ impl ParserDataType {
                         dimensions: vec![Self::native_type(ParserInnerType::ConstInt(2))],
                     }))),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.dir_create",
                     vec![ParserInnerType::Str],
@@ -256,7 +256,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.dir_create_all",
                     vec![ParserInnerType::Str],
@@ -265,7 +265,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.dir_remove",
                     vec![ParserInnerType::Str],
@@ -274,7 +274,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.dir_remove_all",
                     vec![ParserInnerType::Str],
@@ -283,32 +283,32 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_new",
                     vec![ParserInnerType::Str],
                     ParserInnerType::Host,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_as_str",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Str,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_exists",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Bool,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_file_type",
                     vec![ParserInnerType::Host],
                     // FileType
                     ParserInnerType::Dynamic,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_canonicalize",
                     vec![ParserInnerType::Host],
@@ -317,49 +317,49 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_parent",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Host))),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_file_name",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Str))),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_extension",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Str))),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_stem",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Str))),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_join",
                     vec![ParserInnerType::Host, ParserInnerType::Str],
                     ParserInnerType::Null,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_with_extension",
                     vec![ParserInnerType::Host, ParserInnerType::Str],
                     ParserInnerType::Host,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_with_file_name",
                     vec![ParserInnerType::Host, ParserInnerType::Str],
                     ParserInnerType::Host,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_metadata",
                     vec![ParserInnerType::Host],
@@ -368,7 +368,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.path_read_dir",
                     vec![ParserInnerType::Host],
@@ -379,19 +379,19 @@ impl ParserDataType {
                         )))),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.direntry_path",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Host,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.direntry_file_name",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Str,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.direntry_file_type",
                     vec![ParserInnerType::Host],
@@ -401,7 +401,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Dynamic)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.direntry_metadata",
                     vec![ParserInnerType::Host],
@@ -410,26 +410,26 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_file_type",
                     vec![ParserInnerType::Host],
                     // FileType
                     ParserInnerType::Dynamic,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_is_dir",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Bool,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_len",
                     vec![ParserInnerType::Host],
                     ParserInnerType::UInt,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_modified",
                     vec![ParserInnerType::Host],
@@ -438,7 +438,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::UInt)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_created",
                     vec![ParserInnerType::Host],
@@ -447,7 +447,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::UInt)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_accessed",
                     vec![ParserInnerType::Host],
@@ -456,13 +456,13 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::UInt)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.metadata_is_readonly",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Bool,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.file_open",
                     vec![ParserInnerType::Host, ParserInnerType::Str],
@@ -471,7 +471,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.file_close",
                     vec![ParserInnerType::Host],
@@ -480,7 +480,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.file_write",
                     vec![ParserInnerType::Host, ParserInnerType::Str],
@@ -489,7 +489,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.file_write_line",
                     vec![ParserInnerType::Host, ParserInnerType::Str],
@@ -498,7 +498,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.file_read_all",
                     vec![ParserInnerType::Host],
@@ -507,7 +507,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Str)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.file_read_bytes",
                     vec![ParserInnerType::Host],
@@ -518,13 +518,13 @@ impl ParserDataType {
                         )))),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.file_stream_lines",
                     vec![ParserInnerType::Host],
                     ParserInnerType::Host,
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "fs.file_flush",
                     vec![ParserInnerType::Host],
@@ -866,7 +866,7 @@ impl ParserDataType {
                     )))],
                     ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Dynamic))),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_connect",
                     vec![ParserInnerType::Str, ParserInnerType::Int],
@@ -875,7 +875,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_listen",
                     vec![ParserInnerType::Str, ParserInnerType::Int],
@@ -884,7 +884,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_accept",
                     vec![ParserInnerType::Host],
@@ -893,7 +893,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_read",
                     vec![ParserInnerType::Host, ParserInnerType::Int],
@@ -902,7 +902,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Str)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_read_exact",
                     vec![ParserInnerType::Host, ParserInnerType::Int],
@@ -911,7 +911,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Str)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_read_line",
                     vec![ParserInnerType::Host],
@@ -920,7 +920,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Str)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_write",
                     vec![ParserInnerType::Host, ParserInnerType::Str],
@@ -929,7 +929,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::UInt)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_close",
                     vec![ParserInnerType::Host],
@@ -938,7 +938,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_set_timeout",
                     vec![ParserInnerType::Host, ParserInnerType::Int],
@@ -947,7 +947,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_connect_timeout",
                     vec![
@@ -960,7 +960,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "compression.compress",
                     vec![
@@ -975,7 +975,7 @@ impl ParserDataType {
                         )))),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "compression.decompress",
                     vec![
@@ -989,7 +989,7 @@ impl ParserDataType {
                         )))),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_write_bytes",
                     vec![
@@ -1001,7 +1001,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::UInt)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tcp_read_bytes",
                     vec![ParserInnerType::Host, ParserInnerType::Int],
@@ -1012,7 +1012,7 @@ impl ParserDataType {
                         )))),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tls_connect",
                     vec![ParserInnerType::Str, ParserInnerType::Int],
@@ -1021,7 +1021,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tls_connect_timeout",
                     vec![
@@ -1034,7 +1034,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "net.tls_accept",
                     vec![
@@ -1218,7 +1218,7 @@ impl ParserDataType {
                     vec![ParserInnerType::Dynamic],
                     ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Dynamic))),
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "database.sqlite_connect",
                     vec![ParserInnerType::Str],
@@ -1227,7 +1227,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Host)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "database.sqlite_close",
                     vec![ParserInnerType::Host],
@@ -1236,7 +1236,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Null)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "database.sqlite_execute",
                     vec![
@@ -1250,7 +1250,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Dynamic)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "database.sqlite_query",
                     vec![
@@ -1264,7 +1264,7 @@ impl ParserDataType {
                         ok: Box::new(Self::native_type(ParserInnerType::Dynamic)),
                     },
                 ),
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 (
                     "database.sql_row_value",
                     vec![ParserInnerType::Dynamic, ParserInnerType::Dynamic],

@@ -157,6 +157,7 @@ pub extern "C" fn calibre_env_load_all(path: *mut GcHost) -> *mut GcAggregate {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_env_terminal_size() -> *mut GcAggregate {
     match terminal_size::terminal_size() {

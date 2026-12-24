@@ -535,7 +535,7 @@ impl CompilerData {
         let mut start_signature = module.make_signature();
         start_signature.call_conv = CallConv::SystemV;
         start_signature.returns.push(AbiParam::new(types::I32));
-        
+
         let start_func_id = module.declare_function("main", Linkage::Export, &start_signature)?;
         let start_name = VariableKey::from("_start");
 

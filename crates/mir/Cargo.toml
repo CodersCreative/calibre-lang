@@ -26,8 +26,3 @@ indextree = { workspace = true }
 derive_builder = { workspace = true }
 wasm_sync = { workspace = true }
 ustr = { workspace = true }
-
-[features]
-default = ["native"]
-native = ["calibre-parser/native"]
-wasm = ["calibre-parser/wasm"]

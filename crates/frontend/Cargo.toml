@@ -14,12 +14,6 @@ readme.workspace = true
 [lints]
 workspace = true
 
-[features]
-default = ["native"]
-native = ["calibre-parser/native", "calibre-mir/native", "calibre-vm/native", "fs"]
-wasm = ["calibre-parser/wasm", "calibre-mir/wasm", "calibre-vm/wasm"]
-fs = ["glob"]
-
 [dependencies]
 ariadne = { version = "0.6" }
 calibre-parser = { workspace = true }
@@ -30,4 +24,6 @@ serde = { workspace = true }
 rustc-hash = { workspace = true }
 toml = "1"
 directories = "6"
-glob = {version = "0.3", optional = true}
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+glob = {version = "0.3"}

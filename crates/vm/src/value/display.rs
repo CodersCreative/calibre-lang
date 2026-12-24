@@ -180,7 +180,7 @@ impl Display for RuntimeValue {
                 )
             }
             Self::NativeFunction(x) => write!(f, "fn {} ...", x.name()),
-            #[cfg(feature = "native")]
+            #[cfg(not(target_arch = "wasm32"))]
             Self::ExternFunction(x) => write!(f, "extern fn {} ...", x.symbol),
             Self::Option(Some(x)) => write!(f, "Some : {}", x.get()),
             Self::Option(_) => write!(f, "None"),

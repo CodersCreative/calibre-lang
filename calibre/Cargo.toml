@@ -40,33 +40,24 @@ rustflags = [
 
 [features]
 default = ["cli", "cranelift"]
-native = ["calibre-frontend/native", "calibre-vm/native", "calibre-mir/native", "calibre-lir/native", "calibre-bytecode/native", "calibre-parser/native"]
-cli = ["clap", "rustyline", "smol", "tracing-flame", "tracing-appender", "tracing-subscriber", "native", "notify"]
-wasm = ["wasm-bindgen", "js-sys", "getrandom/wasm_js", "calibre-parser/wasm", "calibre-mir/wasm", "calibre-lir/native", "calibre-bytecode/native", "calibre-vm/wasm", "calibre-frontend/wasm"]
-python = ["pyo3", "native"]
+cli = ["clap", "rustyline", "smol", "tracing-flame", "tracing-appender", "tracing-subscriber", "notify"]
 cranelift = ["calibre-cranelift"]
-ffi = ["cbindgen", "native"]
+ffi = ["cbindgen"]
+python = ["pyo3"]
 
 [dependencies]
-clap = { workspace = true, optional = true }
 calibre-parser = { workspace = true }
 calibre-frontend = { workspace = true }
 calibre-mir = { workspace = true }
 calibre-lir = { workspace = true }
 calibre-bytecode = { workspace = true }
 calibre-vm = { workspace = true }
-calibre-cranelift = { workspace = true, optional = true }
 calibre-std = { workspace = true }
 serde = { workspace = true }
-rustyline = {workspace = true, optional = true }
 thiserror = {workspace = true }
 rustc-hash = { workspace = true }
 tracing = { workspace = true }
 wasm_thread = { workspace = true }
-tracing-subscriber = { workspace = true, optional = true }
-tracing-flame = { workspace = true, optional = true }
-tracing-appender = { workspace = true, optional = true }
-smol = { workspace = true, optional = true }
 derive_builder = { workspace = true }
 
 bincode-next = { version = "3", features = ["serde"] }
@@ -75,12 +66,13 @@ blake3 = "1.6"
 ustr = { workspace = true }
 include_dir = "0.7"
 toml_edit = "0.25"
-notify = { version = "9", optional = true }
 
-wasm-bindgen = { version = "0.2", optional = true }
-js-sys = { version = "0.3", optional = true }
-getrandom = { version = "0.4", optional = true }
 pyo3 = { version = "0.30", optional = true, features = ["extension-module"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { version = "0.2" }
+js-sys = { version = "0.3" }
+getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 mimalloc = { workspace = true }
@@ -89,6 +81,14 @@ tar = "0.4"
 flate2 = "1"
 sha2 = "0.11"
 zip = "2"
+clap = { workspace = true, optional = true }
+calibre-cranelift = { workspace = true, optional = true }
+rustyline = {workspace = true, optional = true }
+tracing-subscriber = { workspace = true, optional = true }
+tracing-flame = { workspace = true, optional = true }
+tracing-appender = { workspace = true, optional = true }
+smol = { workspace = true, optional = true }
+notify = { version = "9", optional = true }
 
 [build-dependencies]
 cbindgen = {version = "0.29", optional = true}

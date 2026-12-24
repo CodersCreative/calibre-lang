@@ -216,11 +216,11 @@ impl VM {
                     RuntimeValue::Function { .. } | RuntimeValue::NativeFunction(_)
                 );
 
-                #[cfg(feature = "native")]
+                #[cfg(not(target_arch = "wasm32"))]
                 {
                     val || matches!(value, RuntimeValue::ExternFunction(_))
                 }
-                #[cfg(not(feature = "native"))]
+                #[cfg(target_arch = "wasm32")]
                 val
             }
             MirDataType::Struct { identifier, .. } => match value {
