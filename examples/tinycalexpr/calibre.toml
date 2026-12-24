@@ -1,0 +1,5 @@
+[package]
+name = "tinycalexpr"
+version = "0.1.0"
+description = "Use the tinyexpr C library from Calibre"
+

@@ -1,0 +1,3 @@
+[submodule "examples/tinycalexpr/vendor/tinyexpr"]
+	path = examples/tinycalexpr/vendor/tinyexpr
+	url = https://github.com/codeplea/tinyexpr/

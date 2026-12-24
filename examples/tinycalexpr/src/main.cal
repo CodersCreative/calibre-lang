@@ -1,0 +1,13 @@
+extern "c" const te_interp := fn(
+	str,
+	ptr:<@i32>
+) -> float from "tinyexpr" as "te_interp";
+
+const evaluate := fn(expression : str) -> float =>
+	return te_interp(expression, 0 as! ptr:<@i32>);
+
+const main := fn => {
+	print(evaluate("5 * 5"));
+	print(evaluate("sqrt(3^2 + 4^2)"));
+	print(evaluate("2 * pi * 10"));
+};

@@ -1,0 +1,152 @@
+// These would already be defined in some build specific calibre library. For now lets just call it std::build
+type NativeAotPolicy := enum {
+	PreferStatic, PreferDynamic, StaticOnly, DynamicOnly
+};
+
+type NativeCommand := struct { program : str, args : list:<str> };
+
+type ArtifactRecipe := struct { artifact : str, commands : list:<NativeCommand> };
+
+type NativeTarget := struct { triple : str, dynamic static : ArtifactRecipe? };
+
+type NativeBinding := struct {
+	name source : str,
+	aot_policy : NativeAotPolicy,
+	targets : list:<NativeTarget>
+};
+
+const command := fn(
+	program : str, args : list:<str>
+) -> NativeCommand => return NativeCommand { program, args };
+
+const recipe :=
+	fn(artifact : str, commands : list:<NativeCommand>) -> ArtifactRecipe =>
+		return ArtifactRecipe { artifact, commands };
+
+// My definition for the tinyexpr library
+// For AOT, PreferStatic falls back only when the target has no static recipe.
+// If the selected static build or final link fails, that error is reported.
+const tinyexpr :=
+	NativeBinding {
+		name : "tinyexpr",
+		source : "vendor/tinyexpr",
+		aot_policy : NativeAotPolicy.PreferStatic,
+		targets : [
+			NativeTarget {
+				triple : "x86_64-unknown-linux-gnu",
+				dynamic : some(recipe("{output}/libtinyexpr.so", [command("clang", [
+					"--target={target}",
+					"-O2",
+					"-fPIC",
+					"-shared",
+					"-I",
+					"{source}",
+					"-o",
+					"{output}/libtinyexpr.so",
+					"{source}/tinyexpr.c"
+				])])),
+				static : some(recipe("{output}/libtinyexpr.a", [command("clang", [
+					"--target={target}",
+					"-O2",
+					"-c",
+					"-I",
+					"{source}",
+					"-o",
+					"{output}/tinyexpr.o",
+					"{source}/tinyexpr.c"
+				]), command("ar", ["rcs", "{output}/libtinyexpr.a", "{output}/tinyexpr.o"])]))
+			},
+			NativeTarget {
+				triple : "x86_64-apple-darwin",
+				dynamic : some(recipe("{output}/libtinyexpr.dylib", [command("clang", [
+					"-target",
+					"{target}",
+					"-O2",
+					"-dynamiclib",
+					"-fPIC",
+					"-I",
+					"{source}",
+					"-o",
+					"{output}/libtinyexpr.dylib",
+					"{source}/tinyexpr.c"
+				])])),
+				static : some(recipe("{output}/libtinyexpr.a", [command("clang", [
+					"-target",
+					"{target}",
+					"-O2",
+					"-c",
+					"-I",
+					"{source}",
+					"-o",
+					"{output}/tinyexpr.o",
+					"{source}/tinyexpr.c"
+				]), command("libtool", [
+					"-static",
+					"-o",
+					"{output}/libtinyexpr.a",
+					"{output}/tinyexpr.o"
+				])]))
+			},
+			NativeTarget {
+				triple : "aarch64-apple-darwin",
+				dynamic : some(recipe("{output}/libtinyexpr.dylib", [command("clang", [
+					"-target",
+					"{target}",
+					"-O2",
+					"-dynamiclib",
+					"-fPIC",
+					"-I",
+					"{source}",
+					"-o",
+					"{output}/libtinyexpr.dylib",
+					"{source}/tinyexpr.c"
+				])])),
+				static : some(recipe("{output}/libtinyexpr.a", [command("clang", [
+					"-target",
+					"{target}",
+					"-O2",
+					"-c",
+					"-I",
+					"{source}",
+					"-o",
+					"{output}/tinyexpr.o",
+					"{source}/tinyexpr.c"
+				]), command("libtool", [
+					"-static",
+					"-o",
+					"{output}/libtinyexpr.a",
+					"{output}/tinyexpr.o"
+				])]))
+			},
+			NativeTarget {
+				triple : "x86_64-pc-windows-msvc",
+				dynamic : some(recipe("{output}/tinyexpr.dll", [command("cl.exe", [
+					"/nologo",
+					"/O2",
+					"/LD",
+					"/I{source}",
+					"{source}/tinyexpr.c",
+					"/Fe:{output}/tinyexpr.dll"
+				])])),
+				static : some(recipe("{output}/tinyexpr.lib", [command("cl.exe", [
+					"/nologo",
+					"/O2",
+					"/c",
+					"/I{source}",
+					"{source}/tinyexpr.c",
+					"/Fo{output}/tinyexpr.obj"
+				]), command(
+					"lib.exe",
+					["/nologo", "/OUT:{output}/tinyexpr.lib", "{output}/tinyexpr.obj"]
+				)]))
+			}
+		]
+	};
+
+// The build runner would load this root-level script and provide BuildContext.
+const main :=
+	fn(mut ctx : BuildContext) -> BuildContext => {
+		// BuildContext could possibly in the future gain tons of different functionality that effects how programs compile
+		ctx := ctx.register_native_binding(tinyexpr);
+		return ctx;
+	};
