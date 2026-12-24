@@ -193,7 +193,6 @@ impl BuildSource {
             };
 
             fs::write(&obj_path, &obj).await?;
-            println!("Object file written to {}", obj_path.display());
 
             if self.output_type == BuildOutputType::Binary {
                 let bin_path = obj_path.with_extension("");
@@ -232,6 +231,11 @@ impl BuildSource {
                         return Err(format!("Failed to execute linker: {}", e).into());
                     }
                 }
+            } else {
+                println!(
+                    "Object file written to {} (use `--output-type binary` to get a binary instead)",
+                    obj_path.display()
+                );
             }
         }
 

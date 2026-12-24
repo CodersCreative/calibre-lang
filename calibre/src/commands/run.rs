@@ -365,7 +365,6 @@ impl RunSource {
                 let bin_path = cache_dir.join(&output_name);
 
                 fs::write(&obj_path, &obj).await?;
-                println!("Object file written to {}", obj_path.display());
 
                 let runtime_lib_path = find_runtime_static_lib()
                     .ok_or("Failed to locate calibre_runtime static library. Please build the runtime crate first with: cargo build --release -p calibre-runtime")?;
@@ -397,8 +396,6 @@ impl RunSource {
                             let _ = fs::remove_file(&obj_path).await;
                             return Err(format!("Linking failed: {}", stderr).into());
                         }
-
-                        println!("Binary written to {}", bin_path.display());
                     }
                     Err(e) => {
                         let _ = fs::remove_file(&obj_path).await;
