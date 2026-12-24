@@ -609,6 +609,7 @@ impl MirLowering for AstFunction {
         let mut memo = false;
         let mut memo_params = Vec::new();
         let mut pure = false;
+        let inline = env.tagging.tag_info.contains(&TagInfo::Inline);
 
         for tag in env.tagging.tag_info.iter() {
             #[allow(clippy::single_match)]
@@ -688,6 +689,7 @@ impl MirLowering for AstFunction {
                 memo,
                 memo_params: memo_params.into_boxed_slice(),
                 pure,
+                inline,
             }),
             span,
         };
@@ -1535,6 +1537,7 @@ impl MirLowering for AstCall {
             node_type: MiddleNodeType::CallExpression(MirCall {
                 args,
                 caller: Box::new(caller),
+                inline: false,
             }),
             span,
         })

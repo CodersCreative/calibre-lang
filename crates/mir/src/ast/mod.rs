@@ -88,6 +88,15 @@ impl MiddleNode {
         }
     }
 
+    pub fn nodes_ref(&self) -> Box<[&Self]> {
+        match &self.node_type {
+            MiddleNodeType::ScopeDeclaration(MirScopeDecl { body: items, .. }) => {
+                items.iter().collect()
+            }
+            _ => Box::new([self]),
+        }
+    }
+
     pub fn nodes_if_isnt_temp(self) -> Box<[Self]> {
         match self.node_type {
             MiddleNodeType::ScopeDeclaration(MirScopeDecl {
@@ -119,7 +128,7 @@ impl MiddleNode {
                 count += identifier.len();
                 count += value.len();
             }
-            MiddleNodeType::CallExpression(MirCall { caller, args }) => {
+            MiddleNodeType::CallExpression(MirCall { caller, args, .. }) => {
                 count += caller.len();
                 for a in args {
                     count += a.len();
@@ -168,6 +177,177 @@ impl MiddleNode {
             _ => {}
         }
         count
+    }
+
+    pub fn children(&self) -> Vec<&MiddleNode> {
+        let mut out = Vec::new();
+
+        match &self.node_type {
+            MiddleNodeType::Emit(x) => out.push(&*x.value),
+            MiddleNodeType::Spawn(x) => out.push(&*x.value),
+            MiddleNodeType::Clone(x) => out.push(&*x.value),
+            MiddleNodeType::Mut(x) => out.push(&*x.value),
+            MiddleNodeType::Discriminant(x) => out.push(&*x.value),
+            MiddleNodeType::NegExpression(x) => out.push(&*x.value),
+            MiddleNodeType::AsExpression(x) => out.push(&*x.value),
+            MiddleNodeType::IsExpression(x) => out.push(&*x.value),
+            MiddleNodeType::Return(x) => {
+                if let Some(value) = &x.value {
+                    out.push(&**value);
+                }
+            }
+            MiddleNodeType::EnumExpression(x) => {
+                if let Some(data) = &x.data {
+                    out.push(&**data);
+                }
+            }
+            MiddleNodeType::VariableDeclaration(x) => out.push(&*x.value),
+            MiddleNodeType::ScopeDeclaration(x) => out.extend(x.body.iter()),
+            MiddleNodeType::ListLiteral(x) => out.extend(x.values.iter()),
+            MiddleNodeType::LoopDeclaration(x) => out.push(&*x.body),
+            MiddleNodeType::FunctionDeclaration(x) => {
+                for param in x.parameters.iter() {
+                    if let Some(default) = &param.default {
+                        out.push(&**default);
+                    }
+                }
+                out.push(&*x.body);
+            }
+            MiddleNodeType::Conditional(x) => {
+                out.push(&*x.comparison);
+                out.push(&*x.then);
+                if let Some(otherwise) = &x.otherwise {
+                    out.push(&**otherwise);
+                }
+            }
+            MiddleNodeType::BinaryExpression(x) => {
+                out.push(&*x.left);
+                out.push(&*x.right);
+            }
+            MiddleNodeType::ComparisonExpression(x) => {
+                out.push(&*x.left);
+                out.push(&*x.right);
+            }
+            MiddleNodeType::BooleanExpression(x) => {
+                out.push(&*x.left);
+                out.push(&*x.right);
+            }
+            MiddleNodeType::RangeDeclaration(x) => {
+                out.push(&*x.from);
+                out.push(&*x.to);
+            }
+            MiddleNodeType::CallExpression(x) => {
+                out.push(&*x.caller);
+                out.extend(x.args.iter());
+            }
+            MiddleNodeType::AssignmentExpression(x) => {
+                out.push(&*x.identifier);
+                out.push(&*x.value);
+            }
+            MiddleNodeType::AggregateExpression(x) => {
+                out.extend(x.value.0.iter().map(|(_, value)| value));
+            }
+            MiddleNodeType::FieldAccess(x) => out.push(&*x.base),
+            MiddleNodeType::IndexAccess(x) => {
+                out.push(&*x.base);
+                out.push(&*x.index);
+            }
+            _ => {}
+        }
+
+        out
+    }
+
+    pub fn children_mut(&mut self) -> Vec<&mut MiddleNode> {
+        let mut out = Vec::new();
+
+        match &mut self.node_type {
+            MiddleNodeType::Emit(x) => out.push(&mut *x.value),
+            MiddleNodeType::Spawn(x) => out.push(&mut *x.value),
+            MiddleNodeType::Clone(x) => out.push(&mut *x.value),
+            MiddleNodeType::Mut(x) => out.push(&mut *x.value),
+            MiddleNodeType::Discriminant(x) => out.push(&mut *x.value),
+            MiddleNodeType::NegExpression(x) => out.push(&mut *x.value),
+            MiddleNodeType::AsExpression(x) => out.push(&mut *x.value),
+            MiddleNodeType::IsExpression(x) => out.push(&mut *x.value),
+            MiddleNodeType::Return(x) => {
+                if let Some(value) = x.value.as_mut() {
+                    out.push(&mut **value);
+                }
+            }
+            MiddleNodeType::EnumExpression(x) => {
+                if let Some(data) = x.data.as_mut() {
+                    out.push(&mut **data);
+                }
+            }
+            MiddleNodeType::VariableDeclaration(x) => out.push(&mut *x.value),
+            MiddleNodeType::ScopeDeclaration(x) => out.extend(x.body.iter_mut()),
+            MiddleNodeType::ListLiteral(x) => out.extend(x.values.iter_mut()),
+            MiddleNodeType::LoopDeclaration(x) => out.push(&mut *x.body),
+            MiddleNodeType::FunctionDeclaration(x) => {
+                for param in x.parameters.iter_mut() {
+                    if let Some(default) = param.default.as_mut() {
+                        out.push(&mut **default);
+                    }
+                }
+                out.push(&mut *x.body);
+            }
+            MiddleNodeType::Conditional(x) => {
+                out.push(&mut *x.comparison);
+                out.push(&mut *x.then);
+                if let Some(otherwise) = x.otherwise.as_mut() {
+                    out.push(&mut **otherwise);
+                }
+            }
+            MiddleNodeType::BinaryExpression(x) => {
+                out.push(&mut *x.left);
+                out.push(&mut *x.right);
+            }
+            MiddleNodeType::ComparisonExpression(x) => {
+                out.push(&mut *x.left);
+                out.push(&mut *x.right);
+            }
+            MiddleNodeType::BooleanExpression(x) => {
+                out.push(&mut *x.left);
+                out.push(&mut *x.right);
+            }
+            MiddleNodeType::RangeDeclaration(x) => {
+                out.push(&mut *x.from);
+                out.push(&mut *x.to);
+            }
+            MiddleNodeType::CallExpression(x) => {
+                out.push(&mut *x.caller);
+                out.extend(x.args.iter_mut());
+            }
+            MiddleNodeType::AssignmentExpression(x) => {
+                out.push(&mut *x.identifier);
+                out.push(&mut *x.value);
+            }
+            MiddleNodeType::AggregateExpression(x) => {
+                out.extend(x.value.0.iter_mut().map(|(_, value)| value));
+            }
+            MiddleNodeType::FieldAccess(x) => out.push(&mut *x.base),
+            MiddleNodeType::IndexAccess(x) => {
+                out.push(&mut *x.base);
+                out.push(&mut *x.index);
+            }
+            _ => {}
+        }
+
+        out
+    }
+
+    pub fn count_returns(&self) -> usize {
+        usize::from(matches!(self.node_type, MiddleNodeType::Return(_)))
+            + self
+                .children()
+                .iter()
+                .map(|child| child.count_returns())
+                .sum::<usize>()
+    }
+
+    pub fn contains(&self, pred: fn(&MiddleNode) -> bool) -> bool {
+        pred(self) || self.children().iter().any(|child| child.contains(pred))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -222,7 +402,7 @@ impl MiddleNode {
                 identifier.substitute(repl);
                 value.substitute(repl);
             }
-            MiddleNodeType::CallExpression(MirCall { caller, args }) => {
+            MiddleNodeType::CallExpression(MirCall { caller, args, .. }) => {
                 caller.substitute(repl);
                 for a in args.iter_mut() {
                     a.substitute(repl);
@@ -285,7 +465,7 @@ impl MiddleNode {
     pub fn calls_self(&self, name: &VariableKey) -> bool {
         match &self.node_type {
             MiddleNodeType::Identifier(MirIdentifier { identifier }) => identifier == name,
-            MiddleNodeType::CallExpression(MirCall { caller, args }) => {
+            MiddleNodeType::CallExpression(MirCall { caller, args, .. }) => {
                 if caller.calls_self(name) {
                     return true;
                 }
@@ -505,6 +685,7 @@ pub struct MirIndex {
 pub struct MirCall {
     pub caller: Box<MiddleNode>,
     pub args: Box<[MiddleNode]>,
+    pub inline: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Builder)]
@@ -575,6 +756,7 @@ pub struct MirFunction {
     pub memo_params: Box<[Ustr]>,
     pub memo: bool,
     pub pure: bool,
+    pub inline: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Builder)]

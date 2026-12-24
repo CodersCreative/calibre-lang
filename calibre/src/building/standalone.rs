@@ -562,7 +562,7 @@ impl CalibreStandalone for CalibreEngine {
             });
         }
 
-        calibre_mir::inline::inline_small_calls(&mut mir, 20);
+        mir.inline_calls(20);
         debug!("MIR construction completed");
 
         let entry_name = env

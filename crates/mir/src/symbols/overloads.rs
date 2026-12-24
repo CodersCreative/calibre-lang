@@ -142,6 +142,7 @@ impl MiddleEnvironment {
                                     overload.parameters.last().cloned(),
                                 )?,
                             ]),
+                            inline: false,
                         }),
                         span,
                     }));
@@ -157,6 +158,7 @@ impl MiddleEnvironment {
                             left.lower(self, scope, span, Some(left_ty.clone()))?,
                             right.lower(self, scope, span, Some(right_ty.clone()))?,
                         ]),
+                        inline: false,
                     }),
                     span,
                 }));
@@ -221,6 +223,7 @@ impl MiddleEnvironment {
                             span,
                             overload.parameters.first().cloned(),
                         )?]),
+                        inline: false,
                     }),
                     span,
                 }));
@@ -243,6 +246,7 @@ impl MiddleEnvironment {
                 node_type: MiddleNodeType::CallExpression(MirCall {
                     caller: Box::new(MiddleNode::identifier(span, key)),
                     args: Box::new([value.lower(self, scope, span, Some(left_ty.clone()))?]),
+                    inline: false,
                 }),
                 span,
             }));
@@ -447,6 +451,7 @@ impl MiddleEnvironment {
                             index.lower(self, scope, span, overload.parameters.get(1).cloned())?,
                             value.lower(self, scope, span, overload.parameters.last().cloned())?,
                         ]),
+                        inline: false,
                     }),
                     span,
                 }));
@@ -463,6 +468,7 @@ impl MiddleEnvironment {
                         index.lower(self, scope, span, Some(index_ty.clone()))?,
                         value.lower(self, scope, span, Some(value_ty.clone()))?,
                     ]),
+                    inline: false,
                 }),
                 span,
             }));

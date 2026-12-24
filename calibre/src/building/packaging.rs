@@ -165,7 +165,7 @@ impl CalibrePackaging for CalibreEngine {
             });
         }
 
-        calibre_mir::inline::inline_small_calls(&mut mir, 20);
+        mir.inline_calls(20);
 
         let mut lir = LirEnvironment::lower(&env, mir);
 

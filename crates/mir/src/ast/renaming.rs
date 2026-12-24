@@ -106,6 +106,7 @@ impl MirRenamable for MiddleNodeType {
                 memo_params,
                 pure: _,
                 default_args_id: _,
+                inline: _,
             }) => {
                 for param in parameters {
                     let new_name = Ustr::from(&format!(
@@ -204,7 +205,7 @@ impl MirRenamable for MiddleNodeType {
                 base.rename(state);
                 index.rename(state);
             }
-            MiddleNodeType::CallExpression(MirCall { caller, args }) => {
+            MiddleNodeType::CallExpression(MirCall { caller, args, .. }) => {
                 caller.rename(state);
                 for arg in args {
                     arg.rename(state);

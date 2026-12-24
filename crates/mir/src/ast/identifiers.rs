@@ -90,7 +90,7 @@ impl MirVarKeysUsed for MiddleNode {
                 left.append(&mut right.identifiers_used());
                 left
             }
-            MiddleNodeType::CallExpression(MirCall { caller, args }) => {
+            MiddleNodeType::CallExpression(MirCall { caller, args, .. }) => {
                 let mut amt = caller.identifiers_used();
 
                 for n in args {
@@ -259,7 +259,7 @@ impl MiddleNode {
                 left.extend(right.identifiers_declared(include_functions));
                 left
             }
-            MiddleNodeType::CallExpression(MirCall { caller, args }) => {
+            MiddleNodeType::CallExpression(MirCall { caller, args, .. }) => {
                 let mut amt = caller.identifiers_declared(include_functions);
 
                 for n in args {
@@ -416,7 +416,7 @@ impl MiddleNode {
                 left.extend(right.identifiers_referenced(include_functions, in_ref));
                 left
             }
-            MiddleNodeType::CallExpression(MirCall { caller, args }) => {
+            MiddleNodeType::CallExpression(MirCall { caller, args, .. }) => {
                 let mut amt = caller.identifiers_referenced(include_functions, in_ref);
 
                 for n in args {

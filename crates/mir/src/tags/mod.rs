@@ -67,6 +67,7 @@ pub enum TagInfo {
     Todo(Option<Ustr>),
     Deprecated(Option<Ustr>),
     Skip(Option<Ustr>),
+    Inline,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -828,6 +829,39 @@ impl MiddleEnvironment {
             Ustr::from("overload"),
             TagHandler {
                 handler: overload_handler,
+            },
+        );
+
+        let inline_handler: TagHandlerFn = Arc::new(Mutex::new(
+            |env: &mut MiddleEnvironment,
+             scope: ScopeId,
+             node: AstNode,
+             data_type: Option<MirDataType>,
+             _args: Vec<AstNode>| {
+                let span = node.span;
+
+                if matches!(node.node_type, AstNodeType::CallExpression(_)) {
+                    let mut middle = node.lower(env, scope, span, data_type)?;
+
+                    if let MiddleNodeType::CallExpression(call) = &mut middle.node_type {
+                        call.inline = true;
+                    }
+
+                    return Ok(middle);
+                }
+
+                env.tagging.tag_info.push(TagInfo::Inline);
+                let middle = node.lower(env, scope, span, data_type);
+                let _ = env.tagging.tag_info.pop();
+
+                middle
+            },
+        ));
+
+        self.tagging.tag_handlers.insert(
+            Ustr::from("inline"),
+            TagHandler {
+                handler: inline_handler,
             },
         );
 

@@ -1,139 +1,272 @@
 use crate::{
+    MirRenamable, MirRenameState,
     ast::{
-        MiddleNode, MiddleNodeType, MirAs, MirAssignment, MirBinary, MirBoolean, MirCall,
-        MirComparison, MirEmit, MirEnum, MirField, MirFunction, MirIdentifier, MirIndex, MirIs,
-        MirList, MirLoop, MirMut, MirNeg, MirRange, MirReturn, MirScopeDecl, MirVarDecl,
+        MiddleNode, MiddleNodeType, MirEmit, MirFunction, MirFunctionParam, MirIdentifier,
+        MirScopeDecl, MirVarDecl,
     },
+    scoping::ScopeId,
     symbols::VariableKey,
 };
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use tracing::instrument;
 
+const MAX_INLINE_DEPTH: usize = 32;
+
+enum InlineBody {
+    Expr(MiddleNode),
+    Scope {
+        stmts: Box<[MiddleNode]>,
+        tail: MiddleNode,
+    },
+}
+
 struct InlineFn {
-    params: Vec<VariableKey>,
-    body: MiddleNode,
+    params: Box<[MirFunctionParam]>,
+    scope_id: ScopeId,
+    tagged: bool,
+    small: bool,
+    body: InlineBody,
 }
 
-#[instrument(skip_all)]
-pub fn inline_small_calls(root: &mut MiddleNode, max_nodes: usize) {
-    let mut inline_map: FxHashMap<VariableKey, InlineFn> = FxHashMap::default();
-    collect_inlineable(root, &mut inline_map, max_nodes);
-    inline_in_node(root, &inline_map);
-}
+impl MiddleNode {
+    #[instrument(skip_all)]
+    pub fn inline_calls(&mut self, max_nodes: usize) {
+        let mut forced = FxHashSet::default();
+        collect_forced_calls(self, &mut forced);
 
-fn collect_inlineable(
-    node: &MiddleNode,
-    map: &mut FxHashMap<VariableKey, InlineFn>,
-    max_nodes: usize,
-) {
-    match &node.node_type {
-        MiddleNodeType::ScopeDeclaration(MirScopeDecl { body, .. }) => {
-            for stmt in body {
-                collect_inlineable(stmt, map, max_nodes);
-            }
-        }
-        MiddleNodeType::VariableDeclaration(MirVarDecl {
-            identifier, value, ..
-        }) => {
-            if let MiddleNodeType::FunctionDeclaration(MirFunction {
-                parameters, body, ..
-            }) = &value.node_type
-                && let Some(expr) = extract_single_return_expr(body)
-                && !&expr.calls_self(identifier)
-                && expr.len() <= max_nodes
-            {
-                let params = parameters.iter().map(|p| p.identifier.clone()).collect();
-                map.insert(identifier.clone(), InlineFn { params, body: expr });
-            }
-        }
-        _ => {}
+        let mut map = FxHashMap::default();
+        collect_functions(self, &mut map, &forced, max_nodes);
+
+        let mut counter = 0usize;
+        let mut active = FxHashSet::default();
+        inline_in_node(self, &map, &mut counter, &mut active, 0);
     }
 }
 
-fn extract_single_return_expr(body: &MiddleNode) -> Option<MiddleNode> {
-    match &body.node_type {
-        MiddleNodeType::ScopeDeclaration(MirScopeDecl { body, .. }) => {
-            if body.len() != 1 {
-                return None;
-            }
+fn collect_forced_calls(node: &MiddleNode, forced: &mut FxHashSet<VariableKey>) {
+    if let MiddleNodeType::CallExpression(call) = &node.node_type
+        && call.inline
+        && let MiddleNodeType::Identifier(MirIdentifier { identifier }) = &call.caller.node_type
+    {
+        forced.insert(identifier.clone());
+    }
 
-            match &body[0].node_type {
-                MiddleNodeType::Return(MirReturn { value: Some(expr) }) => Some((**expr).clone()),
-                _ => None,
-            }
+    for child in node.children() {
+        collect_forced_calls(child, forced);
+    }
+}
+
+fn collect_functions(
+    node: &MiddleNode,
+    map: &mut FxHashMap<VariableKey, InlineFn>,
+    forced: &FxHashSet<VariableKey>,
+    max_nodes: usize,
+) {
+    if let MiddleNodeType::VariableDeclaration(MirVarDecl {
+        identifier, value, ..
+    }) = &node.node_type
+        && let MiddleNodeType::FunctionDeclaration(func) = &value.node_type
+        && let Some(body) = inline_body(func)
+        && !func.memo
+        && !func.return_type.is_gen()
+        && !func.body.calls_self(identifier)
+        && !func
+            .body
+            .contains(|n| matches!(n.node_type, MiddleNodeType::FunctionDeclaration(_)))
+    {
+        let is_tagged = func.inline;
+        let is_small = func.body.len() <= max_nodes;
+
+        if is_tagged || is_small || forced.contains(identifier) {
+            map.insert(
+                identifier.clone(),
+                InlineFn {
+                    params: func.parameters.clone(),
+                    scope_id: func.scope_id,
+                    tagged: is_tagged,
+                    small: is_small,
+                    body,
+                },
+            );
         }
-        MiddleNodeType::Return(MirReturn { value: Some(expr) }) => Some((**expr).clone()),
+    }
+
+    for child in node.children() {
+        collect_functions(child, map, forced, max_nodes);
+    }
+}
+
+fn inline_body(func: &MirFunction) -> Option<InlineBody> {
+    if let Some(expr) = extract_single_return_expr(&func.body)
+        && expr.count_returns() == 0
+        && !expr.contains(|n| matches!(n.node_type, MiddleNodeType::FunctionDeclaration(_)))
+    {
+        return Some(InlineBody::Expr(expr));
+    }
+
+    if let Some((stmts, tail)) = extract_tail_scope(&func.body)
+        && stmts.is_empty()
+        && tail.count_returns() == 0
+        && !tail.contains(|n| matches!(n.node_type, MiddleNodeType::FunctionDeclaration(_)))
+    {
+        return Some(InlineBody::Scope {
+            stmts: stmts.into_boxed_slice(),
+            tail,
+        });
+    }
+
+    None
+}
+
+fn extract_single_return_expr(body: &MiddleNode) -> Option<MiddleNode> {
+    let body = body.nodes_ref();
+
+    if body.len() != 1 {
+        return None;
+    }
+
+    match &body[0].node_type {
+        MiddleNodeType::Return(ret) => ret.value.as_ref().map(|expr| (**expr).clone()),
         _ => None,
     }
 }
 
-fn inline_in_node(node: &mut MiddleNode, map: &FxHashMap<VariableKey, InlineFn>) {
-    match &mut node.node_type {
-        MiddleNodeType::CallExpression(MirCall { caller, args }) => {
-            inline_in_node(caller, map);
-            for a in args.iter_mut() {
-                inline_in_node(a, map);
-            }
-            if let MiddleNodeType::Identifier(MirIdentifier { identifier }) = &caller.node_type
-                && let Some(inline_fn) = map.get(identifier)
-                && inline_fn.params.len() == args.len()
-            {
-                let mut replacements: FxHashMap<VariableKey, MiddleNode> = FxHashMap::default();
-                for (param, arg) in inline_fn.params.iter().zip(args.iter()) {
-                    replacements.insert(param.clone(), arg.clone());
-                }
-                let mut inlined = inline_fn.body.clone();
-                inlined.substitute(&replacements);
-                *node = inlined;
-            }
+fn extract_tail_scope(body: &MiddleNode) -> Option<(Vec<MiddleNode>, MiddleNode)> {
+    let MiddleNodeType::ScopeDeclaration(scope) = &body.node_type else {
+        return None;
+    };
+
+    let mut items = scope.body.to_vec();
+    let last = items.pop()?;
+
+    let tail = match last.node_type {
+        MiddleNodeType::Return(ret) => ret
+            .value
+            .map(|value| *value)
+            .unwrap_or_else(|| MiddleNode::new(MiddleNodeType::Null, last.span)),
+        _ => return None,
+    };
+
+    Some((items, tail))
+}
+
+fn inline_in_node(
+    node: &mut MiddleNode,
+    map: &FxHashMap<VariableKey, InlineFn>,
+    counter: &mut usize,
+    active: &mut FxHashSet<VariableKey>,
+    depth: usize,
+) {
+    for child in node.children_mut() {
+        inline_in_node(child, map, counter, active, depth);
+    }
+
+    if depth >= MAX_INLINE_DEPTH {
+        return;
+    }
+
+    let span = node.span;
+
+    let replacement = {
+        let MiddleNodeType::CallExpression(call) = &mut node.node_type else {
+            return;
+        };
+
+        let MiddleNodeType::Identifier(MirIdentifier { identifier }) = &call.caller.node_type
+        else {
+            return;
+        };
+
+        let Some(func) = map.get(identifier) else {
+            return;
+        };
+
+        if !(call.inline || func.tagged || func.small)
+            || active.contains(identifier)
+            || func.params.len() != call.args.len()
+        {
+            return;
         }
-        MiddleNodeType::Return(MirReturn { value })
-        | MiddleNodeType::EnumExpression(MirEnum { data: value, .. }) => {
-            if let Some(v) = value.as_mut() {
-                inline_in_node(v, map);
-            }
+
+        active.insert(identifier.clone());
+
+        let mut bindings = Vec::with_capacity(func.params.len());
+        let mut replacements: FxHashMap<VariableKey, MiddleNode> = FxHashMap::default();
+
+        for (param, arg) in func.params.iter().zip(call.args.iter()) {
+            let name = format!("__calibre_inline_{}", *counter);
+            *counter += 1;
+            let temp = VariableKey::from(name.as_str());
+
+            replacements.insert(
+                param.identifier.clone(),
+                MiddleNode::identifier(arg.span, temp.clone()),
+            );
+
+            bindings.push(MiddleNode::new(
+                MiddleNodeType::VariableDeclaration(MirVarDecl {
+                    var_type: param.var_type,
+                    identifier: temp,
+                    value: Box::new(arg.clone()),
+                    data_type: param.data_type.clone(),
+                }),
+                arg.span,
+            ));
         }
-        MiddleNodeType::BinaryExpression(MirBinary { left, right, .. })
-        | MiddleNodeType::AssignmentExpression(MirAssignment {
-            identifier: left,
-            value: right,
-            ..
-        })
-        | MiddleNodeType::IndexAccess(MirIndex {
-            base: left,
-            index: right,
-            ..
-        })
-        | MiddleNodeType::ComparisonExpression(MirComparison { left, right, .. })
-        | MiddleNodeType::BooleanExpression(MirBoolean { left, right, .. })
-        | MiddleNodeType::RangeDeclaration(MirRange {
-            from: left,
-            to: right,
-            ..
-        }) => {
-            inline_in_node(left, map);
-            inline_in_node(right, map);
+
+        let (mut stmts, mut tail) = match &func.body {
+            InlineBody::Expr(expr) => (Vec::new(), expr.clone()),
+            InlineBody::Scope { stmts, tail } => (stmts.to_vec(), tail.clone()),
+        };
+
+        let mut rename_state = MirRenameState::default();
+
+        for stmt in &mut stmts {
+            stmt.rename(&mut rename_state);
         }
-        MiddleNodeType::AsExpression(MirAs { value, .. })
-        | MiddleNodeType::IsExpression(MirIs { value, .. })
-        | MiddleNodeType::Emit(MirEmit { value, .. })
-        | MiddleNodeType::NegExpression(MirNeg { value, .. })
-        | MiddleNodeType::Mut(MirMut { value, .. })
-        | MiddleNodeType::VariableDeclaration(MirVarDecl { value, .. })
-        | MiddleNodeType::FieldAccess(MirField { base: value, .. }) => inline_in_node(value, map),
-        MiddleNodeType::ListLiteral(MirList {
-            data_type: _,
-            values,
-            ..
-        })
-        | MiddleNodeType::ScopeDeclaration(MirScopeDecl { body: values, .. }) => {
-            for v in values {
-                inline_in_node(v, map);
-            }
+
+        tail.rename(&mut rename_state);
+
+        for stmt in &mut stmts {
+            stmt.substitute(&replacements);
         }
-        MiddleNodeType::LoopDeclaration(MirLoop { body, .. }) => {
-            inline_in_node(body, map);
+
+        tail.substitute(&replacements);
+
+        for stmt in &mut stmts {
+            inline_in_node(stmt, map, counter, active, depth + 1);
         }
-        _ => {}
+
+        inline_in_node(&mut tail, map, counter, active, depth + 1);
+
+        active.remove(identifier);
+
+        let body = bindings
+            .into_iter()
+            .chain(stmts)
+            .chain(std::iter::once(MiddleNode::new(
+                MiddleNodeType::Emit(MirEmit {
+                    value: Box::new(tail),
+                }),
+                span,
+            )))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+
+        Some(MiddleNode::new(
+            MiddleNodeType::ScopeDeclaration(MirScopeDecl {
+                label: None,
+                body,
+                scope_id: func.scope_id,
+                create_new_scope: false,
+                is_temp: true,
+                function_body: false,
+            }),
+            span,
+        ))
+    };
+
+    if let Some(replacement) = replacement {
+        *node = replacement;
     }
 }
