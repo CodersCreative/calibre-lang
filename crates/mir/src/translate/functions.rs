@@ -1,7 +1,8 @@
 use crate::{
     ast::{
-        MiddleNode, MiddleNodeType, MirAggregate, MirCall, MirDiscriminant, MirExtern, MirFunction,
-        MirFunctionParam, MirScopeDecl, MirVarDecl, types::MirDataType, typing::MirTypable,
+        InlineMode, MiddleNode, MiddleNodeType, MirAggregate, MirCall, MirDiscriminant, MirExtern,
+        MirFunction, MirFunctionParam, MirScopeDecl, MirVarDecl, types::MirDataType,
+        typing::MirTypable,
     },
     environment::{InferredErrorFrame, MiddleEnvironment},
     errors::MiddleErr,
@@ -609,7 +610,17 @@ impl MirLowering for AstFunction {
         let mut memo = false;
         let mut memo_params = Vec::new();
         let mut pure = false;
-        let inline = env.tagging.tag_info.contains(&TagInfo::Inline);
+
+        let inline = env
+            .tagging
+            .tag_info
+            .iter()
+            .rev()
+            .find_map(|tag| match tag {
+                TagInfo::Inline(mode) => Some(*mode),
+                _ => None,
+            })
+            .unwrap_or_default();
 
         for tag in env.tagging.tag_info.iter() {
             #[allow(clippy::single_match)]
@@ -1537,7 +1548,7 @@ impl MirLowering for AstCall {
             node_type: MiddleNodeType::CallExpression(MirCall {
                 args,
                 caller: Box::new(caller),
-                inline: false,
+                inline: InlineMode::Auto,
             }),
             span,
         })

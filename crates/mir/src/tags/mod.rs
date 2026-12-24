@@ -1,5 +1,5 @@
 use crate::{
-    ast::{MiddleNode, MiddleNodeType, types::MirDataType},
+    ast::{InlineMode, MiddleNode, MiddleNodeType, types::MirDataType},
     environment::MiddleEnvironment,
     errors::MiddleErr,
     scoping::ScopeId,
@@ -67,7 +67,7 @@ pub enum TagInfo {
     Todo(Option<Ustr>),
     Deprecated(Option<Ustr>),
     Skip(Option<Ustr>),
-    Inline,
+    Inline(InlineMode),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -837,20 +837,37 @@ impl MiddleEnvironment {
              scope: ScopeId,
              node: AstNode,
              data_type: Option<MirDataType>,
-             _args: Vec<AstNode>| {
+             mut args: Vec<AstNode>| {
                 let span = node.span;
+
+                let mode = match args.pop() {
+                    Some(arg) => match &arg.node_type {
+                        AstNodeType::Identifier(x) if x.value.get_ident().text() == "never" => {
+                            InlineMode::Never
+                        }
+                        AstNodeType::Identifier(x) if x.value.get_ident().text() == "always" => {
+                            InlineMode::Always
+                        }
+                        _ => {
+                            return Err(env
+                                .context
+                                .err_at_span(span, MiddleErr::InvalidTag("inline".to_string())));
+                        }
+                    },
+                    None => InlineMode::Always,
+                };
 
                 if matches!(node.node_type, AstNodeType::CallExpression(_)) {
                     let mut middle = node.lower(env, scope, span, data_type)?;
 
                     if let MiddleNodeType::CallExpression(call) = &mut middle.node_type {
-                        call.inline = true;
+                        call.inline = mode;
                     }
 
                     return Ok(middle);
                 }
 
-                env.tagging.tag_info.push(TagInfo::Inline);
+                env.tagging.tag_info.push(TagInfo::Inline(mode));
                 let middle = node.lower(env, scope, span, data_type);
                 let _ = env.tagging.tag_info.pop();
 

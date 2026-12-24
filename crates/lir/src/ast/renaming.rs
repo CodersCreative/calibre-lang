@@ -68,6 +68,7 @@ impl MirRenamable for LirNodeType {
                     let mut new_path = (*dest.fully_qualified_path).clone();
                     new_path.name = Some(new_name);
                     dest.fully_qualified_path = Arc::new(new_path);
+                    dest.shadow_counter = None;
                 }
 
                 value.rename(state);

@@ -1,8 +1,8 @@
 use crate::{
     MirRenamable, MirRenameState,
     ast::{
-        MiddleNode, MiddleNodeType, MirEmit, MirFunction, MirFunctionParam, MirIdentifier,
-        MirScopeDecl, MirVarDecl,
+        InlineMode, MiddleNode, MiddleNodeType, MirEmit, MirFunction, MirFunctionParam,
+        MirIdentifier, MirScopeDecl, MirVarDecl,
     },
     scoping::ScopeId,
     symbols::VariableKey,
@@ -45,7 +45,7 @@ impl MiddleNode {
 
 fn collect_forced_calls(node: &MiddleNode, forced: &mut FxHashSet<VariableKey>) {
     if let MiddleNodeType::CallExpression(call) = &node.node_type
-        && call.inline
+        && call.inline == InlineMode::Always
         && let MiddleNodeType::Identifier(MirIdentifier { identifier }) = &call.caller.node_type
     {
         forced.insert(identifier.clone());
@@ -66,6 +66,7 @@ fn collect_functions(
         identifier, value, ..
     }) = &node.node_type
         && let MiddleNodeType::FunctionDeclaration(func) = &value.node_type
+        && func.inline != InlineMode::Never
         && let Some(body) = inline_body(func)
         && !func.memo
         && !func.return_type.is_gen()
@@ -74,7 +75,7 @@ fn collect_functions(
             .body
             .contains(|n| matches!(n.node_type, MiddleNodeType::FunctionDeclaration(_)))
     {
-        let is_tagged = func.inline;
+        let is_tagged = func.inline == InlineMode::Always;
         let is_small = func.body.len() <= max_nodes;
 
         if is_tagged || is_small || forced.contains(identifier) {
@@ -105,9 +106,12 @@ fn inline_body(func: &MirFunction) -> Option<InlineBody> {
     }
 
     if let Some((stmts, tail)) = extract_tail_scope(&func.body)
-        && stmts.is_empty()
         && tail.count_returns() == 0
         && !tail.contains(|n| matches!(n.node_type, MiddleNodeType::FunctionDeclaration(_)))
+        && stmts.iter().all(|stmt| {
+            stmt.count_returns() == 0
+                && !stmt.contains(|n| matches!(n.node_type, MiddleNodeType::FunctionDeclaration(_)))
+        })
     {
         return Some(InlineBody::Scope {
             stmts: stmts.into_boxed_slice(),
@@ -137,6 +141,11 @@ fn extract_tail_scope(body: &MiddleNode) -> Option<(Vec<MiddleNode>, MiddleNode)
     };
 
     let mut items = scope.body.to_vec();
+
+    while let Some(MiddleNodeType::EmptyLine) = items.last().map(|n| &n.node_type) {
+        items.pop();
+    }
+
     let last = items.pop()?;
 
     let tail = match last.node_type {
@@ -144,10 +153,27 @@ fn extract_tail_scope(body: &MiddleNode) -> Option<(Vec<MiddleNode>, MiddleNode)
             .value
             .map(|value| *value)
             .unwrap_or_else(|| MiddleNode::new(MiddleNodeType::Null, last.span)),
+        MiddleNodeType::Emit(MirEmit { value }) => *value,
+        _ if is_inlineable_tail(&last) => last,
         _ => return None,
     };
 
     Some((items, tail))
+}
+
+fn is_inlineable_tail(node: &MiddleNode) -> bool {
+    !matches!(
+        node.node_type,
+        MiddleNodeType::VariableDeclaration(_)
+            | MiddleNodeType::AssignmentExpression(_)
+            | MiddleNodeType::LoopDeclaration(_)
+            | MiddleNodeType::ScopeDeclaration(_)
+            | MiddleNodeType::FunctionDeclaration(_)
+            | MiddleNodeType::ExternFunction(_)
+            | MiddleNodeType::Break(_)
+            | MiddleNodeType::Continue(_)
+            | MiddleNodeType::EmptyLine
+    )
 }
 
 fn inline_in_node(
@@ -181,7 +207,8 @@ fn inline_in_node(
             return;
         };
 
-        if !(call.inline || func.tagged || func.small)
+        if call.inline == InlineMode::Never
+            || !(call.inline == InlineMode::Always || func.tagged || func.small)
             || active.contains(identifier)
             || func.params.len() != call.args.len()
         {

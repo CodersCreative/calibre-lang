@@ -68,6 +68,7 @@ impl MirRenamable for MiddleNodeType {
                     let mut new_path = (*identifier.fully_qualified_path).clone();
                     new_path.name = Some(new_name);
                     identifier.fully_qualified_path = Arc::new(new_path);
+                    identifier.shadow_counter = None;
                 }
 
                 value.rename(state);
@@ -136,6 +137,7 @@ impl MirRenamable for MiddleNodeType {
                     let mut new_path = (*param.identifier.fully_qualified_path).clone();
                     new_path.name = Some(new_name);
                     param.identifier.fully_qualified_path = Arc::new(new_path);
+                    param.identifier.shadow_counter = None;
 
                     if let Some(default_value) = &mut param.default {
                         default_value.rename(state);

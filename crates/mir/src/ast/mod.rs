@@ -429,8 +429,28 @@ impl MiddleNode {
             | MiddleNodeType::IsExpression(MirIs { value, .. })
             | MiddleNodeType::NegExpression(MirNeg { value, .. })
             | MiddleNodeType::Mut(MirMut { value, .. })
+            | MiddleNodeType::Discriminant(MirDiscriminant { value, .. })
+            | MiddleNodeType::Spawn(MirSpawn { value, .. })
+            | MiddleNodeType::Clone(MirClone { value, .. })
             | MiddleNodeType::VariableDeclaration(MirVarDecl { value, .. }) => {
                 value.substitute(repl)
+            }
+            MiddleNodeType::Conditional(MirConditional {
+                comparison,
+                then,
+                otherwise,
+                ..
+            }) => {
+                comparison.substitute(repl);
+                then.substitute(repl);
+                if let Some(otherwise) = otherwise {
+                    otherwise.substitute(repl);
+                }
+            }
+            MiddleNodeType::AggregateExpression(MirAggregate { value, .. }) => {
+                for (_, field) in value.iter_mut() {
+                    field.substitute(repl);
+                }
             }
             MiddleNodeType::ListLiteral(MirList {
                 data_type: _,
@@ -494,8 +514,24 @@ impl MiddleNode {
             | MiddleNodeType::IsExpression(MirIs { value, .. })
             | MiddleNodeType::NegExpression(MirNeg { value, .. })
             | MiddleNodeType::Mut(MirMut { value, .. })
+            | MiddleNodeType::Discriminant(MirDiscriminant { value, .. })
+            | MiddleNodeType::Spawn(MirSpawn { value, .. })
+            | MiddleNodeType::Clone(MirClone { value, .. })
             | MiddleNodeType::VariableDeclaration(MirVarDecl { value, .. }) => {
                 value.calls_self(name)
+            }
+            MiddleNodeType::Conditional(MirConditional {
+                comparison,
+                then,
+                otherwise,
+                ..
+            }) => {
+                comparison.calls_self(name)
+                    || then.calls_self(name)
+                    || otherwise.as_ref().is_some_and(|o| o.calls_self(name))
+            }
+            MiddleNodeType::AggregateExpression(MirAggregate { value, .. }) => {
+                value.iter().any(|(_, field)| field.calls_self(name))
             }
             MiddleNodeType::ListLiteral(MirList {
                 data_type: _,
@@ -681,11 +717,19 @@ pub struct MirIndex {
     pub panic: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum InlineMode {
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
 #[derive(Clone, Debug, PartialEq, Builder)]
 pub struct MirCall {
     pub caller: Box<MiddleNode>,
     pub args: Box<[MiddleNode]>,
-    pub inline: bool,
+    pub inline: InlineMode,
 }
 
 #[derive(Clone, Debug, PartialEq, Builder)]
@@ -756,7 +800,7 @@ pub struct MirFunction {
     pub memo_params: Box<[Ustr]>,
     pub memo: bool,
     pub pure: bool,
-    pub inline: bool,
+    pub inline: InlineMode,
 }
 
 #[derive(Clone, Debug, PartialEq, Builder)]
