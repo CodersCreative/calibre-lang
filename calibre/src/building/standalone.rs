@@ -134,7 +134,9 @@ impl CalibreStandalone for CalibreEngine {
             self.vm_config.clone(),
         );
 
+        vm.set_native_library_bindings(self.configured_native_libraries(&path)?);
         vm.set_source_file_override(&path);
+
         vm.suppress_output = self.suppress_output;
         vm.input_buffer = self.input_buffer.iter().map(|x| Ustr::from(x)).collect();
 

@@ -53,7 +53,21 @@ impl VM {
             .ok_or_else(|| RuntimeError::FunctionNotFound(name.to_string()))
     }
 
-    pub(crate) fn resolve_library_candidates(&self, name: &Ustr) -> Vec<String> {
+    pub(crate) fn resolve_library_candidates(
+        &self,
+        name: &Ustr,
+    ) -> Result<Vec<String>, RuntimeError> {
+        if let Some(artifact) = self.native_library_bindings.get(name.as_str()) {
+            return artifact
+                .as_ref()
+                .map(|path| vec![path.clone()])
+                .ok_or_else(|| {
+                    RuntimeError::Ffi(format!(
+                        "native binding `{name}` has no dynamic artifact for this target"
+                    ))
+                });
+        }
+
         let has_path = name.contains('/') || name.contains('\\');
         let lower = name.to_ascii_lowercase();
         let has_ext =
@@ -124,7 +138,7 @@ impl VM {
         }
 
         out.extend(base_candidates);
-        out
+        Ok(out)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -150,7 +164,7 @@ impl VM {
         let mut last_err = None;
         let mut handle_opt = None;
 
-        let candidates = self.resolve_library_candidates(&library);
+        let candidates = self.resolve_library_candidates(&library)?;
 
         for candidate in candidates {
             match unsafe { libloading::Library::new(&candidate) } {

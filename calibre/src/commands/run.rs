@@ -272,7 +272,9 @@ impl RunSource {
             vm_config.clone(),
         );
 
+        vm.set_native_library_bindings(engine.configured_native_libraries(&self.path)?);
         vm.set_source_file_override(&self.path);
+
         vm.set_program_args(
             self.program_args
                 .iter()

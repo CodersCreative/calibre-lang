@@ -11,6 +11,7 @@ use calibre_vm::{VM, config::VMConfig, error::RuntimeError, value::RuntimeValue}
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::{
+    collections::HashMap,
     error::Error,
     fmt::Debug,
     path::{Path, PathBuf},
@@ -337,6 +338,59 @@ impl CalibreEngine {
 
     pub fn build_script_bindings(&self) -> &[JsonValue] {
         &self.build_script_bindings
+    }
+
+    pub fn configured_native_libraries(
+        &self,
+        source_path: &Path,
+    ) -> Result<HashMap<String, Option<String>>, CalibreError> {
+        if self.build_script_bindings.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let project = ProjectContext::load(source_path).map_err(|error| {
+            CalibreError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+        })?;
+
+        let project = project.ok_or(CalibreError::MissingPackageRoot)?;
+        let mut libraries = HashMap::new();
+
+        for binding in &self.build_script_bindings {
+            let name = binding
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .ok_or_else(|| {
+                    CalibreError::build_data("unknown", "missing string field `name`")
+                })?;
+            let target = binding
+                .get("selected_target")
+                .and_then(JsonValue::as_object)
+                .ok_or_else(|| CalibreError::build_data(name, "missing selected_target"))?;
+            let artifact = target
+                .get("dynamic")
+                .filter(|value| !value.is_null())
+                .map(|recipe| {
+                    let artifact = recipe
+                        .get("artifact")
+                        .and_then(JsonValue::as_str)
+                        .ok_or_else(|| {
+                            CalibreError::build_data(name, "missing dynamic artifact")
+                        })?;
+                    Ok::<String, CalibreError>(
+                        project.root.join(artifact).to_string_lossy().into_owned(),
+                    )
+                })
+                .transpose()?;
+
+            if libraries.insert(name.to_owned(), artifact).is_some() {
+                return Err(CalibreError::build_data(
+                    name,
+                    "duplicate native binding name",
+                ));
+            }
+        }
+
+        Ok(libraries)
     }
 
     pub fn package_metadata(&self) -> Option<&PackageMetadata> {

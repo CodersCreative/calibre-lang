@@ -17,6 +17,7 @@ use dumpster::sync::Gc;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
     cell::RefCell,
+    collections::HashMap,
     sync::{
         OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -74,6 +75,7 @@ pub struct VM {
     pub ptr_heap: FxHashMap<u64, RuntimeValue>,
     pub config: VMConfig,
     source_file_override: Option<Ustr>,
+    native_library_bindings: HashMap<String, Option<String>>,
     reg_arena: Vec<RuntimeValue>,
     reg_top: usize,
     pub frames: Vec<VMFrame>,
@@ -106,6 +108,7 @@ impl Clone for VM {
             ptr_heap: self.ptr_heap.clone(),
             config: self.config.clone(),
             source_file_override: self.source_file_override,
+            native_library_bindings: self.native_library_bindings.clone(),
             reg_arena: self.reg_arena.clone(),
             reg_top: self.reg_top,
             frames: self.frames.clone(),
@@ -188,6 +191,7 @@ impl VM {
             ptr_heap: FxHashMap::default(),
             config,
             source_file_override: None,
+            native_library_bindings: HashMap::new(),
             reg_arena: Vec::new(),
             reg_top: 0,
             frames: vec![VMFrame::default()],
@@ -317,6 +321,10 @@ impl VM {
             .canonicalize()
             .unwrap_or_else(|_| path.as_ref().to_path_buf());
         self.source_file_override = Some(Ustr::from(&path.to_string_lossy()));
+    }
+
+    pub fn set_native_library_bindings(&mut self, bindings: HashMap<String, Option<String>>) {
+        self.native_library_bindings = bindings;
     }
 
     pub fn take_task_state(&mut self) -> TaskState {
