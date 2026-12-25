@@ -2,12 +2,10 @@ use crate::cli::{BuildArgs, BuildOutputType, Lto, Verbosity};
 use crate::commands::utils::aot_output_name;
 use crate::commands::{
     output_debug_info,
-    utils::{
-        aot_link_command, executable_name, install_binary_name, package_metadata_from_project,
-    },
+    utils::{executable_name, install_binary_name, package_metadata_from_project},
 };
 use calibre::CalibreEngine;
-use calibre::building::build_script::{BuildScriptManager, NativeArtifactKind};
+use calibre::building::build_script::BuildScriptManager;
 use calibre::{CalibreArtifacts, PackagedProgramBlob};
 use calibre_frontend::config::ProjectContext;
 use calibre_frontend::paths::resolve_run_targets;
@@ -78,8 +76,7 @@ impl Build {
         for (index, path) in targets.into_iter().enumerate() {
             let contents = fs::read_to_string(&path).await?;
             let project = ProjectContext::load(&path).map_err(|e| format!("config error: {e}"))?;
-            let script_bindings =
-                build_scripts.prepare_for_project(project.as_ref(), NativeArtifactKind::Static)?;
+            let script_bindings = build_scripts.prepare_for_aot(project.as_ref())?;
 
             let mut build = BuildSourceBuilder::default();
             build.path(path);
@@ -211,9 +208,10 @@ impl BuildSource {
         #[cfg(feature = "cranelift")]
         {
             use crate::commands::find_runtime_static_lib;
+            use crate::commands::utils::aot_link_command_with_native;
             use calibre_cranelift::AotCompiler;
-            use rustc_hash::FxHashMap;
 
+            let (native_bindings, native_artifacts) = engine.configured_aot_native_libraries()?;
             let aot = AotCompiler::new(
                 &artifacts.entry_name.to_string(),
                 artifacts.lir.data,
@@ -226,7 +224,7 @@ impl BuildSource {
                     max_per_thread: self.vm_config.async_max_per_thread,
                     stack_size: self.vm_config.thread_stack_size,
                 },
-                FxHashMap::default(),
+                native_bindings,
             )?;
 
             let obj = aot.finish()?;
@@ -260,8 +258,14 @@ impl BuildSource {
                     "Failed to locate calibre_runtime static library. Please build the runtime crate first with: cargo build --release -p calibre-runtime",
                 )?;
 
-                let mut link = aot_link_command(&obj_path, &bin_path, &runtime_lib_path, self.lto)?;
-                let link_result = link.output();
+                let link_result = aot_link_command_with_native(
+                    &obj_path,
+                    &bin_path,
+                    &runtime_lib_path,
+                    self.lto,
+                    &native_artifacts,
+                )?
+                .output();
 
                 match link_result {
                     Ok(output) => {

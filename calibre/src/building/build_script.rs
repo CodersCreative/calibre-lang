@@ -29,6 +29,7 @@ impl NativeArtifactKind {
 pub struct BuildScriptManager {
     outputs: HashMap<PathBuf, Vec<JsonValue>>,
     prepared: HashMap<(PathBuf, NativeArtifactKind), Vec<JsonValue>>,
+    prepared_aot: HashMap<PathBuf, Vec<JsonValue>>,
 }
 
 impl BuildScriptManager {
@@ -68,6 +69,92 @@ impl BuildScriptManager {
         self.prepared.insert(key, bindings.clone());
         Ok(bindings)
     }
+
+    pub fn prepare_for_aot(
+        &mut self,
+        project: Option<&ProjectContext>,
+    ) -> Result<Vec<JsonValue>, CalibreError> {
+        let Some(project) = project else {
+            return Ok(Vec::new());
+        };
+
+        if let Some(bindings) = self.prepared_aot.get(&project.root) {
+            return Ok(bindings.clone());
+        }
+
+        let bindings = self.run_for_project(Some(project))?;
+
+        let prepared = bindings
+            .into_iter()
+            .map(|mut binding| {
+                let name = required_string(&binding, "name", "unknown")?.to_owned();
+                let (kind, recipe) = select_aot_recipe(&binding, &name)?;
+
+                prepare_native_bindings(project, std::slice::from_ref(&binding), kind)?;
+                let artifact = required_string(recipe, "artifact", &name)?.to_owned();
+
+                let object = binding
+                    .as_object_mut()
+                    .ok_or_else(|| CalibreError::build_data(&name, "binding must be an object"))?;
+
+                object.insert(
+                    "aot_artifact".to_owned(),
+                    JsonValue::String(project.root.join(artifact).to_string_lossy().into_owned()),
+                );
+
+                object.insert(
+                    "aot_kind".to_owned(),
+                    JsonValue::String(kind.field_name().to_owned()),
+                );
+
+                Ok(binding)
+            })
+            .collect::<Result<Vec<_>, CalibreError>>()?;
+
+        self.prepared_aot
+            .insert(project.root.clone(), prepared.clone());
+
+        Ok(prepared)
+    }
+}
+
+fn select_aot_recipe<'a>(
+    binding: &'a JsonValue,
+    binding_name: &str,
+) -> Result<(NativeArtifactKind, &'a JsonValue), CalibreError> {
+    let target = binding
+        .get("selected_target")
+        .and_then(JsonValue::as_object)
+        .ok_or_else(|| CalibreError::build_data(binding_name, "missing selected_target"))?;
+
+    let static_recipe = target.get("static").filter(|recipe| recipe.is_object());
+    let dynamic_recipe = target.get("dynamic").filter(|recipe| recipe.is_object());
+
+    let policy = binding
+        .get("aot_policy")
+        .and_then(JsonValue::as_object)
+        .and_then(|policy| policy.keys().next().map(String::as_str))
+        .or_else(|| binding.get("aot_policy").and_then(JsonValue::as_str))
+        .ok_or_else(|| CalibreError::build_data(binding_name, "missing aot_policy"))?;
+
+    let selected = match policy {
+        "PreferStatic" => static_recipe
+            .map(|recipe| (NativeArtifactKind::Static, recipe))
+            .or_else(|| dynamic_recipe.map(|recipe| (NativeArtifactKind::Dynamic, recipe))),
+        "PreferDynamic" => dynamic_recipe
+            .map(|recipe| (NativeArtifactKind::Dynamic, recipe))
+            .or_else(|| static_recipe.map(|recipe| (NativeArtifactKind::Static, recipe))),
+        "StaticOnly" => static_recipe.map(|recipe| (NativeArtifactKind::Static, recipe)),
+        "DynamicOnly" => dynamic_recipe.map(|recipe| (NativeArtifactKind::Dynamic, recipe)),
+        _ => return Err(CalibreError::build_data(binding_name, "unknown aot_policy")),
+    };
+
+    selected.ok_or_else(|| {
+        CalibreError::build_data(
+            binding_name,
+            &format!("no artifact recipe is available for aot_policy `{policy}`"),
+        )
+    })
 }
 
 fn prepare_native_bindings(

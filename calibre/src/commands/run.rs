@@ -97,13 +97,11 @@ impl Run {
 
             let project = ProjectContext::load(&path).map_err(|e| format!("config error: {e}"))?;
 
-            let native_artifact = match self.backend.as_ref().unwrap_or(&Backend::Interpreter) {
-                Backend::Aot => NativeArtifactKind::Static,
-                Backend::Interpreter | Backend::Jit => NativeArtifactKind::Dynamic,
+            let script_bindings = if self.backend.as_ref() == Some(&Backend::Aot) {
+                build_scripts.prepare_for_aot(project.as_ref())?
+            } else {
+                build_scripts.prepare_for_project(project.as_ref(), NativeArtifactKind::Dynamic)?
             };
-
-            let script_bindings =
-                build_scripts.prepare_for_project(project.as_ref(), native_artifact)?;
 
             let mut run = RunSourceBuilder::default();
             run.path(path);
@@ -352,9 +350,12 @@ impl RunSource {
             Backend::Aot => {
                 use crate::cli::Lto;
                 use crate::commands::find_runtime_static_lib;
-                use crate::commands::utils::aot_link_command;
+                use crate::commands::utils::aot_link_command_with_native;
                 use calibre_cranelift::AotCompiler;
                 use std::process::Command;
+
+                let (native_bindings, native_artifacts) =
+                    engine.configured_aot_native_libraries()?;
 
                 let aot = AotCompiler::new(
                     &entry_name.to_string(),
@@ -368,7 +369,7 @@ impl RunSource {
                         max_per_thread: vm_config.async_max_per_thread,
                         stack_size: vm_config.thread_stack_size,
                     },
-                    native_library_bindings.clone(),
+                    native_bindings,
                 )?;
 
                 let obj = aot.finish()?;
@@ -389,8 +390,14 @@ impl RunSource {
                 let runtime_lib_path = find_runtime_static_lib()
                     .ok_or("Failed to locate calibre_runtime static library. Please build the runtime crate first with: cargo build --release -p calibre-runtime")?;
 
-                let link_result =
-                    aot_link_command(&obj_path, &bin_path, &runtime_lib_path, Lto::Off)?.output();
+                let link_result = aot_link_command_with_native(
+                    &obj_path,
+                    &bin_path,
+                    &runtime_lib_path,
+                    Lto::Off,
+                    &native_artifacts,
+                )?
+                .output();
 
                 match link_result {
                     Ok(output) => {

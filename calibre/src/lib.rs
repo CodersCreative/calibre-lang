@@ -395,6 +395,55 @@ impl CalibreEngine {
         Ok(libraries)
     }
 
+    #[allow(clippy::type_complexity)]
+    pub fn configured_aot_native_libraries(
+        &self,
+    ) -> Result<(FxHashMap<String, Option<String>>, Vec<PathBuf>), CalibreError> {
+        let mut bindings = FxHashMap::default();
+        let mut static_artifacts = Vec::new();
+
+        for binding in &self.build_script_bindings {
+            let name = binding
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .ok_or_else(|| {
+                    CalibreError::build_data("unknown", "missing string field `name`")
+                })?;
+
+            let kind = binding
+                .get("aot_kind")
+                .and_then(JsonValue::as_str)
+                .ok_or_else(|| CalibreError::build_data(name, "missing aot_kind"))?;
+
+            let artifact = binding
+                .get("aot_artifact")
+                .and_then(JsonValue::as_str)
+                .ok_or_else(|| CalibreError::build_data(name, "missing aot_artifact"))?;
+
+            let artifact = PathBuf::from(artifact);
+
+            let library = match kind {
+                "static" => {
+                    if !static_artifacts.contains(&artifact) {
+                        static_artifacts.push(artifact);
+                    }
+                    None
+                }
+                "dynamic" => Some(artifact.to_string_lossy().into_owned()),
+                _ => return Err(CalibreError::build_data(name, "invalid aot_kind")),
+            };
+
+            if bindings.insert(name.to_owned(), library).is_some() {
+                return Err(CalibreError::build_data(
+                    name,
+                    "duplicate native binding name",
+                ));
+            }
+        }
+
+        Ok((bindings, static_artifacts))
+    }
+
     pub fn package_metadata(&self) -> Option<&PackageMetadata> {
         self.package_metadata.as_ref()
     }

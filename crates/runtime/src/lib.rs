@@ -208,6 +208,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: values::ffi::calibre_ffi_call as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_ffi_call_ptr",
+            ptr: values::ffi::calibre_ffi_call_ptr as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_is_host",
             ptr: values::calibre_is_host as *const u8,
         },

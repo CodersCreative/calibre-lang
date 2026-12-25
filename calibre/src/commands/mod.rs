@@ -35,6 +35,13 @@ use ustr::Ustr;
 pub(crate) fn find_runtime_static_lib() -> Option<PathBuf> {
     use crate::runtime::DiscoveredRuntime;
 
+    if let Ok(executable) = std::env::current_exe()
+        && let Some(directory) = executable.parent()
+        && let Some(library) = crate::runtime::static_lib_in(directory)
+    {
+        return Some(library);
+    }
+
     match DiscoveredRuntime::new(None, None) {
         Ok(runtime) => runtime.static_lib_path(),
         Err(e) => {

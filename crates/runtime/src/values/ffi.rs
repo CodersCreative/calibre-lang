@@ -384,6 +384,25 @@ pub extern "C" fn calibre_ffi_call(
         }
     };
 
+    invoke_ffi(ptr, params, param_count, return_kind)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_ffi_call_ptr(
+    function: i64,
+    params: i64,
+    param_count: i64,
+    return_kind: FFI,
+) -> i64 {
+    if function == 0 {
+        eprintln!("FFI call failed: configured native symbol resolved to a null address");
+        return 0;
+    }
+
+    invoke_ffi(function as usize, params, param_count, return_kind)
+}
+
+fn invoke_ffi(ptr: usize, params: i64, param_count: i64, return_kind: FFI) -> i64 {
     let mut slots: Vec<Box<FfiSlot>> = Vec::with_capacity(param_count.cast_unsigned() as usize);
 
     let pairs = unsafe {

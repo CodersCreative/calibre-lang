@@ -1,7 +1,7 @@
 import * from std::build;
 
 // My definition for the tinyexpr library
-// For AOT, PreferStatic falls back only when the target has no static recipe.
+// AOT prefers static and uses the dynamic recipe when no static recipe is declared.
 // If the selected static build or final link fails, that error is reported.
 const tinyexpr :=
 	NativeBinding {

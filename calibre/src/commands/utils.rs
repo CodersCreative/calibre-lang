@@ -93,11 +93,12 @@ pub fn lto_linker_args(lto: Lto) -> Vec<String> {
     }
 }
 
-pub fn aot_link_command(
+pub fn aot_link_command_with_native(
     obj_path: &Path,
     bin_path: &Path,
     runtime_lib_path: &Path,
     lto: Lto,
+    native_artifacts: &[PathBuf],
 ) -> Result<Command, Box<dyn Error>> {
     if cfg!(windows) {
         let mut command = Command::new("cl.exe");
@@ -105,7 +106,11 @@ pub fn aot_link_command(
 
         let mut output = OsString::from("/Fe:");
         output.push(bin_path);
-        command.arg(output).arg(runtime_lib_path);
+
+        command
+            .arg(output)
+            .arg(runtime_lib_path)
+            .args(native_artifacts);
 
         let lto_args = lto_linker_args(lto);
         if !lto_args.is_empty() {
@@ -128,6 +133,7 @@ pub fn aot_link_command(
             .arg("-o")
             .arg(bin_path)
             .arg(runtime_lib_path)
+            .args(native_artifacts)
             .arg("-lm")
             .args(lto_linker_args(lto));
 

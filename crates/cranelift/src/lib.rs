@@ -50,6 +50,7 @@ pub struct CompilerData {
     isa: Arc<dyn isa::TargetIsa>,
     source_dir: Option<String>,
     config: CraneliftConfig,
+    aot_native_bindings: FxHashMap<String, Option<String>>,
 }
 
 fn create_target_isa() -> Result<Arc<dyn isa::TargetIsa>, Box<dyn Error>> {
@@ -669,9 +670,20 @@ impl CompilerData {
             None
         };
 
+        let static_binding = self
+            .aot_native_bindings
+            .get(extern_fn.library.as_str())
+            .is_some_and(Option::is_none);
+
+        let ffi_function = if static_binding {
+            "calibre_ffi_call_ptr"
+        } else {
+            "calibre_ffi_call"
+        };
+
         let ffi_id = *self
             .runtime_functions
-            .get("calibre_ffi_call")
+            .get(ffi_function)
             .ok_or("calibre_ffi_call not found in runtime_functions")?;
 
         let memo_funcs = if extern_fn.memo {
@@ -844,6 +856,32 @@ impl CompilerData {
 
             let ptr_type = self.types.ptr();
 
+            let static_function_ptr = if static_binding {
+                let mut signature = module.make_signature();
+                signature.call_conv = CallConv::SystemV;
+
+                for param in params {
+                    signature
+                        .params
+                        .push(AbiParam::new(self.types.to_cranelift_type(param)));
+                }
+
+                if let Some(ty) = return_cl_ty {
+                    signature.returns.push(AbiParam::new(ty));
+                }
+
+                let id = module.declare_function(
+                    extern_fn.symbol.as_str(),
+                    Linkage::Import,
+                    &signature,
+                )?;
+
+                let function = module.declare_func_in_func(id, builder.func);
+                Some(builder.ins().func_addr(ptr_type, function))
+            } else {
+                None
+            };
+
             macro_rules! cstr_ptr {
                 ($text:expr) => {{
                     let mut bytes = $text.as_bytes().to_vec();
@@ -863,21 +901,30 @@ impl CompilerData {
                 }};
             }
 
-            let library_ptr = cstr_ptr!(&extern_fn.library.to_string());
-            let symbol_ptr = cstr_ptr!(&extern_fn.symbol.to_string());
+            let dynamic_library = self
+                .aot_native_bindings
+                .get(extern_fn.library.as_str())
+                .and_then(Option::as_deref)
+                .unwrap_or(extern_fn.library.as_str());
+
+            let library_ptr = cstr_ptr!(dynamic_library);
+            let symbol_ptr = cstr_ptr!(extern_fn.symbol.as_str());
 
             let param_len = builder.ins().iconst(types::I64, params.len() as i64);
+
             let return_kind = builder
                 .ins()
                 .iconst(types::I64, ffi::ffi_kind(return_type) as i64);
 
             let func_ref = module.declare_func_in_func(ffi_id, builder.func);
 
-            let call = builder.ins().call(
-                func_ref,
-                &[library_ptr, symbol_ptr, buf_addr, param_len, return_kind],
-            );
+            let call_args = if let Some(function_ptr) = static_function_ptr {
+                vec![function_ptr, buf_addr, param_len, return_kind]
+            } else {
+                vec![library_ptr, symbol_ptr, buf_addr, param_len, return_kind]
+            };
 
+            let call = builder.ins().call(func_ref, &call_args);
             let result = builder.inst_results(call)[0];
 
             if let (Some(hash), Some((_, _, _, _, _, memo_set_id))) = (memo_hash, memo_funcs) {
@@ -967,6 +1014,7 @@ impl JitCompiler {
             isa,
             source_dir,
             config,
+            aot_native_bindings: FxHashMap::default(),
         };
 
         if let Ok(mut x) = calibre_runtime::native::env::PROGRAM_ARGS.lock() {
@@ -1002,7 +1050,7 @@ impl AotCompiler {
         fin_functions: Vec<(i32, VariableKey)>,
         source_dir: Option<String>,
         config: CraneliftConfig,
-        _bindings: FxHashMap<String, Option<String>>,
+        bindings: FxHashMap<String, Option<String>>,
     ) -> Result<Self, Box<dyn Error>> {
         let isa = create_target_isa()?;
 
@@ -1032,6 +1080,7 @@ impl AotCompiler {
             isa,
             source_dir,
             config,
+            aot_native_bindings: bindings,
         };
 
         data.compile(&mut module, init_functions, fin_functions)?;
