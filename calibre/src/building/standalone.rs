@@ -23,11 +23,15 @@ pub struct CachedProgramBlob {
     entry_name: VariableKey,
     mappings: Vec<VariableKey>,
     lir_registry: LirRegistry,
-    registry: VMRegistry,
     init_functions: Vec<(i32, VariableKey)>,
     fin_functions: Vec<(i32, VariableKey)>,
     testing: Testing,
     dep_hashes: Vec<(PathBuf, String)>,
+}
+
+fn hash_component(hasher: &mut blake3::Hasher, component: &[u8]) {
+    hasher.update(&(component.len() as u64).to_le_bytes());
+    hasher.update(component);
 }
 
 #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
@@ -35,6 +39,13 @@ fn cache_file_path(root: &Path, key: blake3::Hash, readable: bool) -> PathBuf {
     let extension = if readable { "jcalb" } else { "calb" };
     root.join(env!("CARGO_PKG_VERSION"))
         .join(format!("{}.{}", key.to_hex(), extension))
+}
+
+#[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
+fn hash_file(path: &Path) -> std::io::Result<String> {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update_reader(File::open(path)?)?;
+    Ok(hasher.finalize().to_hex().to_string())
 }
 
 pub trait CalibreStandalone {
@@ -216,58 +227,42 @@ impl CalibreStandalone for CalibreEngine {
     }
 
     fn cache_key(&self, full_source: &str) -> Result<blake3::Hash, CalibreError> {
-        let path = self
-            .source_path
-            .as_ref()
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_default();
+        let mut hasher = blake3::Hasher::new();
+        hash_component(&mut hasher, env!("CARGO_PKG_VERSION").as_bytes());
+        hash_component(&mut hasher, self.entry_name.as_bytes());
+        hash_component(&mut hasher, full_source.as_bytes());
+        hash_component(&mut hasher, Self::stdlib_cache_tag().as_bytes());
+        hasher.update(&[
+            self.no_std.into(),
+            self.type_check.into(),
+            self.build_script_mode.into(),
+        ]);
 
-        let package = self
-            .package_metadata
-            .as_ref()
-            .map(|p| {
-                format!(
-                    "{}:{}:{}:{}:{}:{}:{}:{}",
-                    p.name,
-                    p.version,
-                    p.description,
-                    p.license,
-                    p.repository,
-                    p.homepage,
-                    p.src,
-                    p.root
-                )
-            })
-            .unwrap_or_default();
-
-        let include_hash = if self.included.is_empty() {
-            String::new()
+        if let Some(path) = &self.source_path {
+            hasher.update(&[1]);
+            hash_component(&mut hasher, path.to_string_lossy().as_bytes());
         } else {
-            let mut hasher = blake3::Hasher::new();
+            hasher.update(&[0]);
+        }
 
-            for manifest in &self.included {
-                let serialized =
-                    bincode_next::serde::encode_to_vec(manifest, bincode_next::config::standard())
-                        .map_err(CalibreError::invalid_data)?;
-                hasher.update(&serialized);
-            }
+        if let Some(metadata) = &self.package_metadata {
+            hasher.update(&[1]);
+            let serialized =
+                bincode_next::serde::encode_to_vec(metadata, bincode_next::config::standard())
+                    .map_err(CalibreError::invalid_data)?;
+            hash_component(&mut hasher, &serialized);
+        } else {
+            hasher.update(&[0]);
+        }
 
-            hasher.finalize().to_hex().to_string()
-        };
+        for package in &self.included {
+            let serialized =
+                bincode_next::serde::encode_to_vec(package, bincode_next::config::standard())
+                    .map_err(CalibreError::invalid_data)?;
+            hash_component(&mut hasher, &serialized);
+        }
 
-        Ok(blake3::hash(
-            format!(
-                "{}:{}:{}:{}:{}:{}:{}",
-                env!("CARGO_PKG_VERSION"),
-                self.entry_name,
-                path,
-                package,
-                Self::stdlib_cache_tag(),
-                include_hash,
-                full_source
-            )
-            .as_bytes(),
-        ))
+        Ok(hasher.finalize())
     }
 
     #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
@@ -359,26 +354,21 @@ impl CalibreStandalone for CalibreEngine {
             return Ok(());
         };
 
-        let path = cache_file_path(&root, self.cache_key(full_source)?, readable);
-        fs::create_dir_all(root.join(env!("CARGO_PKG_VERSION")))?;
-        let file = File::create(path)?;
-
-        let mut writer = std::io::BufWriter::new(file);
-
         let dep_hashes = artifacts
             .deps
             .iter()
-            .map(|path| {
-                let contents = fs::read(path)?;
-                Ok((path.clone(), blake3::hash(&contents).to_hex().to_string()))
-            })
+            .map(|path| Ok((path.clone(), hash_file(path)?)))
             .collect::<Result<Vec<_>, std::io::Error>>()?;
+
+        let path = cache_file_path(&root, self.cache_key(full_source)?, readable);
+        fs::create_dir_all(root.join(env!("CARGO_PKG_VERSION")))?;
+        let file = File::create(path)?;
+        let mut writer = std::io::BufWriter::new(file);
 
         let cache = CachedProgramBlob {
             entry_name: artifacts.entry_name.clone(),
             mappings: artifacts.mappings.clone(),
             lir_registry: artifacts.lir.data.clone(),
-            registry: VMRegistry::from(artifacts.lir.data.clone()),
             init_functions: artifacts.init_functions.clone(),
             fin_functions: artifacts.fin_functions.clone(),
             testing: artifacts.testing.clone(),
@@ -630,8 +620,8 @@ impl CalibreEngine {
     #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     fn deps_unchanged(&self, cached: &CachedProgramBlob) -> bool {
         cached.dep_hashes.iter().all(|(path, expected)| {
-            fs::read(path)
-                .map(|contents| blake3::hash(&contents).to_hex().to_string() == *expected)
+            hash_file(path)
+                .map(|actual| actual == *expected)
                 .unwrap_or(false)
         })
     }

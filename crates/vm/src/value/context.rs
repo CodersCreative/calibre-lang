@@ -4,8 +4,8 @@ use crate::{
 };
 use dumpster::sync::Gc;
 use dumpster::{TraceWith, Visitor};
+use rustc_hash::FxHashMap;
 use std::{
-    collections::HashMap,
     fmt::{Debug, Display},
     hash::{Hash, Hasher},
     sync::{
@@ -41,7 +41,7 @@ pub struct ContextState {
     deadline_unix_ms: Mutex<Option<u64>>,
     parent: Mutex<Option<Weak<ContextState>>>,
     children: Mutex<Vec<Weak<ContextState>>>,
-    values: Mutex<HashMap<String, RuntimeValue>>,
+    values: Mutex<FxHashMap<String, RuntimeValue>>,
 }
 
 impl From<Arc<ContextState>> for RuntimeValue {

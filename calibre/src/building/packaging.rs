@@ -3,10 +3,10 @@ use calibre_frontend::config::ProjectContext;
 use calibre_lir::environment::{LirEnvironment, LirRegistry};
 use calibre_mir::{environment::MiddleEnvironment, manifest::Manifest};
 use calibre_parser::Parser;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::{
-    collections::HashSet,
     fs::{self, File},
     io::{self, Read, Write},
     path::{Component, Path, PathBuf},
@@ -113,8 +113,10 @@ impl CalibrePackaging for CalibreEngine {
         program: LirRegistry,
         readable: bool,
     ) -> Result<(), CalibreError> {
-        let assets = if self.build_script_bindings.is_empty() {
-            Vec::new()
+        let bindings = self.merged_native_bindings()?;
+
+        let project_root = if self.build_script_bindings.is_empty() {
+            PathBuf::new()
         } else {
             let source_path = self
                 .source_path
@@ -125,13 +127,20 @@ impl CalibrePackaging for CalibreEngine {
                 .map_err(CalibreError::invalid_data)?
                 .ok_or(CalibreError::MissingPackageRoot)?;
 
-            collect_native_assets(&project.root, &self.build_script_bindings)?
+            project.root
         };
+
+        let assets = collect_native_assets(&project_root, &bindings)?;
+        let bindings = archive_bindings(&bindings, &assets)?;
 
         let manifest = PackageArchiveManifest {
             calibre_version: env!("CARGO_PKG_VERSION").to_owned(),
-            package: PackagedProgramBlob { manifest, program },
-            bindings: self.build_script_bindings.clone(),
+            package: PackagedProgramBlob {
+                manifest,
+                program,
+                native_bindings: Vec::new(),
+            },
+            bindings,
             assets: assets.iter().map(|(entry, _)| entry.clone()).collect(),
         };
 
@@ -150,7 +159,7 @@ impl CalibrePackaging for CalibreEngine {
             Err(err) => return Err(CalibreError::Io(err)),
         };
 
-        read_package_archive(file).map(|archive| Some(archive.package))
+        read_package_archive(file, path_ref).map(Some)
     }
 
     fn compile_and_package(
@@ -281,6 +290,93 @@ fn collect_native_assets(
     Ok(assets)
 }
 
+fn archive_bindings(
+    bindings: &[JsonValue],
+    assets: &[(NativeAssetManifest, Vec<u8>)],
+) -> Result<Vec<JsonValue>, CalibreError> {
+    use crate::building::build_script::{NativeArtifactKind, select_aot_recipe};
+
+    let mut asset_paths = FxHashMap::default();
+    for (asset, _) in assets {
+        let key = (asset.binding_name.clone(), asset.kind.clone());
+
+        if asset_paths.insert(key, asset.path.clone()).is_some() {
+            return Err(CalibreError::invalid_build_data(
+                &asset.binding_name,
+                "duplicate asset for native binding kind",
+            ));
+        }
+    }
+
+    bindings
+        .iter()
+        .map(|binding| {
+            let name = binding
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .ok_or_else(|| {
+                    CalibreError::invalid_build_data("unknown", "missing string field `name`")
+                })?;
+
+            let mut binding = binding.clone();
+
+            let object = binding.as_object_mut().ok_or_else(|| {
+                CalibreError::invalid_build_data(name, "binding metadata must be an object")
+            })?;
+
+            object.remove("source");
+            object.remove("targets");
+
+            let selected_target = object
+                .get_mut("selected_target")
+                .and_then(JsonValue::as_object_mut)
+                .ok_or_else(|| CalibreError::invalid_build_data(name, "missing selected_target"))?;
+
+            for kind in [NativeArtifactKind::Dynamic, NativeArtifactKind::Static] {
+                let Some(recipe) = selected_target
+                    .get_mut(kind.field_name())
+                    .and_then(JsonValue::as_object_mut)
+                else {
+                    continue;
+                };
+
+                let path = asset_paths
+                    .get(&(name.to_owned(), kind.field_name().to_owned()))
+                    .ok_or_else(|| {
+                        CalibreError::invalid_build_data(name, "native artifact was not bundled")
+                    })?;
+
+                recipe.insert("artifact".to_owned(), JsonValue::String(path.clone()));
+                recipe.insert("commands".to_owned(), JsonValue::Array(Vec::new()));
+            }
+
+            if let Some((kind, _)) = select_aot_recipe(&binding, name)? {
+                let path = asset_paths
+                    .get(&(name.to_owned(), kind.field_name().to_owned()))
+                    .ok_or_else(|| {
+                        CalibreError::invalid_build_data(name, "AOT artifact was not bundled")
+                    })?;
+
+                let object = binding.as_object_mut().ok_or_else(|| {
+                    CalibreError::invalid_build_data(name, "binding metadata must be an object")
+                })?;
+
+                object.insert(
+                    "aot_kind".to_owned(),
+                    JsonValue::String(kind.field_name().to_owned()),
+                );
+
+                object.insert("aot_artifact".to_owned(), JsonValue::String(path.clone()));
+            } else if let Some(object) = binding.as_object_mut() {
+                object.remove("aot_kind");
+                object.remove("aot_artifact");
+            }
+
+            Ok(binding)
+        })
+        .collect()
+}
+
 fn write_package_archive(
     path: &Path,
     manifest: &PackageArchiveManifest,
@@ -310,7 +406,7 @@ fn write_package_archive(
 
     archive.write_all(&manifest_bytes)?;
 
-    let mut asset_paths = HashSet::new();
+    let mut asset_paths = FxHashSet::default();
     for (asset, bytes) in assets {
         validate_archive_path(&asset.path)?;
         if !asset_paths.insert(asset.path.as_str()) {
@@ -328,9 +424,14 @@ fn write_package_archive(
     Ok(())
 }
 
-fn read_package_archive(file: File) -> Result<PackageArchiveManifest, CalibreError> {
+fn read_package_archive(
+    file: File,
+    archive_path: &Path,
+) -> Result<PackagedProgramBlob, CalibreError> {
+    use crate::building::build_script::select_aot_recipe;
+
     let mut archive = ZipArchive::new(file).map_err(CalibreError::invalid_data)?;
-    let mut entry_names = HashSet::new();
+    let mut entry_names = FxHashSet::default();
 
     for index in 0..archive.len() {
         let entry = archive
@@ -376,7 +477,7 @@ fn read_package_archive(file: File) -> Result<PackageArchiveManifest, CalibreErr
     manifest_entry.read_to_end(&mut manifest_bytes)?;
     drop(manifest_entry);
 
-    let manifest = if json_manifest {
+    let mut manifest = if json_manifest {
         serde_json::from_slice::<PackageArchiveManifest>(&manifest_bytes)
             .map_err(CalibreError::invalid_data)?
     } else {
@@ -407,7 +508,7 @@ fn read_package_archive(file: File) -> Result<PackageArchiveManifest, CalibreErr
         .bindings
         .iter()
         .filter_map(|binding| binding.get("name").and_then(JsonValue::as_str))
-        .collect::<HashSet<_>>();
+        .collect::<FxHashSet<_>>();
 
     if binding_names.len() != manifest.bindings.len() {
         return Err(CalibreError::invalid_data(
@@ -415,7 +516,19 @@ fn read_package_archive(file: File) -> Result<PackageArchiveManifest, CalibreErr
         ));
     }
 
-    let mut referenced_assets = HashSet::new();
+    let bindings_by_name = manifest
+        .bindings
+        .iter()
+        .filter_map(|binding| {
+            binding
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .map(|name| (name, binding))
+        })
+        .collect::<FxHashMap<_, _>>();
+
+    let mut referenced_assets = FxHashSet::default();
+    let mut asset_keys = FxHashSet::default();
     for asset in &manifest.assets {
         validate_archive_path(&asset.path)?;
 
@@ -436,18 +549,40 @@ fn read_package_archive(file: File) -> Result<PackageArchiveManifest, CalibreErr
             ));
         }
 
-        let mut entry = archive
-            .by_name(&asset.path)
-            .map_err(CalibreError::invalid_data)?;
+        if !asset_keys.insert((asset.binding_name.as_str(), asset.kind.as_str())) {
+            return Err(CalibreError::invalid_data(
+                "duplicate asset for native binding kind",
+            ));
+        }
 
-        io::copy(&mut entry, &mut io::sink())?;
+        let binding = bindings_by_name
+            .get(asset.binding_name.as_str())
+            .copied()
+            .ok_or_else(|| {
+                CalibreError::invalid_data("native asset references an unknown binding")
+            })?;
+
+        let target = binding
+            .get("selected_target")
+            .and_then(JsonValue::as_object)
+            .ok_or_else(|| CalibreError::invalid_data("binding is missing selected_target"))?;
+
+        if target.get("triple").and_then(JsonValue::as_str) != Some(asset.target.as_str())
+            || !target
+                .get(&asset.kind)
+                .is_some_and(|recipe| recipe.is_object())
+        {
+            return Err(CalibreError::invalid_data(
+                "native asset does not match its binding target and recipe",
+            ));
+        }
     }
 
     let archived_assets = entry_names
         .iter()
         .filter(|path| path.starts_with("native/"))
         .map(String::as_str)
-        .collect::<HashSet<_>>();
+        .collect::<FxHashSet<_>>();
 
     if archived_assets != referenced_assets {
         return Err(CalibreError::invalid_data(
@@ -455,7 +590,102 @@ fn read_package_archive(file: File) -> Result<PackageArchiveManifest, CalibreErr
         ));
     }
 
-    Ok(manifest)
+    let asset_root = package_asset_root(archive_path);
+
+    let asset_paths = manifest
+        .assets
+        .iter()
+        .map(|asset| {
+            let output_path = asset_root.join(&asset.path);
+
+            let parent = output_path
+                .parent()
+                .ok_or_else(|| CalibreError::invalid_data("native asset path has no parent"))?;
+
+            fs::create_dir_all(parent)?;
+
+            let mut entry = archive
+                .by_name(&asset.path)
+                .map_err(CalibreError::invalid_data)?;
+
+            let mut output = File::create(&output_path)?;
+            io::copy(&mut entry, &mut output)?;
+
+            Ok((
+                (asset.binding_name.as_str(), asset.kind.as_str()),
+                output_path.to_string_lossy().into_owned(),
+            ))
+        })
+        .collect::<Result<FxHashMap<_, _>, CalibreError>>()?;
+
+    for binding in &mut manifest.bindings {
+        let name = binding
+            .get("name")
+            .and_then(JsonValue::as_str)
+            .ok_or_else(|| CalibreError::invalid_data("binding metadata is missing a name"))?
+            .to_owned();
+
+        let selected_aot_kind =
+            select_aot_recipe(binding, &name)?.map(|(kind, _)| kind.field_name().to_owned());
+
+        let declared_aot_kind = binding
+            .get("aot_kind")
+            .and_then(JsonValue::as_str)
+            .map(str::to_owned);
+
+        if selected_aot_kind != declared_aot_kind {
+            return Err(CalibreError::invalid_data(
+                "AOT metadata does not match the selected recipe",
+            ));
+        }
+
+        let selected_target = binding
+            .get_mut("selected_target")
+            .and_then(JsonValue::as_object_mut)
+            .ok_or_else(|| CalibreError::invalid_data("binding is missing selected_target"))?;
+
+        for kind in ["dynamic", "static"] {
+            let Some(recipe) = selected_target
+                .get_mut(kind)
+                .and_then(JsonValue::as_object_mut)
+            else {
+                continue;
+            };
+
+            let path = asset_paths
+                .get(&(name.as_str(), kind))
+                .ok_or_else(|| CalibreError::invalid_data("native recipe has no bundled asset"))?;
+
+            recipe.insert("artifact".to_owned(), JsonValue::String(path.clone()));
+            recipe.insert("commands".to_owned(), JsonValue::Array(Vec::new()));
+        }
+
+        if let Some(kind) = selected_aot_kind {
+            let path = asset_paths
+                .get(&(name.as_str(), kind.as_str()))
+                .ok_or_else(|| CalibreError::invalid_data("AOT recipe has no bundled asset"))?;
+
+            binding
+                .as_object_mut()
+                .ok_or_else(|| CalibreError::invalid_data("binding metadata must be an object"))?
+                .insert("aot_artifact".to_owned(), JsonValue::String(path.clone()));
+        }
+    }
+
+    manifest.package.native_bindings = manifest.bindings;
+    Ok(manifest.package)
+}
+
+fn package_asset_root(archive_path: &Path) -> PathBuf {
+    let archive_path = archive_path.to_string_lossy();
+    let key = blake3::hash(archive_path.as_bytes()).to_hex().to_string();
+
+    std::env::temp_dir()
+        .join("calibre")
+        .join("package-assets")
+        .join(env!("CARGO_PKG_VERSION"))
+        .join(key)
+        .join(std::process::id().to_string())
 }
 
 fn validate_archive_path(path: &str) -> Result<(), CalibreError> {

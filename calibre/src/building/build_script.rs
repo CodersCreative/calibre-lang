@@ -1,9 +1,10 @@
 use super::standalone::CalibreStandalone;
 use crate::{CalibreEngine, CalibreError};
 use calibre_frontend::config::ProjectContext;
+use rustc_hash::FxHashMap;
 use serde_json::Value as JsonValue;
 use std::{
-    collections::{HashMap, hash_map::DefaultHasher},
+    collections::hash_map::DefaultHasher,
     fs,
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
@@ -17,7 +18,7 @@ pub enum NativeArtifactKind {
 }
 
 impl NativeArtifactKind {
-    fn field_name(self) -> &'static str {
+    pub(crate) fn field_name(self) -> &'static str {
         match self {
             Self::Dynamic => "dynamic",
             Self::Static => "static",
@@ -27,9 +28,9 @@ impl NativeArtifactKind {
 
 #[derive(Default)]
 pub struct BuildScriptManager {
-    outputs: HashMap<PathBuf, Vec<JsonValue>>,
-    prepared: HashMap<(PathBuf, NativeArtifactKind), Vec<JsonValue>>,
-    prepared_aot: HashMap<PathBuf, Vec<JsonValue>>,
+    outputs: FxHashMap<PathBuf, Vec<JsonValue>>,
+    prepared: FxHashMap<(PathBuf, NativeArtifactKind), Vec<JsonValue>>,
+    prepared_aot: FxHashMap<PathBuf, Vec<JsonValue>>,
 }
 
 impl BuildScriptManager {
@@ -88,7 +89,12 @@ impl BuildScriptManager {
             .into_iter()
             .map(|mut binding| {
                 let name = required_string(&binding, "name", "unknown")?.to_owned();
-                let (kind, recipe) = select_aot_recipe(&binding, &name)?;
+                let (kind, recipe) = select_aot_recipe(&binding, &name)?.ok_or_else(|| {
+                    CalibreError::invalid_build_data(
+                        &name,
+                        "no artifact recipe is available for AOT",
+                    )
+                })?;
 
                 prepare_native_bindings(project, std::slice::from_ref(&binding), kind)?;
                 let artifact = required_string(recipe, "artifact", &name)?.to_owned();
@@ -118,10 +124,10 @@ impl BuildScriptManager {
     }
 }
 
-fn select_aot_recipe<'a>(
+pub(crate) fn select_aot_recipe<'a>(
     binding: &'a JsonValue,
     binding_name: &str,
-) -> Result<(NativeArtifactKind, &'a JsonValue), CalibreError> {
+) -> Result<Option<(NativeArtifactKind, &'a JsonValue)>, CalibreError> {
     let target = binding
         .get("selected_target")
         .and_then(JsonValue::as_object)
@@ -154,12 +160,7 @@ fn select_aot_recipe<'a>(
         }
     };
 
-    selected.ok_or_else(|| {
-        CalibreError::invalid_build_data(
-            binding_name,
-            &format!("no artifact recipe is available for aot_policy `{policy}`"),
-        )
-    })
+    Ok(selected)
 }
 
 fn prepare_native_bindings(

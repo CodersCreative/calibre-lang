@@ -1,7 +1,8 @@
 use crate::registry::RuntimeTypeInfo;
 use crate::values::ValueTag;
 use crate::values::{GcObject, Value};
-use std::collections::{BTreeMap, HashSet};
+use rustc_hash::FxHashSet;
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 use wasm_sync::Mutex;
 
@@ -65,7 +66,8 @@ pub static GC_STATS: Mutex<GcStats> = Mutex::new(GcStats {
 });
 
 pub static GC_HEAP: LazyLock<Mutex<Vec<SendPtr>>> = LazyLock::new(|| Mutex::new(Vec::new()));
-pub static GC_ROOTS: LazyLock<Mutex<HashSet<usize>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+pub static GC_ROOTS: LazyLock<Mutex<FxHashSet<usize>>> =
+    LazyLock::new(|| Mutex::new(FxHashSet::default()));
 static GC_ADDR_INDEX: LazyLock<Mutex<BTreeMap<usize, SendPtr>>> =
     LazyLock::new(|| Mutex::new(BTreeMap::new()));
 

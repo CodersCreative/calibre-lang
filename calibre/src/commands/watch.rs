@@ -5,7 +5,7 @@ use calibre_frontend::config::ProjectContext;
 use calibre_vm::config::VMConfig;
 use clap::ValueEnum;
 use notify::{RecursiveMode, Watcher};
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -43,9 +43,9 @@ impl WatchConfig {
             })?;
 
         let mut deps = normalize_deps(self.refresh_deps(), &self.path);
-        let mut dep_set: HashSet<PathBuf> = deps.iter().cloned().collect();
+        let mut dep_set: FxHashSet<PathBuf> = deps.iter().cloned().collect();
 
-        let mut watched = HashSet::new();
+        let mut watched = FxHashSet::default();
         sync_watches(&mut watcher, &mut watched, &deps);
 
         let mut child = Some(self.spawn_child()?);
@@ -225,7 +225,7 @@ impl WatchConfig {
 
 fn sync_watches(
     watcher: &mut notify::RecommendedWatcher,
-    watched: &mut HashSet<PathBuf>,
+    watched: &mut FxHashSet<PathBuf>,
     deps: &[PathBuf],
 ) {
     let next = deps

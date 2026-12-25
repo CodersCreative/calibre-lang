@@ -8,7 +8,7 @@ use calibre_mir::{
 };
 use calibre_parser::{ParserError, ast::nodes::AstNode};
 use calibre_vm::{VM, config::VMConfig, error::RuntimeError, value::RuntimeValue};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::{
@@ -90,6 +90,8 @@ impl CalibreError {
 pub struct PackagedProgramBlob {
     pub manifest: Manifest,
     pub program: LirRegistry,
+    #[serde(skip)]
+    pub native_bindings: Vec<JsonValue>,
 }
 
 impl PackagedProgramBlob {
@@ -342,22 +344,77 @@ impl CalibreEngine {
         &self.build_script_bindings
     }
 
+    pub(crate) fn merged_native_bindings(&self) -> Result<Vec<JsonValue>, CalibreError> {
+        let bindings = self
+            .included
+            .iter()
+            .flat_map(|package| package.native_bindings.iter().cloned())
+            .chain(self.build_script_bindings.iter().cloned())
+            .collect::<Vec<_>>();
+
+        let mut names = FxHashSet::default();
+        let mut target_triple: Option<&str> = None;
+
+        for binding in &bindings {
+            let name = binding
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .ok_or_else(|| {
+                    CalibreError::invalid_build_data("unknown", "missing string field `name`")
+                })?;
+
+            if !names.insert(name) {
+                return Err(CalibreError::invalid_build_data(
+                    name,
+                    "duplicate native binding name across project and packages",
+                ));
+            }
+
+            let target = binding
+                .get("selected_target")
+                .and_then(JsonValue::as_object)
+                .ok_or_else(|| CalibreError::invalid_build_data(name, "missing selected_target"))?;
+
+            let triple = target
+                .get("triple")
+                .and_then(JsonValue::as_str)
+                .ok_or_else(|| CalibreError::invalid_build_data(name, "missing target triple"))?;
+
+            if target_triple.is_some_and(|selected| selected != triple) {
+                return Err(CalibreError::invalid_build_data(
+                    name,
+                    "native bindings use incompatible target triples",
+                ));
+            }
+
+            target_triple = Some(triple);
+        }
+
+        Ok(bindings)
+    }
+
     pub fn configured_native_libraries(
         &self,
         source_path: &Path,
     ) -> Result<FxHashMap<String, Option<String>>, CalibreError> {
-        if self.build_script_bindings.is_empty() {
+        let bindings = self.merged_native_bindings()?;
+        if bindings.is_empty() {
             return Ok(FxHashMap::default());
         }
 
-        let project = ProjectContext::load(source_path).map_err(|error| {
-            CalibreError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
-        })?;
-
-        let project = project.ok_or(CalibreError::MissingPackageRoot)?;
+        let project_root = if self.build_script_bindings.is_empty() {
+            None
+        } else {
+            Some(
+                ProjectContext::load(source_path)
+                    .map_err(CalibreError::invalid_data)?
+                    .ok_or(CalibreError::MissingPackageRoot)?
+                    .root,
+            )
+        };
         let mut libraries = FxHashMap::default();
 
-        for binding in &self.build_script_bindings {
+        for binding in &bindings {
             let name = binding
                 .get("name")
                 .and_then(JsonValue::as_str)
@@ -380,18 +437,20 @@ impl CalibreEngine {
                         .ok_or_else(|| {
                             CalibreError::invalid_build_data(name, "missing dynamic artifact")
                         })?;
-                    Ok::<String, CalibreError>(
-                        project.root.join(artifact).to_string_lossy().into_owned(),
-                    )
+                    let artifact = PathBuf::from(artifact);
+                    let artifact = if artifact.is_absolute() {
+                        artifact
+                    } else {
+                        project_root
+                            .as_ref()
+                            .ok_or(CalibreError::MissingPackageRoot)?
+                            .join(artifact)
+                    };
+                    Ok::<String, CalibreError>(artifact.to_string_lossy().into_owned())
                 })
                 .transpose()?;
 
-            if libraries.insert(name.to_owned(), artifact).is_some() {
-                return Err(CalibreError::invalid_build_data(
-                    name,
-                    "duplicate native binding name",
-                ));
-            }
+            libraries.insert(name.to_owned(), artifact);
         }
 
         Ok(libraries)
@@ -401,10 +460,11 @@ impl CalibreEngine {
     pub fn configured_aot_native_libraries(
         &self,
     ) -> Result<(FxHashMap<String, Option<String>>, Vec<PathBuf>), CalibreError> {
+        let native_bindings = self.merged_native_bindings()?;
         let mut bindings = FxHashMap::default();
         let mut static_artifacts = Vec::new();
 
-        for binding in &self.build_script_bindings {
+        for binding in &native_bindings {
             let name = binding
                 .get("name")
                 .and_then(JsonValue::as_str)
@@ -435,12 +495,7 @@ impl CalibreEngine {
                 _ => return Err(CalibreError::invalid_build_data(name, "invalid aot_kind")),
             };
 
-            if bindings.insert(name.to_owned(), library).is_some() {
-                return Err(CalibreError::invalid_build_data(
-                    name,
-                    "duplicate native binding name",
-                ));
-            }
+            bindings.insert(name.to_owned(), library);
         }
 
         Ok((bindings, static_artifacts))
