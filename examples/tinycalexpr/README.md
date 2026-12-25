@@ -1,20 +1,34 @@
-# TinyExpr example
+# TinyExpr native binding
 
-### Note : This example is not yet functional. I'm just experimenting wit
+## Prerequisites
 
-- [`build.cal`](./build.cal) describes the `tinyexpr` binding.
-- Each command is a program plus argv list. The BuildContext
-  would expand `{target}`, `{source}`, and `{output}`; source paths are
-  relative to the project root, and output paths are target-specific.
-- Recipes would run when building or running a project that uses the binding,
-  with outputs reused from a target-specific build cache when up to date.
-- VM/JIT would select the dynamic artifact. `NativeAotPolicy.PreferStatic` makes AOT choose a
-  static recipe when one is configured.
-- [`src/main.cal`](./src/main.cal) uses `extern "c" ... from "tinyexpr"`; the
-  binding name is meant to resolve to the declaration in `build.cal`.
+- Initialize the TinyExpr Git submodule (see below).
+- Install the native compiler and archiver for the selected target. The Linux
+  recipe uses `clang` and `ar`; macOS uses `clang` and `libtool`; MSVC uses
+  `cl.exe` and `lib.exe`.
 
-TinyExpr is a Git submodule at `vendor/tinyexpr`, pinned by the parent
-repository. Clone it with:
+## Run the example
+
+Run these commands from `examples/tinycalexpr`:
+
+```sh
+cargo run -p calibre -- run
+cargo run -p calibre -- run --backend jit
+cargo run -p calibre -- run --backend aot
+```
+
+Each prints `25`, `5`, and approximately `62.83185307179586`.
+
+`BuildContext.default()` selects the exact host target triple. A binding must
+declare a recipe for that triple. The first two
+commands prepare the dynamic recipe. AOT follows `NativeAotPolicy`: the sample's
+`PreferStatic` uses its static recipe and uses the dynamic recipe only if no
+static recipe is declared. A build or link failure for a selected recipe is an
+error; it does not trigger fallback.
+
+## TinyExpr submodule
+
+`vendor/tinyexpr` is a Git submodule pinned by this repository. Clone with:
 
 ```sh
 git clone --recurse-submodules <repository>

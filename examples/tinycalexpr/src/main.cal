@@ -4,7 +4,7 @@ extern "c" const te_interp := fn(
 ) -> float from "tinyexpr" as "te_interp";
 
 const evaluate := fn(expression : str) -> float =>
-	return te_interp(expression, 0 as! ptr:<@i32>);
+	return te_interp(expression, null as! ptr:<@i32>);
 
 const main := fn => {
 	print(evaluate("5 * 5"));
