@@ -2,7 +2,13 @@ use super::standalone::CalibreStandalone;
 use crate::{CalibreEngine, CalibreError};
 use calibre_frontend::config::ProjectContext;
 use serde_json::Value as JsonValue;
-use std::{collections::HashMap, fs, path::PathBuf, process::Command};
+use std::{
+    collections::{HashMap, hash_map::DefaultHasher},
+    fs,
+    hash::{Hash, Hasher},
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum NativeArtifactKind {
@@ -86,6 +92,7 @@ fn prepare_native_bindings(
 
         let artifact = required_string(recipe, "artifact", &binding_name)?;
         let artifact = project.root.join(artifact);
+        let freshness_path = freshness_manifest_path(&artifact);
 
         let commands = recipe
             .get("commands")
@@ -93,10 +100,36 @@ fn prepare_native_bindings(
             .ok_or_else(|| CalibreError::build_data(&binding_name, "missing command list"))?
             .clone();
 
-        if !commands.is_empty() {
-            let parent = artifact.parent().unwrap_or(&project.root);
-            fs::create_dir_all(parent)?;
+        if commands.is_empty() {
+            if !artifact.is_file() {
+                return Err(CalibreError::build_data(
+                    &binding_name,
+                    &format!(
+                        "selected {} artifact is missing: {}",
+                        kind.field_name(),
+                        artifact.display()
+                    ),
+                ));
+            }
+            continue;
         }
+
+        let fresh_key = native_freshness_key(project, binding, &artifact, kind, recipe);
+        let manifest_key = read_freshness_key(&freshness_path)?;
+        let artifact_exists = artifact.is_file();
+
+        if artifact_exists {
+            if manifest_key.is_some_and(|x| x == fresh_key) {
+                continue;
+            }
+
+            if manifest_key.is_none() {
+                continue;
+            }
+        }
+
+        let parent = artifact.parent().unwrap_or(&project.root);
+        fs::create_dir_all(parent)?;
 
         for command in commands {
             let program = required_string(&command, "program", &binding_name)?;
@@ -121,9 +154,118 @@ fn prepare_native_bindings(
 
             execute_native_command(project, &binding_name, program, &args)?;
         }
+
+        if !artifact.is_file() {
+            return Err(CalibreError::build_data(
+                &binding_name,
+                &format!(
+                    "selected {} artifact is missing after source build: {}; {}",
+                    kind.field_name(),
+                    artifact.display(),
+                    if artifact_exists {
+                        "the stale artifact was removed or not replaced"
+                    } else {
+                        "the artifact was not produced"
+                    }
+                ),
+            ));
+        }
+
+        write_freshness_key(&freshness_path, fresh_key)?;
     }
 
     Ok(())
+}
+
+fn freshness_manifest_path(artifact: &Path) -> PathBuf {
+    let mut name = artifact.as_os_str().to_os_string();
+    name.push(".calibre-freshness.json");
+    PathBuf::from(name)
+}
+
+fn read_freshness_key(path: &Path) -> Result<Option<u64>, CalibreError> {
+    match fs::read_to_string(path) {
+        Ok(contents) => Ok(contents.parse::<u64>().ok()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn write_freshness_key(path: &Path, key: impl ToString) -> Result<(), CalibreError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    fs::write(path, key.to_string())?;
+
+    Ok(())
+}
+
+fn native_freshness_key(
+    project: &ProjectContext,
+    binding: &JsonValue,
+    artifact: &Path,
+    kind: NativeArtifactKind,
+    recipe: &JsonValue,
+) -> u64 {
+    let mut hasher = DefaultHasher::new();
+
+    binding
+        .get("name")
+        .and_then(JsonValue::as_str)
+        .unwrap_or_default()
+        .hash(&mut hasher);
+
+    kind.hash(&mut hasher);
+    artifact.to_string_lossy().hash(&mut hasher);
+    recipe.to_string().hash(&mut hasher);
+
+    if let Some(path) = project.resolve_build_script_path() {
+        hash_path_state(&mut hasher, &path);
+    }
+
+    if let Some(source) = binding.get("source").and_then(JsonValue::as_str) {
+        hash_path_state(&mut hasher, &project.root.join(source));
+    } else {
+        for name in ["src", "vendor", "include", "lib"] {
+            hash_path_state(&mut hasher, &project.root.join(name));
+        }
+    }
+
+    hasher.finish()
+}
+
+fn hash_path_state(hasher: &mut DefaultHasher, path: &Path) {
+    path.to_string_lossy().hash(hasher);
+
+    let Ok(metadata) = fs::metadata(path) else {
+        return;
+    };
+
+    metadata.len().hash(hasher);
+
+    if let Ok(modified) = metadata.modified() {
+        modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+            .hash(hasher);
+    }
+
+    if metadata.is_dir()
+        && let Ok(entries) = fs::read_dir(path)
+    {
+        let mut children = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .collect::<Vec<_>>();
+
+        children.sort();
+
+        for child in children {
+            hash_path_state(hasher, &child);
+        }
+    }
 }
 
 fn execute_native_command(
