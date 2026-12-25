@@ -182,7 +182,7 @@ pub(crate) fn find_by_name(name: &str) -> Option<(u64, RuntimeTypeInfo)> {
         if exact.is_empty() {
             exact = registry
                 .iter()
-                .filter(|(_, info)| info.name.rsplit("::").next() == Some(name))
+                .filter(|(_, info)| info.name.rsplit("::").next().is_some_and(|x| x == name))
                 .map(|(id, info)| (*id, info.clone()))
                 .collect();
 
@@ -338,5 +338,5 @@ pub extern "C" fn calibre_is_type_id(payload: i64, type_id: i64) -> bool {
         return false;
     }
 
-    Value::get_dyn_type_id(payload as usize) == Some(type_id as u64)
+    Value::get_dyn_type_id(payload as usize).is_some_and(|x| x == type_id as u64)
 }

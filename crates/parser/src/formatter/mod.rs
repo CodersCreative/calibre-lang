@@ -499,7 +499,7 @@ impl Formatter {
                         state = State::String;
                     } else if c == '\'' {
                         state = State::Char;
-                    } else if c == '/' && next == Some('/') {
+                    } else if c == '/' && next.is_some_and(|x| x == '/') {
                         let start_offset = i;
                         i += 2;
                         let mut val = String::new();
@@ -518,7 +518,7 @@ impl Formatter {
                             span: Span::new(start_offset, end_offset),
                         });
                         continue;
-                    } else if c == '#' && next == Some('!') {
+                    } else if c == '#' && next.is_some_and(|x| x == '!') {
                         let start_offset = i;
                         i += 2;
                         let mut val = String::new();
@@ -537,14 +537,14 @@ impl Formatter {
                             span: Span::new(start_offset, end_offset),
                         });
                         continue;
-                    } else if c == '/' && next == Some('*') {
+                    } else if c == '/' && next.is_some_and(|x| x == '*') {
                         let start_offset = i;
                         i += 2;
                         let mut val = String::new();
                         while i < chars.len() {
                             let ch = chars[i];
                             let ch_next = chars.get(i + 1).copied();
-                            if ch == '*' && ch_next == Some('/') {
+                            if ch == '*' && ch_next.is_some_and(|x| x == '/') {
                                 i += 2;
                                 break;
                             }

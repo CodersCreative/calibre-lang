@@ -447,7 +447,13 @@ impl MiddleTypeDefType {
                 let mut found = None;
 
                 for (index, variant) in variants.iter().enumerate() {
-                    if variant.name.as_str().rsplit('.').next() == Some(name) {
+                    if variant
+                        .name
+                        .as_str()
+                        .rsplit('.')
+                        .next()
+                        .is_some_and(|x| x == name)
+                    {
                         if found.is_some() {
                             return None;
                         }

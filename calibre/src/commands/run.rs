@@ -97,7 +97,7 @@ impl Run {
 
             let project = ProjectContext::load(&path).map_err(|e| format!("config error: {e}"))?;
 
-            let script_bindings = if self.backend.as_ref() == Some(&Backend::Aot) {
+            let script_bindings = if self.backend.as_ref().is_some_and(|x| x == &Backend::Aot) {
                 build_scripts.prepare_for_aot(project.as_ref())?
             } else {
                 build_scripts.prepare_for_project(project.as_ref(), NativeArtifactKind::Dynamic)?

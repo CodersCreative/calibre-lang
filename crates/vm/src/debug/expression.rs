@@ -107,7 +107,7 @@ impl ExprParser {
     fn expect(&mut self, expected: char) -> Result<(), String> {
         self.skip_ws();
 
-        if self.pop() == Some(expected) {
+        if self.pop().is_some_and(|x| x == expected) {
             Ok(())
         } else {
             Err(format!("expected `{expected}`"))
@@ -300,7 +300,9 @@ impl ExprParser {
             self.pos += 1;
         }
 
-        if self.peek() == Some('.') && self.peek_next().is_some_and(|ch| ch.is_ascii_digit()) {
+        if self.peek().is_some_and(|x| x == '.')
+            && self.peek_next().is_some_and(|ch| ch.is_ascii_digit())
+        {
             self.pos += 1;
 
             while self

@@ -209,7 +209,10 @@ impl ProjectContext {
                         if let Ok(paths) = glob::glob(&pattern) {
                             for path in paths.flatten() {
                                 if path.is_file()
-                                    && path.extension().and_then(|x| x.to_str()) == Some("cal")
+                                    && path
+                                        .extension()
+                                        .and_then(|x| x.to_str())
+                                        .is_some_and(|x| x == "cal")
                                 {
                                     auto_paths.push(path);
                                 } else if path.is_dir() {
@@ -339,7 +342,7 @@ fn collect_include_files(dir: impl AsRef<Path>, out: &mut Vec<PathBuf>) {
             collect_include_files(&p, out);
         } else {
             let ext = p.extension().and_then(|x| x.to_str());
-            if ext == Some("calpkg") {
+            if ext.is_some_and(|x| x == "calpkg") {
                 out.push(p);
             }
         }

@@ -29,7 +29,11 @@ pub fn collect_cal_sources(dir: impl AsRef<Path>, out: &mut Vec<PathBuf>) {
             continue;
         }
 
-        if path.extension().and_then(|x| x.to_str()) == Some("cal") {
+        if path
+            .extension()
+            .and_then(|x| x.to_str())
+            .is_some_and(|x| x == "cal")
+        {
             out.push(path);
         }
     }

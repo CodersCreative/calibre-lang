@@ -113,7 +113,7 @@ impl VMTypeInfo {
     pub fn matches_name(&self, name: &str) -> bool {
         self.name == name
             || self.type_key.name().as_str() == name
-            || self.name.rsplit("::").next() == Some(name)
+            || self.name.rsplit("::").next().is_some_and(|x| x == name)
     }
 }
 

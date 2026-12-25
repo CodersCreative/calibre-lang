@@ -460,7 +460,7 @@ impl MiddleEnvironment {
             .map(|(i, ty)| {
                 if matches!(&ty, MirDataType::Struct { identifier, generic_types }
                     if generic_types.is_empty()
-                        && identifier.fully_qualified_path.name == Some(function.generics[i]))
+                        && identifier.fully_qualified_path.name.is_some_and(|x| x == function.generics[i]))
                 {
                     MirDataType::Dynamic
                 } else {

@@ -415,9 +415,12 @@ impl TypeDefPreFormat {
             groups
                 .iter()
                 .position(|(names, _)| {
-                    entries.iter().position(|(_, name, _, _, _)| {
-                        name.to_string() == names.first().map(|s| s.as_str()).unwrap_or("")
-                    }) == Some(default_variant)
+                    entries
+                        .iter()
+                        .position(|(_, name, _, _, _)| {
+                            name.to_string() == names.first().map(|s| s.as_str()).unwrap_or("")
+                        })
+                        .is_some_and(|x| x == default_variant)
                 })
                 .unwrap_or(groups.len())
         } else {

@@ -334,11 +334,11 @@ fn split_template(input: &str) -> Result<(Vec<String>, Vec<String>), String> {
 
     while index < chars.len() {
         match chars[index] {
-            '{' if chars.get(index + 1) == Some(&'{') => {
+            '{' if chars.get(index + 1).is_some_and(|x| x == &'{') => {
                 text.push('{');
                 index += 2;
             }
-            '}' if chars.get(index + 1) == Some(&'}') => {
+            '}' if chars.get(index + 1).is_some_and(|x| x == &'}') => {
                 text.push('}');
                 index += 2;
             }

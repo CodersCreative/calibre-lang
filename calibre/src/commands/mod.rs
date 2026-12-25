@@ -35,18 +35,29 @@ use ustr::Ustr;
 pub(crate) fn find_runtime_static_lib() -> Option<PathBuf> {
     use crate::runtime::DiscoveredRuntime;
 
-    if let Ok(executable) = std::env::current_exe()
+    let adjacent_library = if let Ok(executable) = std::env::current_exe()
         && let Some(directory) = executable.parent()
-        && let Some(library) = crate::runtime::static_lib_in(directory)
     {
-        return Some(library);
-    }
+        crate::runtime::static_lib_in(directory)
+    } else {
+        None
+    };
 
     match DiscoveredRuntime::new(None, None) {
-        Ok(runtime) => runtime.static_lib_path(),
+        Ok(runtime) => {
+            if !runtime.matches_version(env!("CARGO_PKG_VERSION")) {
+                eprintln!(
+                    "calibre-runtime version {} does not match calibre {}; using it as a fallback",
+                    runtime.version,
+                    env!("CARGO_PKG_VERSION")
+                );
+            }
+
+            runtime.static_lib_path().or(adjacent_library)
+        }
         Err(e) => {
             eprintln!("calibre-runtime discovery failed: {e}");
-            None
+            adjacent_library
         }
     }
 }

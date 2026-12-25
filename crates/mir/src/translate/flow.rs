@@ -771,9 +771,9 @@ impl MirLowering for AstContinue {
                         .iter()
                         .rev()
                         .find(|ctx| {
-                            label_text
-                                .as_ref()
-                                .is_some_and(|l| ctx.label.as_deref() == Some(l.as_str()))
+                            label_text.as_ref().is_some_and(|l| {
+                                ctx.label.as_deref().is_some_and(|x| x == l.as_str())
+                            })
                         })
                         .cloned()
                 } else {

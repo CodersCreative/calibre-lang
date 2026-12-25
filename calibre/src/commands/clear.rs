@@ -20,6 +20,7 @@ impl Clear {
             }
 
             let calibre_dir = target.join("calibre");
+
             let mut entries = std::fs::read_dir(target)?
                 .flatten()
                 .map(|e| e.file_name())
@@ -27,7 +28,10 @@ impl Clear {
                 .collect::<Vec<_>>();
 
             let only_calibre = entries.len() == 1
-                && entries.pop().as_deref() == Some(std::ffi::OsStr::new("calibre"));
+                && entries
+                    .pop()
+                    .as_deref()
+                    .is_some_and(|x| x == std::ffi::OsStr::new("calibre"));
 
             if only_calibre {
                 std::fs::remove_dir_all(target)?;

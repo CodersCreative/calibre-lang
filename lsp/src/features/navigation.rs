@@ -375,7 +375,7 @@ impl CalibreLanguageServer {
                     )
                     .ok()
                     .map(|k| k.to_string())
-                    == Some(canonical.to_string())
+                    .is_some_and(|x| x == canonical)
                 {
                     out.push(Location::new(uri.clone(), range));
                 }

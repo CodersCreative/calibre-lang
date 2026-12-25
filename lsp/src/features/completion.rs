@@ -199,7 +199,7 @@ impl CalibreLanguageServer {
                     }
                 }
                 Mode::BlockComment => {
-                    if b == b'*' && next == Some(b'/') {
+                    if b == b'*' && next.is_some_and(|x| x == b'/') {
                         mode = Mode::Normal;
                         i += 2;
                         continue;

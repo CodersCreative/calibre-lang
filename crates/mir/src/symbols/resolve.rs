@@ -528,7 +528,7 @@ impl MiddleEnvironment {
                     .typing
                     .objects
                     .keys()
-                    .find(|k| k.fully_qualified_path.name == Some(ident))
+                    .find(|k| k.fully_qualified_path.name.is_some_and(|x| x == ident))
                 {
                     return Ok(KeyOrAstNode::Key(Key::TypeKey(key.clone())));
                 }
@@ -538,9 +538,10 @@ impl MiddleEnvironment {
                     .generic_type_templates
                     .keys()
                     .find(|ty| match ty {
-                        MirDataType::Struct { identifier, .. } => {
-                            identifier.fully_qualified_path.name == Some(ident)
-                        }
+                        MirDataType::Struct { identifier, .. } => identifier
+                            .fully_qualified_path
+                            .name
+                            .is_some_and(|x| x == ident),
                         _ => false,
                     })
                 {
@@ -600,7 +601,7 @@ impl MiddleEnvironment {
 
         if options.type_resolution {
             for key in self.typing.objects.keys() {
-                if key.fully_qualified_path.name == Some(ident) {
+                if key.fully_qualified_path.name.is_some_and(|x| x == ident) {
                     return Ok(KeyOrAstNode::Key(Key::TypeKey(key.clone())));
                 }
             }

@@ -8,14 +8,14 @@ const ASSET_PREFIX: &str = "calibre-runtime-";
 const METADATA_FILE: &str = "runtime.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Version {
-    major: u64,
-    minor: u64,
-    patch: u64,
+pub struct Version {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
 }
 
 impl Version {
-    fn parse(input: &str) -> Option<Self> {
+    pub fn parse(input: &str) -> Option<Self> {
         let input = input.trim().trim_start_matches('v');
         let mut parts = input.split('.');
 
@@ -41,7 +41,7 @@ impl Version {
         Some(version)
     }
 
-    fn distance(self, other: Self) -> u64 {
+    pub fn distance(self, other: Self) -> u64 {
         self.major
             .abs_diff(other.major)
             .saturating_add(self.minor.abs_diff(other.minor))
@@ -107,17 +107,62 @@ impl DiscoveredRuntime {
         })?;
 
         let cache_root = runtime_cache_root(&target)?;
+        let cached = find_cached(&cache_root, desired);
 
-        if let Some(cached) = find_cached(&cache_root, desired) {
+        Self::resolve(cached, desired, || {
+            SelectedRelease::new(&target, desired)?.download(&target)
+        })
+    }
+
+    pub fn resolve(
+        mut cached: Option<DiscoveredRuntime>,
+        desired: Version,
+        refresh: impl FnOnce() -> Result<DiscoveredRuntime, RuntimeError>,
+    ) -> Result<DiscoveredRuntime, RuntimeError> {
+        if cached
+            .as_ref()
+            .is_some_and(|runtime| Version::parse(&runtime.version).is_some_and(|x| x == desired))
+            && let Some(cached) = cached.take()
+        {
             return Ok(cached);
         }
 
-        let release = SelectedRelease::new(&target, desired)?;
-        release.download(&target)
+        match refresh() {
+            Ok(runtime) if Version::parse(&runtime.version).is_some_and(|x| x == desired) => {
+                Ok(runtime)
+            }
+            Ok(runtime) => match cached {
+                Some(cached) => {
+                    eprintln!(
+                        "downloaded calibre-runtime version {} does not match {}; using version {} as fallback",
+                        runtime.version, desired, cached.version
+                    );
+                    Ok(cached)
+                }
+                None => Ok(runtime),
+            },
+            Err(error) => match cached {
+                Some(runtime) => {
+                    eprintln!(
+                        "calibre-runtime update failed ({error}); using version {} as fallback",
+                        runtime.version
+                    );
+                    Ok(runtime)
+                }
+                None => Err(error),
+            },
+        }
     }
 
     pub fn static_lib_path(&self) -> Option<PathBuf> {
         static_lib_in(&self.directory)
+    }
+
+    pub fn matches_version(&self, version: &str) -> bool {
+        matches!(
+            (Version::parse(&self.version), Version::parse(version)),
+            (Some(runtime), Some(expected)) if runtime == expected
+        )
     }
 }
 

@@ -190,7 +190,10 @@ impl CraneliftTranslation for LirCall {
                 .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
 
             if function.is_some_and(|f| !f.captures.is_empty()) {
-                let value = if translator.current_function.as_ref() == Some(&key)
+                let value = if translator
+                    .current_function
+                    .as_ref()
+                    .is_some_and(|x| x == &key)
                     && let Some(value) = translator.self_env
                 {
                     value

@@ -216,7 +216,11 @@ fn collect_cal_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), Box<dyn
             continue;
         }
 
-        if path.extension().and_then(|x| x.to_str()) == Some("cal") {
+        if path
+            .extension()
+            .and_then(|x| x.to_str())
+            .is_some_and(|x| x == "cal")
+        {
             files.push(path);
         }
     }

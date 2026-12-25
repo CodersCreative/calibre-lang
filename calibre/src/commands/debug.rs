@@ -167,7 +167,10 @@ impl Debug {
 
         while let Some(read) = io.read_message()? {
             if let DapRead::Message(msg) = read
-                && msg.get("type").and_then(Value::as_str) == Some("request")
+                && msg
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .is_some_and(|x| x == "request")
             {
                 seq += 1;
                 let request_seq = msg.get("seq").and_then(Value::as_u64).unwrap_or_default();
@@ -224,8 +227,10 @@ impl Debug {
                                 .and_then(Value::as_array)
                                 .is_some_and(|filters| {
                                     filters.iter().any(|filter| {
-                                        filter.get("filter").and_then(Value::as_str)
-                                            == Some("uncaught")
+                                        filter
+                                            .get("filter")
+                                            .and_then(Value::as_str)
+                                            .is_some_and(|x| x == "uncaught")
                                     })
                                 });
 

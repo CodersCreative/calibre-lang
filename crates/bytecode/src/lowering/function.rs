@@ -432,7 +432,7 @@ impl FunctionLowering {
                         .copied()
                         .flatten();
 
-                    let set_ret = ret_idx == Some(instr_idx);
+                    let set_ret = ret_idx.is_some_and(|x| x == instr_idx);
                     ctx.lower_instr(instr.clone(), assigned, set_ret);
                 }
 
