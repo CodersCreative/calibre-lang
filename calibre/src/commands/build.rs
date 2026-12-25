@@ -7,7 +7,7 @@ use crate::commands::{
     },
 };
 use calibre::CalibreEngine;
-use calibre::building::build_script::BuildScriptManager;
+use calibre::building::build_script::{BuildScriptManager, NativeArtifactKind};
 use calibre::{CalibreArtifacts, PackagedProgramBlob};
 use calibre_frontend::config::ProjectContext;
 use calibre_frontend::paths::resolve_run_targets;
@@ -78,7 +78,8 @@ impl Build {
         for (index, path) in targets.into_iter().enumerate() {
             let contents = fs::read_to_string(&path).await?;
             let project = ProjectContext::load(&path).map_err(|e| format!("config error: {e}"))?;
-            let script_bindings = build_scripts.run_for_project(project.as_ref())?;
+            let script_bindings =
+                build_scripts.prepare_for_project(project.as_ref(), NativeArtifactKind::Static)?;
 
             let mut build = BuildSourceBuilder::default();
             build.path(path);

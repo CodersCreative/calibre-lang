@@ -28,7 +28,7 @@ const expand_build_template := fn(value target source output : str) -> str => {
 	expanded := expanded.replace("{source}", source);
 	expanded := expanded.replace("{output}", output);
 
-	if expanded.contains("{") && expanded.contains("}") =>
+	if expanded.contains("{") || expanded.contains("}") =>
 		panic("unsupported native build placeholder in `" & value & "`");
 
 	return expanded;
@@ -64,6 +64,7 @@ impl ArtifactRecipe {
 				source,
 				output
 			);
+
 			let mut commands : list:<NativeCommand> = [];
 
 			for command in self.commands =>
@@ -73,29 +74,41 @@ impl ArtifactRecipe {
 		};
 };
 
-const artifact_recipe_is_valid :=
-	fn(recipe : ArtifactRecipe, target source : str) -> bool => {
-		if recipe.artifact.is_empty() => return false;
+const prepare_artifact_recipe :=
+	fn(recipe : ArtifactRecipe, target source output : str) -> ArtifactRecipe => {
+		if recipe.artifact.is_empty() =>
+			panic("native artifact path cannot be empty");
+
 		let template := recipe.artifact.replace("\\", "/");
 
-		if template.starts_with("{output}/") = false => return false;
-		if template.ends_with("/") => return false;
-		if template.contains("/../") => return false;
-		if template.ends_with("/..") => return false;
+		if template.starts_with("{output}/") = false =>
+			panic("native artifact path must be below `{output}`");
 
-		let expanded := recipe.expand(target, source, "build-output");
+		if template.ends_with("/") =>
+			panic("native artifact path must name a file");
+
+		if template.contains("/../") || template.ends_with("/..") =>
+			panic("native artifact path cannot escape `{output}`");
+
+		let expanded := recipe.expand(target, source, output);
 		let expanded_path := expanded.artifact.replace("\\", "/");
+		let output_path := output.replace("\\", "/") & "/";
 
-		if expanded_path.starts_with("build-output/") = false => return false;
-		if expanded_path.ends_with("/") => return false;
-		if expanded_path.contains("/../") => return false;
-		if expanded_path.ends_with("/..") => return false;
+		if expanded_path.starts_with(output_path) = false =>
+			panic("expanded native artifact path escapes its output directory");
 
-		for i in len(expanded.commands) => {
-			if expanded.commands[i]!.program.is_empty() => return false;
+		if expanded_path.ends_with("/") =>
+			panic("expanded native artifact path must name a file");
+
+		if expanded_path.contains("/../") || expanded_path.ends_with("/..") =>
+			panic("expanded native artifact path cannot escape its output directory");
+
+		for command in expanded.commands => {
+			if command.program.is_empty() =>
+				panic("native build command program cannot be empty");
 		};
 
-		return true;
+		return expanded;
 	};
 
 impl BuildContext {
@@ -136,29 +149,40 @@ impl BuildContext {
 				};
 			};
 
-			let active_target :=
+			let mut active_target :=
 				try selected_target => panic(
 					"native binding `" & binding.name & "` has no recipe for `" & self.target_triple & "`"
 				);
+
+			let output_dir :=
+				"target/calibre/native/" & self.target_triple & "/" & (len(self.native_bindings) as! str);
 
 			if active_target.dynamic.is_none() && active_target.static.is_none() => panic(
 				"native binding `" & binding.name & "` has no artifact recipe for `" & self.target_triple & "`"
 			);
 
-			if active_target.dynamic.is_none() => {
+			if active_target.dynamic.is_some() => {
 				let dynamic_recipe := try active_target.dynamic =>
 					panic("native binding `" & binding.name & "` has an invalid dynamic recipe");
 
-				if artifact_recipe_is_valid(dynamic_recipe, self.target_triple, binding.source) = false =>
-					panic("native binding `" & binding.name & "` has an invalid dynamic recipe");
+				active_target.dynamic := some(prepare_artifact_recipe(
+					dynamic_recipe,
+					self.target_triple,
+					binding.source,
+					output_dir
+				));
 			};
 
 			if active_target.static.is_some() => {
 				let static_recipe := try active_target.static =>
 					panic("native binding `" & binding.name & "` has an invalid static recipe");
 
-				if artifact_recipe_is_valid(static_recipe, self.target_triple, binding.source) = false =>
-					panic("native binding `" & binding.name & "` has an invalid static recipe");
+				active_target.static := some(prepare_artifact_recipe(
+					static_recipe,
+					self.target_triple,
+					binding.source,
+					output_dir
+				));
 			};
 
 			self.native_bindings.push_back(RegisteredNativeBinding {

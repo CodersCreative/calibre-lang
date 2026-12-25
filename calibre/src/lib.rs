@@ -33,6 +33,21 @@ pub mod python;
 pub enum CalibreError {
     #[error("{0}")]
     Io(#[from] std::io::Error),
+    #[error(
+        "native build command `{program}` for binding `{binding}` could not be started: {source}"
+    )]
+    NativeBuildSpawn {
+        binding: String,
+        program: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("native build command `{program}` for binding `{binding}` failed with {status}")]
+    NativeBuildCommandFailed {
+        binding: String,
+        program: String,
+        status: String,
+    },
     #[error("parse failed ({})", errors.len())]
     Parse {
         path: PathBuf,
@@ -56,6 +71,15 @@ pub enum CalibreError {
     MissingEntryPoint(String),
     #[error("missing package root")]
     MissingPackageRoot,
+}
+
+impl CalibreError {
+    pub fn build_data(binding: &str, message: &str) -> CalibreError {
+        CalibreError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("invalid native build data for `{binding}`: {message}"),
+        ))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -4,7 +4,7 @@ use crate::commands::repl::{Repl, ReplBuilder};
 use crate::commands::utils::{aot_output_name, is_repl_file, package_metadata_from_project};
 use crate::commands::watch::WatchConfig;
 use calibre::CalibreEngine;
-use calibre::building::build_script::BuildScriptManager;
+use calibre::building::build_script::{BuildScriptManager, NativeArtifactKind};
 use calibre::{CalibreArtifacts, PackagedProgramBlob};
 use calibre_bytecode::VMRegistry;
 use calibre_frontend::config::ProjectContext;
@@ -96,7 +96,14 @@ impl Run {
             }
 
             let project = ProjectContext::load(&path).map_err(|e| format!("config error: {e}"))?;
-            let script_bindings = build_scripts.run_for_project(project.as_ref())?;
+
+            let native_artifact = match self.backend.as_ref().unwrap_or(&Backend::Interpreter) {
+                Backend::Aot => NativeArtifactKind::Static,
+                Backend::Interpreter | Backend::Jit => NativeArtifactKind::Dynamic,
+            };
+
+            let script_bindings =
+                build_scripts.prepare_for_project(project.as_ref(), native_artifact)?;
 
             let mut run = RunSourceBuilder::default();
             run.path(path);
