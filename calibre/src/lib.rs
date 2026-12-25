@@ -75,10 +75,13 @@ pub enum CalibreError {
 }
 
 impl CalibreError {
-    pub fn build_data(binding: &str, message: &str) -> CalibreError {
-        CalibreError::Io(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!("invalid native build data for `{binding}`: {message}"),
+    pub fn invalid_data<E: Into<Box<dyn Error + Send + Sync>>>(error: E) -> CalibreError {
+        CalibreError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+    }
+
+    pub fn invalid_build_data(binding: &str, message: &str) -> CalibreError {
+        CalibreError::invalid_data(format!(
+            "invalid native build data for `{binding}`: {message}"
         ))
     }
 }
@@ -90,38 +93,37 @@ pub struct PackagedProgramBlob {
 }
 
 impl PackagedProgramBlob {
+    #[cfg(not(all(feature = "cli", not(target_arch = "wasm32"))))]
+    pub fn load(_project: Option<&ProjectContext>) -> Vec<PackagedProgramBlob> {
+        Vec::new()
+    }
+
+    #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     pub fn load(project: Option<&ProjectContext>) -> Vec<PackagedProgramBlob> {
-        use std::fs::File;
         let Some(project) = project else {
             return Vec::new();
         };
 
+        use crate::building::packaging::CalibrePackaging;
         let include_paths = project.resolve_include_paths();
         let mut included = Vec::new();
 
         for path in include_paths {
-            let Ok(file) = File::open(&path) else {
+            if path.extension().and_then(|extension| extension.to_str()) != Some("calpkg") {
                 continue;
-            };
+            }
 
-            let mut reader = std::io::BufReader::new(file);
-
-            included.push(
-                match bincode_next::serde::decode_from_reader::<PackagedProgramBlob, _, _>(
-                    &mut reader,
-                    bincode_next::config::standard(),
-                ) {
-                    Ok(content) => content,
-                    Err(_) => {
-                        match serde_json::from_reader::<_, PackagedProgramBlob>(&mut reader) {
-                            Ok(content) => content,
-                            Err(_) => {
-                                continue;
-                            }
-                        }
-                    }
-                },
-            );
+            match CalibreEngine::default().try_load_packaged_program(&path) {
+                Ok(Some(package)) => included.push(package),
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::warn!(
+                        path = %path.display(),
+                        %error,
+                        "failed to load package archive"
+                    );
+                }
+            }
         }
 
         included
@@ -360,13 +362,13 @@ impl CalibreEngine {
                 .get("name")
                 .and_then(JsonValue::as_str)
                 .ok_or_else(|| {
-                    CalibreError::build_data("unknown", "missing string field `name`")
+                    CalibreError::invalid_build_data("unknown", "missing string field `name`")
                 })?;
 
             let target = binding
                 .get("selected_target")
                 .and_then(JsonValue::as_object)
-                .ok_or_else(|| CalibreError::build_data(name, "missing selected_target"))?;
+                .ok_or_else(|| CalibreError::invalid_build_data(name, "missing selected_target"))?;
 
             let artifact = target
                 .get("dynamic")
@@ -376,7 +378,7 @@ impl CalibreEngine {
                         .get("artifact")
                         .and_then(JsonValue::as_str)
                         .ok_or_else(|| {
-                            CalibreError::build_data(name, "missing dynamic artifact")
+                            CalibreError::invalid_build_data(name, "missing dynamic artifact")
                         })?;
                     Ok::<String, CalibreError>(
                         project.root.join(artifact).to_string_lossy().into_owned(),
@@ -385,7 +387,7 @@ impl CalibreEngine {
                 .transpose()?;
 
             if libraries.insert(name.to_owned(), artifact).is_some() {
-                return Err(CalibreError::build_data(
+                return Err(CalibreError::invalid_build_data(
                     name,
                     "duplicate native binding name",
                 ));
@@ -407,18 +409,18 @@ impl CalibreEngine {
                 .get("name")
                 .and_then(JsonValue::as_str)
                 .ok_or_else(|| {
-                    CalibreError::build_data("unknown", "missing string field `name`")
+                    CalibreError::invalid_build_data("unknown", "missing string field `name`")
                 })?;
 
             let kind = binding
                 .get("aot_kind")
                 .and_then(JsonValue::as_str)
-                .ok_or_else(|| CalibreError::build_data(name, "missing aot_kind"))?;
+                .ok_or_else(|| CalibreError::invalid_build_data(name, "missing aot_kind"))?;
 
             let artifact = binding
                 .get("aot_artifact")
                 .and_then(JsonValue::as_str)
-                .ok_or_else(|| CalibreError::build_data(name, "missing aot_artifact"))?;
+                .ok_or_else(|| CalibreError::invalid_build_data(name, "missing aot_artifact"))?;
 
             let artifact = PathBuf::from(artifact);
 
@@ -430,11 +432,11 @@ impl CalibreEngine {
                     None
                 }
                 "dynamic" => Some(artifact.to_string_lossy().into_owned()),
-                _ => return Err(CalibreError::build_data(name, "invalid aot_kind")),
+                _ => return Err(CalibreError::invalid_build_data(name, "invalid aot_kind")),
             };
 
             if bindings.insert(name.to_owned(), library).is_some() {
-                return Err(CalibreError::build_data(
+                return Err(CalibreError::invalid_build_data(
                     name,
                     "duplicate native binding name",
                 ));

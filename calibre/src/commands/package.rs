@@ -1,7 +1,7 @@
 use crate::cli::Verbosity;
 use crate::commands::utils::package_metadata_from_project;
 use calibre::PackagedProgramBlob;
-use calibre::building::build_script::BuildScriptManager;
+use calibre::building::build_script::{BuildScriptManager, NativeArtifactKind};
 use calibre::{CalibreEngine, CalibreError, building::packaging::CalibrePackaging};
 use calibre_frontend::config::ProjectContext;
 use calibre_frontend::paths::resolve_run_targets;
@@ -52,6 +52,8 @@ impl Package {
             };
 
             let script_bindings = build_scripts.run_for_project(Some(&project))?;
+            build_scripts.prepare_for_project(Some(&project), NativeArtifactKind::Dynamic)?;
+            build_scripts.prepare_for_project(Some(&project), NativeArtifactKind::Static)?;
 
             let mut package = PackageSourceBuilder::default();
             package.path(path);
@@ -122,8 +124,8 @@ struct PackageSource {
 impl PackageSource {
     async fn execute(self) -> Result<PathBuf, Box<dyn Error>> {
         let mut engine = CalibreEngine::default()
-            .with_vm_config(self.vm_config.clone())
-            .with_source_path(self.path.to_path_buf())
+            .with_vm_config(self.vm_config)
+            .with_source_path(self.path.clone())
             .with_included(self.included)
             .with_build_script_bindings(self.build_script_bindings);
 
@@ -138,9 +140,7 @@ impl PackageSource {
         let output_path = if let Some(custom_path) = self.output_path {
             PathBuf::from(custom_path)
         } else {
-            let package_root = engine
-                .package_root()
-                .ok_or("unable to determine package root")?;
+            let package_root = engine.package_root()?;
 
             let package_name = engine
                 .package_metadata()
@@ -152,23 +152,14 @@ impl PackageSource {
                 .map(|m| m.version.as_str())
                 .unwrap_or("0.0.0");
 
-            let extension = if self.readable { "jcalp" } else { "calp" };
-            package_root.join(format!(
-                "{}-{}.{}",
-                package_name, package_version, extension
-            ))
+            package_root.join(format!("{}-{}.calpkg", package_name, package_version))
         };
 
         if let Some(parent) = output_path.parent() {
             fs::create_dir_all(parent).await?;
         }
 
-        match engine.compile_and_package(
-            self.contents.clone(),
-            output_path.clone(),
-            false,
-            self.readable,
-        ) {
+        match engine.compile_and_package(self.contents, output_path.clone(), false, self.readable) {
             Ok(_) => {
                 if self.verbosity.is_level(&Verbosity::All) {
                     println!("Packaged to: {}", output_path.display());

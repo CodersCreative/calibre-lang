@@ -93,9 +93,9 @@ impl BuildScriptManager {
                 prepare_native_bindings(project, std::slice::from_ref(&binding), kind)?;
                 let artifact = required_string(recipe, "artifact", &name)?.to_owned();
 
-                let object = binding
-                    .as_object_mut()
-                    .ok_or_else(|| CalibreError::build_data(&name, "binding must be an object"))?;
+                let object = binding.as_object_mut().ok_or_else(|| {
+                    CalibreError::invalid_build_data(&name, "binding must be an object")
+                })?;
 
                 object.insert(
                     "aot_artifact".to_owned(),
@@ -125,7 +125,7 @@ fn select_aot_recipe<'a>(
     let target = binding
         .get("selected_target")
         .and_then(JsonValue::as_object)
-        .ok_or_else(|| CalibreError::build_data(binding_name, "missing selected_target"))?;
+        .ok_or_else(|| CalibreError::invalid_build_data(binding_name, "missing selected_target"))?;
 
     let static_recipe = target.get("static").filter(|recipe| recipe.is_object());
     let dynamic_recipe = target.get("dynamic").filter(|recipe| recipe.is_object());
@@ -135,7 +135,7 @@ fn select_aot_recipe<'a>(
         .and_then(JsonValue::as_object)
         .and_then(|policy| policy.keys().next().map(String::as_str))
         .or_else(|| binding.get("aot_policy").and_then(JsonValue::as_str))
-        .ok_or_else(|| CalibreError::build_data(binding_name, "missing aot_policy"))?;
+        .ok_or_else(|| CalibreError::invalid_build_data(binding_name, "missing aot_policy"))?;
 
     let selected = match policy {
         "PreferStatic" => static_recipe
@@ -146,11 +146,16 @@ fn select_aot_recipe<'a>(
             .or_else(|| static_recipe.map(|recipe| (NativeArtifactKind::Static, recipe))),
         "StaticOnly" => static_recipe.map(|recipe| (NativeArtifactKind::Static, recipe)),
         "DynamicOnly" => dynamic_recipe.map(|recipe| (NativeArtifactKind::Dynamic, recipe)),
-        _ => return Err(CalibreError::build_data(binding_name, "unknown aot_policy")),
+        _ => {
+            return Err(CalibreError::invalid_build_data(
+                binding_name,
+                "unknown aot_policy",
+            ));
+        }
     };
 
     selected.ok_or_else(|| {
-        CalibreError::build_data(
+        CalibreError::invalid_build_data(
             binding_name,
             &format!("no artifact recipe is available for aot_policy `{policy}`"),
         )
@@ -168,7 +173,9 @@ fn prepare_native_bindings(
         let selected_target = binding
             .get("selected_target")
             .and_then(JsonValue::as_object)
-            .ok_or_else(|| CalibreError::build_data(&binding_name, "missing selected_target"))?;
+            .ok_or_else(|| {
+                CalibreError::invalid_build_data(&binding_name, "missing selected_target")
+            })?;
 
         let Some(recipe) = selected_target
             .get(kind.field_name())
@@ -184,12 +191,12 @@ fn prepare_native_bindings(
         let commands = recipe
             .get("commands")
             .and_then(JsonValue::as_array)
-            .ok_or_else(|| CalibreError::build_data(&binding_name, "missing command list"))?
+            .ok_or_else(|| CalibreError::invalid_build_data(&binding_name, "missing command list"))?
             .clone();
 
         if commands.is_empty() {
             if !artifact.is_file() {
-                return Err(CalibreError::build_data(
+                return Err(CalibreError::invalid_build_data(
                     &binding_name,
                     &format!(
                         "selected {} artifact is missing: {}",
@@ -225,14 +232,17 @@ fn prepare_native_bindings(
                 .get("args")
                 .and_then(JsonValue::as_array)
                 .ok_or_else(|| {
-                    CalibreError::build_data(&binding_name, "missing command arguments")
+                    CalibreError::invalid_build_data(&binding_name, "missing command arguments")
                 })?;
 
             let args = args
                 .iter()
                 .map(|arg| {
                     let arg = arg.as_str().ok_or_else(|| {
-                        CalibreError::build_data(&binding_name, "command arguments must be strings")
+                        CalibreError::invalid_build_data(
+                            &binding_name,
+                            "command arguments must be strings",
+                        )
                     })?;
 
                     Ok(arg.to_string())
@@ -243,7 +253,7 @@ fn prepare_native_bindings(
         }
 
         if !artifact.is_file() {
-            return Err(CalibreError::build_data(
+            return Err(CalibreError::invalid_build_data(
                 &binding_name,
                 &format!(
                     "selected {} artifact is missing after source build: {}; {}",
@@ -387,10 +397,9 @@ fn required_string<'a>(
     key: &str,
     binding: &str,
 ) -> Result<&'a str, CalibreError> {
-    value
-        .get(key)
-        .and_then(JsonValue::as_str)
-        .ok_or_else(|| CalibreError::build_data(binding, &format!("missing string field `{key}`")))
+    value.get(key).and_then(JsonValue::as_str).ok_or_else(|| {
+        CalibreError::invalid_build_data(binding, &format!("missing string field `{key}`"))
+    })
 }
 
 pub fn run_project_build_script(project: &ProjectContext) -> Result<Vec<JsonValue>, CalibreError> {

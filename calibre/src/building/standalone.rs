@@ -18,18 +18,23 @@ use ustr::Ustr;
 #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
 use std::fs::{self, File};
 
-const CACHE_FORMAT_VERSION: &str = "0.1.3";
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CachedProgramBlob {
     entry_name: VariableKey,
     mappings: Vec<VariableKey>,
     lir_registry: LirRegistry,
     registry: VMRegistry,
-    init_functions: Option<Vec<(i32, VariableKey)>>,
-    fin_functions: Option<Vec<(i32, VariableKey)>>,
-    testing: Option<Testing>,
-    dep_hashes: Option<Vec<(PathBuf, String)>>,
+    init_functions: Vec<(i32, VariableKey)>,
+    fin_functions: Vec<(i32, VariableKey)>,
+    testing: Testing,
+    dep_hashes: Vec<(PathBuf, String)>,
+}
+
+#[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
+fn cache_file_path(root: &Path, key: blake3::Hash, readable: bool) -> PathBuf {
+    let extension = if readable { "jcalb" } else { "calb" };
+    root.join(env!("CARGO_PKG_VERSION"))
+        .join(format!("{}.{}", key.to_hex(), extension))
 }
 
 pub trait CalibreStandalone {
@@ -45,7 +50,7 @@ pub trait CalibreStandalone {
 
     fn stdlib_cache_tag() -> String;
 
-    fn cache_key(&self, full_source: &str) -> blake3::Hash;
+    fn cache_key(&self, full_source: &str) -> Result<blake3::Hash, CalibreError>;
 
     fn cache_root(&self) -> Option<PathBuf>;
 
@@ -210,7 +215,7 @@ impl CalibreStandalone for CalibreEngine {
         "wasm-stdlib-tag".to_string()
     }
 
-    fn cache_key(&self, full_source: &str) -> blake3::Hash {
+    fn cache_key(&self, full_source: &str) -> Result<blake3::Hash, CalibreError> {
         let path = self
             .source_path
             .as_ref()
@@ -243,17 +248,16 @@ impl CalibreStandalone for CalibreEngine {
             for manifest in &self.included {
                 let serialized =
                     bincode_next::serde::encode_to_vec(manifest, bincode_next::config::standard())
-                        .unwrap_or_default();
+                        .map_err(CalibreError::invalid_data)?;
                 hasher.update(&serialized);
             }
 
             hasher.finalize().to_hex().to_string()
         };
 
-        blake3::hash(
+        Ok(blake3::hash(
             format!(
-                "{}:{}:{}:{}:{}:{}:{}:{}",
-                CACHE_FORMAT_VERSION,
+                "{}:{}:{}:{}:{}:{}:{}",
                 env!("CARGO_PKG_VERSION"),
                 self.entry_name,
                 path,
@@ -263,7 +267,7 @@ impl CalibreStandalone for CalibreEngine {
                 full_source
             )
             .as_bytes(),
-        )
+        ))
     }
 
     #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
@@ -302,11 +306,7 @@ impl CalibreStandalone for CalibreEngine {
             return Ok(None);
         };
 
-        let key = self.cache_key(full_source);
-        let extension = if readable { "jcalb" } else { "calb" };
-        let path =
-            root.join(env!("CARGO_PKG_VERSION"))
-                .join(format!("{}.{}", key.to_hex(), extension));
+        let path = cache_file_path(&root, self.cache_key(full_source)?, readable);
 
         let file = match File::open(&path) {
             Ok(file) => file,
@@ -316,23 +316,21 @@ impl CalibreStandalone for CalibreEngine {
 
         let mut reader = std::io::BufReader::new(file);
 
-        if readable {
-            match serde_json::from_reader::<_, CachedProgramBlob>(&mut reader) {
-                Ok(cache) => return Ok(Some(cache)),
-                Err(_) => {
-                    let _ = fs::remove_file(&path);
-                    return Ok(None);
-                }
-            }
-        }
+        let cache = if readable {
+            serde_json::from_reader::<_, CachedProgramBlob>(&mut reader)
+                .map_err(CalibreError::invalid_data)
+        } else {
+            bincode_next::serde::decode_from_reader::<CachedProgramBlob, _, _>(
+                &mut reader,
+                bincode_next::config::standard(),
+            )
+            .map_err(CalibreError::invalid_data)
+        };
 
-        match bincode_next::serde::decode_from_reader::<CachedProgramBlob, _, _>(
-            &mut reader,
-            bincode_next::config::standard(),
-        ) {
+        match cache {
             Ok(cache) => Ok(Some(cache)),
             Err(_) => {
-                let _ = fs::remove_file(&path);
+                fs::remove_file(path)?;
                 Ok(None)
             }
         }
@@ -361,11 +359,8 @@ impl CalibreStandalone for CalibreEngine {
             return Ok(());
         };
 
-        let key = self.cache_key(full_source);
-        let dir = root.join(env!("CARGO_PKG_VERSION"));
-        fs::create_dir_all(&dir)?;
-        let extension = if readable { "jcalb" } else { "calb" };
-        let path = dir.join(format!("{}.{}", key.to_hex(), extension));
+        let path = cache_file_path(&root, self.cache_key(full_source)?, readable);
+        fs::create_dir_all(root.join(env!("CARGO_PKG_VERSION")))?;
         let file = File::create(path)?;
 
         let mut writer = std::io::BufWriter::new(file);
@@ -373,36 +368,33 @@ impl CalibreStandalone for CalibreEngine {
         let dep_hashes = artifacts
             .deps
             .iter()
-            .filter_map(|path| {
-                fs::read(path)
-                    .ok()
-                    .map(|contents| (path.clone(), blake3::hash(&contents).to_hex().to_string()))
+            .map(|path| {
+                let contents = fs::read(path)?;
+                Ok((path.clone(), blake3::hash(&contents).to_hex().to_string()))
             })
-            .collect();
+            .collect::<Result<Vec<_>, std::io::Error>>()?;
 
         let cache = CachedProgramBlob {
             entry_name: artifacts.entry_name.clone(),
             mappings: artifacts.mappings.clone(),
             lir_registry: artifacts.lir.data.clone(),
             registry: VMRegistry::from(artifacts.lir.data.clone()),
-            init_functions: Some(artifacts.init_functions.clone()),
-            fin_functions: Some(artifacts.fin_functions.clone()),
-            testing: Some(artifacts.testing.clone()),
-            dep_hashes: Some(dep_hashes),
+            init_functions: artifacts.init_functions.clone(),
+            fin_functions: artifacts.fin_functions.clone(),
+            testing: artifacts.testing.clone(),
+            dep_hashes,
         };
 
         if readable {
             serde_json::to_writer_pretty(&mut writer, &cache)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
-                .map_err(CalibreError::Io)?;
+                .map_err(CalibreError::invalid_data)?;
         } else {
             bincode_next::serde::encode_into_std_write(
                 &cache,
                 &mut writer,
                 bincode_next::config::standard(),
             )
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
-            .map_err(CalibreError::Io)?;
+            .map_err(CalibreError::invalid_data)?;
         }
         Ok(())
     }
@@ -440,18 +432,9 @@ impl CalibreStandalone for CalibreEngine {
                 cached.lir_registry = cached.lir_registry.eliminate_dead_code(
                     cached
                         .init_functions
-                        .clone()
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|x| x.1)
-                        .chain(
-                            cached
-                                .fin_functions
-                                .clone()
-                                .unwrap_or_default()
-                                .into_iter()
-                                .map(|x| x.1),
-                        )
+                        .iter()
+                        .map(|x| x.1.clone())
+                        .chain(cached.fin_functions.iter().map(|x| x.1.clone()))
                         .collect(),
                     include_tests,
                 );
@@ -465,12 +448,11 @@ impl CalibreStandalone for CalibreEngine {
                 lir: Timed::from(cached.lir_registry),
                 mappings: cached.mappings,
                 entry_name: cached.entry_name,
-                init_functions: cached.init_functions.unwrap_or_default(),
-                fin_functions: cached.fin_functions.unwrap_or_default(),
-                testing: cached.testing.unwrap_or_default(),
+                init_functions: cached.init_functions,
+                fin_functions: cached.fin_functions,
+                testing: cached.testing,
                 deps: cached
                     .dep_hashes
-                    .unwrap_or_default()
                     .into_iter()
                     .map(|(path, _)| path)
                     .collect(),
@@ -647,11 +629,7 @@ impl CalibreStandalone for CalibreEngine {
 impl CalibreEngine {
     #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
     fn deps_unchanged(&self, cached: &CachedProgramBlob) -> bool {
-        let Some(dep_hashes) = &cached.dep_hashes else {
-            return true;
-        };
-
-        dep_hashes.iter().all(|(path, expected)| {
+        cached.dep_hashes.iter().all(|(path, expected)| {
             fs::read(path)
                 .map(|contents| blake3::hash(&contents).to_hex().to_string() == *expected)
                 .unwrap_or(false)

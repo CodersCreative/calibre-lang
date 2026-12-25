@@ -339,7 +339,7 @@ fn collect_include_files(dir: impl AsRef<Path>, out: &mut Vec<PathBuf>) {
             collect_include_files(&p, out);
         } else {
             let ext = p.extension().and_then(|x| x.to_str());
-            if ext == Some("calp") || ext == Some("jcalp") {
+            if ext == Some("calpkg") {
                 out.push(p);
             }
         }
