@@ -8,10 +8,10 @@ use calibre_mir::{
 };
 use calibre_parser::{ParserError, ast::nodes::AstNode};
 use calibre_vm::{VM, config::VMConfig, error::RuntimeError, value::RuntimeValue};
+use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::{
-    collections::HashMap,
     error::Error,
     fmt::Debug,
     path::{Path, PathBuf},
@@ -343,9 +343,9 @@ impl CalibreEngine {
     pub fn configured_native_libraries(
         &self,
         source_path: &Path,
-    ) -> Result<HashMap<String, Option<String>>, CalibreError> {
+    ) -> Result<FxHashMap<String, Option<String>>, CalibreError> {
         if self.build_script_bindings.is_empty() {
-            return Ok(HashMap::new());
+            return Ok(FxHashMap::default());
         }
 
         let project = ProjectContext::load(source_path).map_err(|error| {
@@ -353,7 +353,7 @@ impl CalibreEngine {
         })?;
 
         let project = project.ok_or(CalibreError::MissingPackageRoot)?;
-        let mut libraries = HashMap::new();
+        let mut libraries = FxHashMap::default();
 
         for binding in &self.build_script_bindings {
             let name = binding
@@ -362,10 +362,12 @@ impl CalibreEngine {
                 .ok_or_else(|| {
                     CalibreError::build_data("unknown", "missing string field `name`")
                 })?;
+
             let target = binding
                 .get("selected_target")
                 .and_then(JsonValue::as_object)
                 .ok_or_else(|| CalibreError::build_data(name, "missing selected_target"))?;
+
             let artifact = target
                 .get("dynamic")
                 .filter(|value| !value.is_null())

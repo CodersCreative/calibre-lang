@@ -937,6 +937,7 @@ impl JitCompiler {
         args: Vec<String>,
         source_dir: Option<String>,
         config: CraneliftConfig,
+        bindings: FxHashMap<String, Option<String>>,
     ) -> Result<Self, Box<dyn Error>> {
         let isa = create_target_isa()?;
         let mut builder =
@@ -972,6 +973,8 @@ impl JitCompiler {
             *x = args;
         }
 
+        calibre_runtime::native::env::set_native_library_bindings(bindings)?;
+
         data.compile(&mut module, init_functions, fin_functions)?;
 
         module.finalize_definitions()?;
@@ -999,6 +1002,7 @@ impl AotCompiler {
         fin_functions: Vec<(i32, VariableKey)>,
         source_dir: Option<String>,
         config: CraneliftConfig,
+        _bindings: FxHashMap<String, Option<String>>,
     ) -> Result<Self, Box<dyn Error>> {
         let isa = create_target_isa()?;
 

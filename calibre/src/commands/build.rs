@@ -212,6 +212,7 @@ impl BuildSource {
         {
             use crate::commands::find_runtime_static_lib;
             use calibre_cranelift::AotCompiler;
+            use rustc_hash::FxHashMap;
 
             let aot = AotCompiler::new(
                 &artifacts.entry_name.to_string(),
@@ -225,6 +226,7 @@ impl BuildSource {
                     max_per_thread: self.vm_config.async_max_per_thread,
                     stack_size: self.vm_config.thread_stack_size,
                 },
+                FxHashMap::default(),
             )?;
 
             let obj = aot.finish()?;

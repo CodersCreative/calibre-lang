@@ -11,9 +11,9 @@ use calibre_vm::{
     },
 };
 use derive_builder::Builder;
+use rustc_hash::FxHashMap;
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
     error::Error,
     io::{BufRead, BufReader, Read, Write},
     path::PathBuf,
@@ -144,7 +144,7 @@ impl Debug {
             })?;
 
         // dap seq -> (request id, command)
-        let mut pending: HashMap<u64, (u64, String)> = HashMap::new();
+        let mut pending: FxHashMap<u64, (u64, String)> = FxHashMap::default();
         let mut seq = 0;
         let mut initialized = false;
 

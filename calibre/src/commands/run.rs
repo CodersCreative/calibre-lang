@@ -272,7 +272,8 @@ impl RunSource {
             vm_config.clone(),
         );
 
-        vm.set_native_library_bindings(engine.configured_native_libraries(&self.path)?);
+        let native_library_bindings = engine.configured_native_libraries(&self.path)?;
+        vm.set_native_library_bindings(native_library_bindings.clone());
         vm.set_source_file_override(&self.path);
 
         vm.set_program_args(
@@ -315,6 +316,7 @@ impl RunSource {
                         .parent()
                         .map(|dir| dir.to_string_lossy().to_string()),
                     config,
+                    native_library_bindings.clone(),
                 )?;
 
                 if self.time {
@@ -366,6 +368,7 @@ impl RunSource {
                         max_per_thread: vm_config.async_max_per_thread,
                         stack_size: vm_config.thread_stack_size,
                     },
+                    native_library_bindings.clone(),
                 )?;
 
                 let obj = aot.finish()?;

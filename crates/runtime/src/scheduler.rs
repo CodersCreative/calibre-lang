@@ -70,7 +70,7 @@ mod imp {
         BlockResult, TaskArgs, note_task_finished, note_task_spawned, run_task, stack_size,
     };
     use may::coroutine::{self, Coroutine};
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, LazyLock, MutexGuard};
     use std::time::Duration;
@@ -82,12 +82,12 @@ mod imp {
         woken: Arc<AtomicBool>,
     }
 
-    static WAITERS: LazyLock<Mutex<HashMap<usize, Vec<Waiter>>>> =
-        LazyLock::new(|| Mutex::new(HashMap::new()));
+    static WAITERS: LazyLock<Mutex<FxHashMap<usize, Vec<Waiter>>>> =
+        LazyLock::new(|| Mutex::new(FxHashMap::default()));
 
     static WAITER_COUNTER: AtomicUsize = AtomicUsize::new(1);
 
-    fn lock_waiters() -> MutexGuard<'static, HashMap<usize, Vec<Waiter>>> {
+    fn lock_waiters() -> MutexGuard<'static, FxHashMap<usize, Vec<Waiter>>> {
         WAITERS.lock().unwrap_or_else(|e| e.into_inner())
     }
 

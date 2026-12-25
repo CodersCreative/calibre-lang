@@ -2,6 +2,7 @@ use crate::values::{
     Value, aggregate::GcAggregate, enums::calibre_option_none, host::GcHost, list::GcList,
     string::GcString,
 };
+use rustc_hash::FxHashMap;
 use std::{env, path::PathBuf, sync::LazyLock};
 use wasm_sync::Mutex;
 
@@ -9,6 +10,18 @@ pub static PROGRAM_ARGS: LazyLock<Mutex<Vec<String>>> =
     LazyLock::new(|| Mutex::new(env::args().skip(1).collect()));
 
 pub static SOURCE_DIR: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
+
+pub static NATIVE_LIBRARY_BINDINGS: LazyLock<Mutex<FxHashMap<String, Option<String>>>> =
+    LazyLock::new(|| Mutex::new(FxHashMap::default()));
+
+pub fn set_native_library_bindings(
+    bindings: FxHashMap<String, Option<String>>,
+) -> Result<(), String> {
+    *NATIVE_LIBRARY_BINDINGS
+        .lock()
+        .map_err(|error| format!("native library bindings lock poisoned: {error}"))? = bindings;
+    Ok(())
+}
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_env_get_all() -> *mut GcList {

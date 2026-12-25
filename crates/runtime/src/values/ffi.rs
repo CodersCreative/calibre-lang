@@ -10,8 +10,8 @@ use libffi::{
     middle::{Arg, Cif, Type},
 };
 use libloading::Library;
+use rustc_hash::FxHashMap;
 use std::{
-    collections::HashMap,
     ffi::{CStr, CString, c_char},
     os::raw::c_void,
     sync::{LazyLock, Mutex},
@@ -58,12 +58,25 @@ impl From<FFI> for Type {
     }
 }
 
-static SYMBOLS: LazyLock<Mutex<HashMap<(String, String), usize>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static SYMBOLS: LazyLock<Mutex<FxHashMap<(String, String), usize>>> =
+    LazyLock::new(|| Mutex::new(FxHashMap::default()));
 
 static LIBRARIES: LazyLock<Mutex<Vec<Library>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
-fn library_candidates(library: &str) -> Vec<String> {
+fn library_candidates(library: &str) -> Result<Vec<String>, String> {
+    if let Some(artifact) = crate::native::env::NATIVE_LIBRARY_BINDINGS
+        .lock()
+        .map_err(|error| format!("native library bindings lock poisoned: {error}"))?
+        .get(library)
+    {
+        return artifact
+            .as_ref()
+            .map(|path| vec![path.clone()])
+            .ok_or_else(|| {
+                format!("native binding `{library}` has no dynamic artifact for this target")
+            });
+    }
+
     let has_path = library.contains('/') || library.contains('\\');
     let lower = library.to_ascii_lowercase();
     let has_ext = lower.ends_with(".so") || lower.ends_with(".dylib") || lower.ends_with(".dll");
@@ -132,7 +145,7 @@ fn library_candidates(library: &str) -> Vec<String> {
     }
 
     out.extend(base_candidates);
-    out
+    Ok(out)
 }
 
 fn resolve_symbol(library: &str, symbol: &str) -> Result<usize, String> {
@@ -140,15 +153,15 @@ fn resolve_symbol(library: &str, symbol: &str) -> Result<usize, String> {
         .lock()
         .map_err(|_| "ffi cache poisoned".to_string())?;
 
-    let key = (library.to_string(), symbol.to_string());
-    if let Some(ptr) = symbols.get(&key) {
-        return Ok(*ptr);
-    }
-
     let mut last_err = String::new();
     let mut resolved = None;
 
-    for candidate in library_candidates(library) {
+    for candidate in library_candidates(library)? {
+        let key = (candidate.clone(), symbol.to_string());
+        if let Some(ptr) = symbols.get(&key) {
+            return Ok(*ptr);
+        }
+
         match unsafe { Library::new(&candidate) } {
             Ok(lib) => {
                 let name = match CString::new(symbol) {
@@ -158,11 +171,12 @@ fn resolve_symbol(library: &str, symbol: &str) -> Result<usize, String> {
 
                 match unsafe { lib.get::<*const c_void>(name.as_c_str()) } {
                     Ok(sym) => {
-                        resolved = Some(*sym as usize);
+                        resolved = Some((candidate, *sym as usize));
 
-                        if let Ok(mut libs) = LIBRARIES.lock() {
-                            libs.push(lib);
-                        }
+                        LIBRARIES
+                            .lock()
+                            .map_err(|error| format!("library handles lock poisoned: {error}"))?
+                            .push(lib);
 
                         break;
                     }
@@ -173,11 +187,11 @@ fn resolve_symbol(library: &str, symbol: &str) -> Result<usize, String> {
         }
     }
 
-    let Some(ptr) = resolved else {
+    let Some((candidate, ptr)) = resolved else {
         return Err(format!("failed to load library {} ({})", library, last_err));
     };
 
-    symbols.insert(key, ptr);
+    symbols.insert((candidate, symbol.to_string()), ptr);
     Ok(ptr)
 }
 
@@ -364,7 +378,10 @@ pub extern "C" fn calibre_ffi_call(
 
     let ptr = match resolve_symbol(&library, &symbol) {
         Ok(ptr) => ptr,
-        Err(_) => return 0,
+        Err(error) => {
+            eprintln!("FFI call failed: {error}");
+            return 0;
+        }
     };
 
     let mut slots: Vec<Box<FfiSlot>> = Vec::with_capacity(param_count.cast_unsigned() as usize);
@@ -582,4 +599,81 @@ pub extern "C" fn calibre_ffi_call(
     };
 
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn configured_library_uses_only_its_declared_artifact() {
+        let binding = "calibre_test_configured_binding";
+        crate::native::env::NATIVE_LIBRARY_BINDINGS
+            .lock()
+            .unwrap()
+            .insert(
+                binding.to_owned(),
+                Some("/project/native/test.so".to_owned()),
+            );
+
+        assert_eq!(
+            library_candidates(binding).unwrap(),
+            vec!["/project/native/test.so".to_owned()]
+        );
+
+        crate::native::env::NATIVE_LIBRARY_BINDINGS
+            .lock()
+            .unwrap()
+            .remove(binding);
+    }
+
+    #[test]
+    fn known_binding_without_dynamic_artifact_does_not_use_system_discovery() {
+        let binding = "calibre_test_static_only_binding";
+        crate::native::env::NATIVE_LIBRARY_BINDINGS
+            .lock()
+            .unwrap()
+            .insert(binding.to_owned(), None);
+
+        let error = library_candidates(binding).unwrap_err();
+        assert!(error.contains("has no dynamic artifact for this target"));
+
+        crate::native::env::NATIVE_LIBRARY_BINDINGS
+            .lock()
+            .unwrap()
+            .remove(binding);
+    }
+
+    #[test]
+    fn unbound_names_keep_existing_library_discovery() {
+        assert!(
+            !library_candidates("calibre_unbound_test_library")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn configured_library_loads_symbol_and_retains_its_handle() {
+        let candidate = library_candidates("c")
+            .unwrap()
+            .into_iter()
+            .find(|candidate| unsafe { Library::new(candidate).is_ok() })
+            .expect("the host C runtime should be dynamically loadable");
+        let binding = "calibre_test_loadable_binding";
+        crate::native::env::NATIVE_LIBRARY_BINDINGS
+            .lock()
+            .unwrap()
+            .insert(binding.to_owned(), Some(candidate));
+
+        let handles_before = LIBRARIES.lock().unwrap().len();
+        let symbol = resolve_symbol(binding, "malloc").unwrap();
+        assert_ne!(symbol, 0);
+        assert!(LIBRARIES.lock().unwrap().len() > handles_before);
+
+        crate::native::env::NATIVE_LIBRARY_BINDINGS
+            .lock()
+            .unwrap()
+            .remove(binding);
+    }
 }

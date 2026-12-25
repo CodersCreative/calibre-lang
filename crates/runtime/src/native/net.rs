@@ -1,10 +1,10 @@
 use crate::values::list::GcList;
 use crate::values::{Value, aggregate::GcAggregate, host::GcHost, string::GcString};
+use rustc_hash::FxHashMap;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::server::ServerConfig;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConnection, StreamOwned};
-use std::collections::HashMap;
 use std::fmt::Debug;
 use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
@@ -14,9 +14,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use wasm_sync::Mutex;
 
-fn port_redirects() -> &'static Mutex<HashMap<String, isize>> {
-    static REDIRECTS: OnceLock<Mutex<HashMap<String, isize>>> = OnceLock::new();
-    REDIRECTS.get_or_init(|| Mutex::new(HashMap::new()))
+fn port_redirects() -> &'static Mutex<FxHashMap<String, isize>> {
+    static REDIRECTS: OnceLock<Mutex<FxHashMap<String, isize>>> = OnceLock::new();
+    REDIRECTS.get_or_init(|| Mutex::new(FxHashMap::default()))
 }
 
 fn key_for(host: &str, port: isize) -> String {

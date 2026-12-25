@@ -12,8 +12,9 @@ use calibre_backend::{
     tags::{json_tag_name, sql_tag_name},
     type_expr::{TypeExpr, TypeExprKind},
 };
+use rustc_hash::FxHashMap;
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::VecDeque,
     sync::{
         LazyLock,
         atomic::{AtomicUsize, Ordering},
@@ -112,8 +113,8 @@ impl<'a> From<&'a TypeExpr> for TargetType {
     }
 }
 
-static PTR_HEAP: LazyLock<Mutex<HashMap<usize, (ValueTag, i64)>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static PTR_HEAP: LazyLock<Mutex<FxHashMap<usize, (ValueTag, i64)>>> =
+    LazyLock::new(|| Mutex::new(FxHashMap::default()));
 
 static PTR_ID: AtomicUsize = AtomicUsize::new(1);
 
