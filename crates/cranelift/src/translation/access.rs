@@ -102,6 +102,20 @@ impl CraneliftTranslation for LirMember {
 
                 false
             }
+            MirDataType::Ptr(inner) if member == "next" || member == "0" => {
+                let pointer =
+                    translator.unwrap_ref_value(base.clone(), &MirDataType::Ptr(inner.clone()))?;
+
+                let result = translator.runtime_call("calibre_ptr_get", &[pointer.value])?;
+                if inner.is_dyn() {
+                    return Ok(CompiledValue::new(result, (**inner).clone()));
+                }
+
+                let result = translator.runtime_call("calibre_dyn_unbox", &[result])?;
+                let result = translator.convert_from_i64(result, inner);
+
+                return Ok(CompiledValue::new(result, (**inner).clone()));
+            }
             MirDataType::Option(x) => {
                 data_type = Some(MirDataType::Mut(x.clone()));
 

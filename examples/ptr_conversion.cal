@@ -1,17 +1,34 @@
 const main := fn => {
 	let value := 42;
+	let zero_pointer := 0 as! ptr:<int>;
+
+	if zero_pointer.next != 0 =>
+		panic("zero pointer cast did not preserve its value");
+	if (zero_pointer as! int) != 0 =>
+		panic("zero pointer cast could not be converted back");
 
 	let p := value as ptr:<int>;
 	print(p);
+
 	match p {
-		.Ok : let val => print(try val as int => emit 0),
+		.Ok : let val => {
+			if val.next != value =>
+				panic("pointer member read returned the wrong value");
+			print(try val as int => emit 0);
+		},
 		.Err : let msg => print("err: " & msg)
 	};
 
 	let any := value as ptr:<dyn>;
 	print(any);
+
 	match any {
-		.Ok : let val => print(try val as int => emit 0),
+		.Ok : let val => {
+			if (val.next as! int) != value =>
+				panic("dynamic pointer member read returned the wrong value");
+
+			print(try val as int => emit 0);
+		},
 		.Err : let msg => print("err: " & msg)
 	};
 };

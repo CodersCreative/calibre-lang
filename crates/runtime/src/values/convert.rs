@@ -122,6 +122,15 @@ pub(crate) fn ptr_heap_get(id: usize) -> Option<(ValueTag, i64)> {
     PTR_HEAP.lock().ok()?.get(&id).copied()
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_ptr_get(id: usize) -> i64 {
+    let value = ptr_heap_get(id)
+        .map(|(tag, payload)| Value::from_tag(tag, payload))
+        .unwrap_or(Value::Null);
+
+    i64::from(value.dyn_value())
+}
+
 impl Value {
     fn cannot_convert(&self, target: &TargetType) -> String {
         format!("Cannot convert {self} to {target:?}")

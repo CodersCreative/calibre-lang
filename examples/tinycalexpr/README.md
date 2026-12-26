@@ -19,8 +19,10 @@ cargo run -p calibre -- run --backend aot
 
 Each prints `25`, `5`, and approximately `62.83185307179586`.
 
-`BuildContext.default()` selects the exact host target triple. A binding must
-declare a recipe for that triple. The first two
+`BuildContext.default()` selects a recipe matching the host target triple.
+Targets may use an exact triple or the selectors `android`, `linux`, `macos`, `windows`,
+`unix`, and `*`. The most specific match wins: exact triple, Android, Linux or
+macOS, Unix, then `*`. A binding must declare at least one matching recipe. The first two
 commands prepare the dynamic recipe. AOT follows `NativeAotPolicy`: the sample's
 `PreferStatic` uses its static recipe and uses the dynamic recipe only if no
 static recipe is declared. A build or link failure for a selected recipe is an

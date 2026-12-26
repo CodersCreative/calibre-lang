@@ -166,8 +166,9 @@ impl<N> float:<N> {
 
 		return out;
 	};
-}; // Component-wise arithmetic
+};
 
+// Component-wise arithmetic
 @overload("+") fn<N>(a b : int:<N>) -> int:<N> => {
 	let mut out := a;
 	for i in len(a) => out[i] := a[i]! + b[i]!;
@@ -277,8 +278,9 @@ impl<R, C> float:<R, C> {
 
 		return total;
 	};
-}; // Matrix multiplication
+};
 
+// Matrix multiplication
 @overload("*") fn<R, K, C>(a : int:<R, K>, b : int:<K, C>) -> int:<R, C> => matmul(a, b);
 
 // Matrix multiplication

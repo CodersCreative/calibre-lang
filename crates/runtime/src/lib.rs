@@ -83,6 +83,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: values::calibre_dyn_unbox as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_ptr_get",
+            ptr: values::convert::calibre_ptr_get as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_set_ref",
             ptr: values::calibre_set_ref as *const u8,
         },

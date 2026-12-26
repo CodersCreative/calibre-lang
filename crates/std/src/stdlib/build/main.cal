@@ -23,6 +23,47 @@ type RegisteredNativeBinding := struct {
 
 type BuildContext := struct { target_triple : str, native_bindings : list:<RegisteredNativeBinding> };
 
+const target_specificity :=
+	fn(
+		selector : str,
+		target : str
+	) -> int => {
+		if selector = target => return 100;
+		if selector = "*" => return 10;
+
+		let mut is_android := false;
+		let mut is_linux := false;
+		let mut is_macos := false;
+		let mut is_unix := false;
+		let mut is_windows := false;
+
+		for part in target.split("-") => {
+			if part = "android" => is_android := true;
+
+			if part = "linux" => {
+				is_linux := true;
+				is_unix := true;
+			};
+
+			if part = "windows" => is_windows := true;
+
+			if part = "darwin" || part = "macos" || part.starts_with("macosx") => {
+				is_macos := true;
+				is_unix := true;
+			};
+
+			if part = "freebsd" || part = "netbsd" || part = "openbsd" || part = "dragonfly" || part = "solaris" || part = "illumos" || part = "aix" => is_unix := true;
+		};
+
+		if selector = "android" && is_android => return 40;
+		if selector = "linux" && is_linux => return 30;
+		if selector = "windows" && is_windows => return 30;
+		if selector = "macos" && is_macos => return 30;
+		if selector = "unix" && is_unix => return 20;
+
+		return 0;
+	};
+
 const expand_build_template := fn(value target source output : str) -> str => {
 	let mut expanded := value.replace("{target}", target);
 	expanded := expanded.replace("{source}", source);
@@ -126,11 +167,10 @@ impl BuildContext {
 				panic("native binding sources cannot be empty");
 
 			let mut selected_target : NativeTarget? = none;
+			let mut selected_specificity := 0;
 			for i in len(binding.targets) => {
 				let target := binding.targets[i]!;
 
-				// TODO Probably allow this and have it apply to all triples outside of the ones explicitly defined.
-				// Also probably add helper "triples" like `unix`, `linux`, `android`, etc...
 				if target.triple.is_empty() =>
 					panic("native binding `" & binding.name & "` has an empty target triple");
 
@@ -140,11 +180,9 @@ impl BuildContext {
 					);
 				};
 
-				if target.triple = self.target_triple => {
-					if selected_target.is_some() => panic(
-						"native binding `" & binding.name & "` has multiple recipes for `" & self.target_triple & "`"
-					);
-
+				let specificity := target_specificity(target.triple, self.target_triple);
+				if specificity > selected_specificity => {
+					selected_specificity := specificity;
 					selected_target := some(target);
 				};
 			};
