@@ -1,0 +1,17 @@
+// TODO Add
+// Reference https://autumnai.github.io/cuticula/num/complex/struct.Complex.html
+// It would probably be represented as:
+// @default type Complex := struct { real imaginary : float}
+import Complex from std::complex;
+
+const main := fn => {
+	let num1 := Complex.new(10.0, 20.0);
+	let num2 := Complex.default().with_real(3.1).with_imaginary(-4.2);
+	let num3 := "10 + 5i" as! Complex;
+
+	let sum := num1 + num2 + 10; // 10 is treated as Complex.new(10, 0)
+	let scaled := num2 * 10;
+	let unscaled := num1 / 10;
+
+	print(fmt"Sum: {sum}");
+};

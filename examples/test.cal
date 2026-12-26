@@ -16,6 +16,10 @@ let => @mult_scope [$ident := adder_int, $t := type : int] const $ident := fn(fi
 => @mult_scope [$ident := adder_float, $t := type : float] {};
 => @mult_scope [$ident := adder_flt, $t := type : float] {};
 
+const mult_generic := fn<T>(first second : T) -> T => return first * second;
+
+const mult_float := fn(first second : float) -> float => return first * second;
+
 const print_text := fn(values : list:<str>) => print(values);
 
 const main :=
@@ -26,7 +30,9 @@ const main :=
 		let txt : str = fmt"Hello, my name is {name} and I'm {age} years old!";
 		print(txt);
 
+		print("generics vs macro");
 		print(adder_float(90, 10.6));
+		print(mult_generic(90f, 10.6));
 
 		print("piping");
 

@@ -32,6 +32,7 @@ use calibre_parser::{
         types::{GenericTypes, ParserDataType, ParserInnerType},
     },
 };
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 use tracing::instrument;
 use ustr::Ustr;
@@ -1300,6 +1301,106 @@ fn lower_basic_call(
     }
 }
 
+impl MiddleEnvironment {
+    #[allow(clippy::type_complexity)]
+    fn infer_generic_call(
+        &mut self,
+        scope: ScopeId,
+        caller_name: &VariableKey,
+        call: &AstCall,
+        expected_return: Option<&MirDataType>,
+        span: Span,
+    ) -> Result<Option<(Vec<Ustr>, FunctionHeader, Vec<MirDataType>)>, MiddleErr> {
+        let Some((generic_params, header, _)) =
+            self.monomorphizer.function_template(caller_name).cloned()
+        else {
+            return Ok(None);
+        };
+
+        let generic_param_type = |name: &str| MirDataType::Struct {
+            identifier: TypeKey {
+                fully_qualified_path: Arc::new(FullyQualifiedPath {
+                    name: Some(Ustr::from(name)),
+                    parent: None,
+                }),
+            },
+            generic_types: Vec::new(),
+        };
+
+        let explicit_args = match &call.caller.node_type {
+            AstNodeType::Identifier(ident) => match &ident.value {
+                PotentialGenericTypeIdentifier::Generic { generic_types, .. } => Some(
+                    generic_types
+                        .iter()
+                        .map(|ty| self.resolve_data_type(scope, ty, ResolutionOptions::typing()))
+                        .collect::<Result<Vec<_>, _>>()?,
+                ),
+                _ => None,
+            },
+            _ => None,
+        };
+
+        let concrete_args = if let Some(explicit) = explicit_args {
+            explicit
+        } else {
+            let arg_types = call
+                .args
+                .iter()
+                .filter_map(|arg| arg.get_node().type_of(self, scope, span))
+                .collect::<Vec<_>>();
+
+            let param_types = header
+                .parameters
+                .iter()
+                .map(|parameter| {
+                    if let Some(data_type) = &parameter.data_type {
+                        if let ParserInnerType::Struct(name) = &data_type.data_type
+                            && generic_params
+                                .iter()
+                                .any(|param| param.as_str() == name.as_str())
+                        {
+                            return Ok(generic_param_type(name.as_str()));
+                        }
+
+                        self.resolve_data_type_with_generics(
+                            scope,
+                            data_type,
+                            ResolutionOptions::typing(),
+                            &generic_params,
+                        )
+                    } else if let Some(node) = &parameter.default {
+                        node.type_of(self, scope, span)
+                            .ok_or(MiddleErr::InferImpossible)
+                    } else {
+                        Err(MiddleErr::InferImpossible)
+                    }
+                })
+                .collect::<Result<Vec<_>, MiddleErr>>()?;
+
+            let return_type = if let ParserInnerType::Struct(name) = &header.return_type.data_type
+                && generic_params
+                    .iter()
+                    .any(|param| param.as_str() == name.as_str())
+            {
+                generic_param_type(name.as_str())
+            } else {
+                expected_return.cloned().unwrap_or(MirDataType::Dynamic)
+            };
+
+            self.infer_concrete_type_args(
+                scope,
+                &generic_params,
+                &param_types,
+                &return_type,
+                &arg_types,
+                None,
+            )?
+        };
+
+        Ok(Some((generic_params, header, concrete_args)))
+    }
+}
+
 fn prepare_call(
     call: &mut AstCall,
     env: &mut MiddleEnvironment,
@@ -1315,16 +1416,6 @@ fn prepare_call(
         .resolve(scope, &ident.value, ResolutionOptions::idents())?
         .unwrap_variable();
 
-    let explicit_args = match &ident.value {
-        PotentialGenericTypeIdentifier::Generic { generic_types, .. } => Some(
-            generic_types
-                .iter()
-                .map(|ty| env.resolve_data_type(scope, ty, ResolutionOptions::typing()))
-                .collect::<Result<Vec<_>, _>>(),
-        ),
-        _ => None,
-    };
-
     if let Some(key) =
         env.monomorphize_native_call(call, scope, span, caller_name.clone(), data_type)?
     {
@@ -1332,90 +1423,14 @@ fn prepare_call(
         return Ok(());
     }
 
-    if let Some((generic_params, header, _)) =
-        env.monomorphizer.function_template(&caller_name).cloned()
+    if let Some((_, _, concrete_args)) =
+        env.infer_generic_call(scope, &caller_name, call, data_type, span)?
+        && !concrete_args
+            .iter()
+            .all(|ty| matches!(ty, MirDataType::Dynamic))
     {
-        let concrete_args = if let Some(explicit) = explicit_args {
-            Some(explicit?)
-        } else {
-            let arg_types = call
-                .args
-                .iter()
-                .filter_map(|arg| arg.get_node().type_of(env, scope, span))
-                .collect::<Vec<_>>();
-
-            let param_types = header
-                .parameters
-                .iter()
-                .map(|parameter| {
-                    if let Some(data_type) = &parameter.data_type {
-                        if let ParserInnerType::Struct(name) = &data_type.data_type
-                            && generic_params
-                                .iter()
-                                .any(|param| param.as_str() == name.as_str())
-                        {
-                            return Ok(MirDataType::Struct {
-                                identifier: TypeKey {
-                                    fully_qualified_path: Arc::new(FullyQualifiedPath {
-                                        name: Some(Ustr::from(name.as_str())),
-                                        parent: None,
-                                    }),
-                                },
-                                generic_types: Vec::new(),
-                            });
-                        }
-
-                        env.resolve_data_type_with_generics(
-                            scope,
-                            data_type,
-                            ResolutionOptions::typing(),
-                            &generic_params,
-                        )
-                    } else if let Some(node) = &parameter.default {
-                        node.type_of(env, scope, span)
-                            .ok_or(MiddleErr::InferImpossible)
-                    } else {
-                        Err(MiddleErr::InferImpossible)
-                    }
-                })
-                .collect::<Result<Vec<_>, MiddleErr>>()?;
-
-            let return_type = if let ParserInnerType::Struct(name) = &header.return_type.data_type
-                && generic_params
-                    .iter()
-                    .any(|param| param.as_str() == name.as_str())
-            {
-                MirDataType::Struct {
-                    identifier: TypeKey {
-                        fully_qualified_path: Arc::new(FullyQualifiedPath {
-                            name: Some(Ustr::from(name.as_str())),
-                            parent: None,
-                        }),
-                    },
-                    generic_types: Vec::new(),
-                }
-            } else {
-                data_type.cloned().unwrap_or(MirDataType::Dynamic)
-            };
-
-            Some(env.infer_concrete_type_args(
-                scope,
-                &generic_params,
-                &param_types,
-                &return_type,
-                &arg_types,
-                None,
-            )?)
-        };
-
-        if let Some(concrete_args) = concrete_args
-            && !concrete_args
-                .iter()
-                .all(|ty| matches!(ty, MirDataType::Dynamic))
-        {
-            let key = env.monomorphize_function(scope, caller_name.clone(), concrete_args)?;
-            *call.caller = AstNode::identifier(call.caller.span, *key.name());
-        }
+        let key = env.monomorphize_function(scope, caller_name.clone(), concrete_args)?;
+        *call.caller = AstNode::identifier(call.caller.span, *key.name());
     }
 
     let needs_caller_context = env
@@ -1686,13 +1701,38 @@ impl MirLowering for AstCall {
 
             if let Ok(Key::VariableKey(caller_name)) =
                 env.resolve(scope, &caller.value, ResolutionOptions::idents())
-                && let Some(key) = env
-                    .monomorphize_native_call(self, scope, span, caller_name, None)
-                    .ok()?
-                && let Some(var) = env.symbols.variables.get(&key)
-                && let MirDataType::NativeFunction { return_type, .. } = &var.data_type
             {
-                return Some(*return_type.clone());
+                if let Some(key) = env
+                    .monomorphize_native_call(self, scope, span, caller_name.clone(), None)
+                    .ok()?
+                    && let Some(var) = env.symbols.variables.get(&key)
+                    && let MirDataType::NativeFunction { return_type, .. } = &var.data_type
+                {
+                    return Some(*return_type.clone());
+                }
+
+                if let Ok(Some((generic_params, header, concrete_args))) =
+                    env.infer_generic_call(scope, &caller_name, self, None, span)
+                {
+                    let subst = generic_params
+                        .iter()
+                        .zip(concrete_args.iter())
+                        .map(|(param, concrete)| {
+                            (
+                                param.as_str().to_string(),
+                                ParserDataType::from(concrete.clone()),
+                            )
+                        })
+                        .collect::<FxHashMap<_, _>>();
+
+                    let return_type = header.return_type.substitute(&subst);
+
+                    if let Ok(data_type) =
+                        env.resolve_data_type(scope, &return_type, ResolutionOptions::typing())
+                    {
+                        return Some(data_type);
+                    }
+                }
             }
 
             if let Ok(caller_ty) = env.resolve_to_data_type(scope, &caller.value) {
