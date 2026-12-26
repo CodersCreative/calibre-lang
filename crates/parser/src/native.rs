@@ -133,6 +133,56 @@ impl ParserDataType {
                     ParserInnerType::Null,
                 ),
                 ("time.unix_now", Vec::new(), ParserInnerType::UInt),
+                (
+                    "math.sin",
+                    vec![ParserInnerType::Float],
+                    ParserInnerType::Float,
+                ),
+                (
+                    "math.cos",
+                    vec![ParserInnerType::Float],
+                    ParserInnerType::Float,
+                ),
+                (
+                    "math.tan",
+                    vec![ParserInnerType::Float],
+                    ParserInnerType::Float,
+                ),
+                (
+                    "math.asin",
+                    vec![ParserInnerType::Float],
+                    ParserInnerType::Float,
+                ),
+                (
+                    "math.acos",
+                    vec![ParserInnerType::Float],
+                    ParserInnerType::Float,
+                ),
+                (
+                    "math.atan",
+                    vec![ParserInnerType::Float],
+                    ParserInnerType::Float,
+                ),
+                (
+                    "math.atan2",
+                    vec![ParserInnerType::Float, ParserInnerType::Float],
+                    ParserInnerType::Float,
+                ),
+                (
+                    "math.exp",
+                    vec![ParserInnerType::Float],
+                    ParserInnerType::Float,
+                ),
+                (
+                    "math.ln",
+                    vec![ParserInnerType::Float],
+                    ParserInnerType::Float,
+                ),
+                (
+                    "math.cbrt",
+                    vec![ParserInnerType::Float],
+                    ParserInnerType::Float,
+                ),
                 ("wait", vec![ParserInnerType::UInt], ParserInnerType::Null),
                 (
                     "select_wait",

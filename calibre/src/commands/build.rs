@@ -223,6 +223,8 @@ impl BuildSource {
                 calibre_cranelift::CraneliftConfig {
                     max_per_thread: self.vm_config.async_max_per_thread,
                     stack_size: self.vm_config.thread_stack_size,
+                    print_clif: self.verbosity.is_level(&Verbosity::Byte),
+                    print_asm: self.verbosity.is_level(&Verbosity::Asm),
                 },
                 native_bindings,
             )?;

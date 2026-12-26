@@ -1,0 +1,62 @@
+import * from std::rotation;
+import * from std::math;
+import * from std::array;
+
+const main :=
+	fn => {
+		let euler := Euler.from_degrees(30f, 45f, 60f);
+		print(euler);
+		print(euler.to_degrees());
+
+		let quaternion := euler as! Quaternion;
+		print(quaternion);
+		print(euler as! Quaternion);
+		print(quaternion as! Euler.to_degrees());
+
+		let axis_angle :=
+			try Quaternion.from_axis_angle(float:<3>(0f, 1f, 0f), PI) => emit Quaternion.default();
+
+		print(axis_angle);
+		print(axis_angle.axis());
+		print(float.rad_to_deg(axis_angle.angle()));
+
+		let vector := float:<3>(1f, 0f, 0f);
+		print(quaternion.rotate_vector(vector));
+		print(euler.rotate_vector(vector));
+
+		let upright := Quaternion.default();
+		let flipped := Euler.from_degrees(0f, 0f, 120f) as! Quaternion;
+		print(upright.slerp(flipped, 0.5));
+		print(upright.slerp(flipped, 0.25) as! Euler.to_degrees());
+		print(upright.nlerp(flipped, 0.5));
+
+		print(quaternion * quaternion.conjugate());
+		print(quaternion + flipped);
+		print(quaternion * 2f);
+		print(2f * quaternion);
+		print(quaternion / 2f);
+		print(quaternion - quaternion);
+		print(quaternion = quaternion);
+		print(Euler.from_degrees(1f, 2f, 3f) = Euler.from_degrees(1f, 2f, 3f));
+
+		print(quaternion.is_normalized());
+		print(quaternion.norm());
+		print(quaternion.dot(flipped));
+		print(float.rad_to_deg(quaternion.angle_between(flipped)));
+
+		let matrix := quaternion as! float:<3, 3>;
+		print(matrix);
+		print(try matrix as Quaternion => emit Quaternion.default());
+		let euler_back := try matrix as Euler => emit Euler.default();
+		print(euler_back.to_degrees());
+		print(Euler.from_degrees(0f, 0f, 0f) as! float:<3, 3>);
+
+		print(
+			Euler.from_degrees(0f, 0f, 0f).lerp(Euler.from_degrees(90f, 0f, 0f), 0.5).to_degrees(
+
+			)
+		);
+
+		print(euler.approx_eq(euler));
+		print(float.rad_to_deg(euler.angle_between(Euler.from_degrees(0f, 0f, 90f))));
+	};

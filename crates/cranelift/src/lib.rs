@@ -20,6 +20,7 @@ use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, ModuleE
 use cranelift_object::{ObjectBuilder, ObjectModule};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::error::Error;
+use std::fmt::Display;
 use std::sync::Arc;
 
 pub mod natives;
@@ -30,6 +31,8 @@ pub mod values;
 pub struct CraneliftConfig {
     pub max_per_thread: Option<u64>,
     pub stack_size: Option<u64>,
+    pub print_clif: bool,
+    pub print_asm: bool,
 }
 
 pub type Globals = FxHashMap<VariableKey, (MirDataType, DataId)>;
@@ -50,7 +53,47 @@ pub struct CompilerData {
     isa: Arc<dyn isa::TargetIsa>,
     source_dir: Option<String>,
     config: CraneliftConfig,
+    print_clif: bool,
+    print_asm: bool,
     aot_native_bindings: FxHashMap<String, Option<String>>,
+}
+
+impl CompilerData {
+    fn before_define_function(&mut self, name: impl Display) {
+        if self.print_asm || self.print_clif {
+            println!("{name}:")
+        }
+
+        if self.print_clif {
+            println!(
+                "{}{}",
+                if self.print_asm { "CLIF:\n" } else { "" },
+                self.context.func.display()
+            );
+        }
+
+        if self.print_asm {
+            self.context.set_disasm(true);
+        }
+    }
+
+    fn after_define_function(&self) -> Result<(), Box<dyn Error>> {
+        if self.print_asm {
+            let assembly = self
+                .context
+                .compiled_code()
+                .and_then(|code| code.vcode.as_deref())
+                .ok_or("Cranelift did not produce assembly output")?;
+
+            println!(
+                "{}{}",
+                if self.print_clif { "Assembly:\n" } else { "" },
+                assembly
+            );
+        }
+
+        Ok(())
+    }
 }
 
 fn create_target_isa() -> Result<Arc<dyn isa::TargetIsa>, Box<dyn Error>> {
@@ -394,6 +437,7 @@ impl CompilerData {
                 translator.translate_function(func)?;
             }
 
+            self.before_define_function(&key);
             match module.define_function(function, &mut self.context) {
                 Ok(_) => {}
                 Err(ModuleError::Compilation(CodegenError::Verifier(verifier_errors))) => {
@@ -404,6 +448,7 @@ impl CompilerData {
                 Err(x) => return Err(Box::new(x)),
             };
 
+            self.after_define_function()?;
             module.clear_context(&mut self.context);
         }
 
@@ -520,6 +565,7 @@ impl CompilerData {
                 translator.builder.finalize(frontend_config);
             }
 
+            self.before_define_function(&key);
             match module.define_function(entry_id, &mut self.context) {
                 Ok(_) => {}
                 Err(ModuleError::Compilation(CodegenError::Verifier(verifier_errors))) => {
@@ -530,6 +576,7 @@ impl CompilerData {
                 Err(x) => return Err(Box::new(x)),
             };
 
+            self.after_define_function()?;
             module.clear_context(&mut self.context);
         }
 
@@ -625,6 +672,7 @@ impl CompilerData {
             translator.builder.finalize(frontend_config);
         }
 
+        self.before_define_function(start_name.clone());
         match module.define_function(start_func_id, &mut self.context) {
             Ok(_) => {}
             Err(ModuleError::Compilation(CodegenError::Verifier(verifier_errors))) => {
@@ -635,6 +683,7 @@ impl CompilerData {
             Err(x) => return Err(Box::new(x)),
         };
 
+        self.after_define_function()?;
         module.clear_context(&mut self.context);
 
         Ok(())
@@ -955,6 +1004,7 @@ impl CompilerData {
             builder.finalize(frontend_config);
         }
 
+        self.before_define_function(extern_fn.symbol);
         match module.define_function(function, &mut self.context) {
             Ok(_) => {}
             Err(ModuleError::Compilation(CodegenError::Verifier(verifier_errors))) => {
@@ -965,6 +1015,7 @@ impl CompilerData {
             Err(x) => return Err(Box::new(x)),
         };
 
+        self.after_define_function()?;
         module.clear_context(&mut self.context);
 
         Ok(())
@@ -1014,6 +1065,8 @@ impl JitCompiler {
             isa,
             source_dir,
             config,
+            print_clif: config.print_clif,
+            print_asm: config.print_asm,
             aot_native_bindings: FxHashMap::default(),
         };
 
@@ -1080,6 +1133,8 @@ impl AotCompiler {
             isa,
             source_dir,
             config,
+            print_clif: config.print_clif,
+            print_asm: config.print_asm,
             aot_native_bindings: bindings,
         };
 

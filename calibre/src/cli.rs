@@ -30,6 +30,7 @@ pub enum Verbosity {
     Mir,
     Lir,
     Byte,
+    Asm,
     #[default]
     None,
 }

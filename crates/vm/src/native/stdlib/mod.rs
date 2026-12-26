@@ -8,6 +8,7 @@ pub mod crypto;
 pub mod env;
 pub mod json;
 pub mod list;
+pub mod math;
 pub mod process;
 pub mod random;
 pub mod reflect;

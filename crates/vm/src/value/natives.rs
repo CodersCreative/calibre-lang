@@ -294,6 +294,16 @@ impl RuntimeValue {
                 ),
                 ("array.matmul", Arc::new(stdlib::array::ArrayMatmul)),
                 ("array.transpose", Arc::new(stdlib::array::ArrayTranspose)),
+                ("math.sin", Arc::new(stdlib::math::Sin)),
+                ("math.cos", Arc::new(stdlib::math::Cos)),
+                ("math.tan", Arc::new(stdlib::math::Tan)),
+                ("math.asin", Arc::new(stdlib::math::Asin)),
+                ("math.acos", Arc::new(stdlib::math::Acos)),
+                ("math.atan", Arc::new(stdlib::math::Atan)),
+                ("math.atan2", Arc::new(stdlib::math::Atan2)),
+                ("math.exp", Arc::new(stdlib::math::Exp)),
+                ("math.ln", Arc::new(stdlib::math::Ln)),
+                ("math.cbrt", Arc::new(stdlib::math::Cbrt)),
                 #[cfg(not(target_arch = "wasm32"))]
                 ("net.tcp_connect", Arc::new(stdlib::net::TcpConnect)),
                 #[cfg(not(target_arch = "wasm32"))]

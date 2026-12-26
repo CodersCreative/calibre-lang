@@ -459,52 +459,11 @@ impl float {
 	const frac := fn(x : float) -> float =>
 		return x - (try float.floor(x) as float => emit 0f);
 
-	const cbrt := fn(x : float) -> float => {
-		if x = 0f => return 0f;
-		let mut guess := if float.abs(x) < 1f => emit x else => emit x / 3f;
+	const cbrt := fn(x : float) -> float => return cbrt(x);
 
-		let mut i := 0;
+	const exp := fn(x : float) -> float => return exp(x);
 
-		for i < 32 => {
-			let g2 := guess * guess;
-			if g2 = 0f => break;
-
-			guess := (2f * guess + (x / g2)) / 3f;
-			i += 1;
-		};
-
-		return guess;
-	};
-
-	const exp := fn(x : float) -> float => {
-		let mut sum := 1f;
-		let mut term := 1f;
-		let mut n := 1;
-
-		for n < 32 => {
-			term *= x / (try n as float => emit 1f);
-			sum += term;
-			n += 1;
-		};
-
-		return sum;
-	};
-
-	const ln := fn(x : float) -> float => {
-		if x <= 0f => return 0f;
-		let mut y := 0f;
-		let mut i := 0;
-
-		for i < 24 => {
-			let ey := float.exp(y);
-			if ey = 0f => break;
-
-			y -= ((ey - x) / ey);
-			i += 1;
-		};
-
-		return y;
-	};
+	const ln := fn(x : float) -> float => return ln(x);
 
 	const log10 := fn(x : float) -> float => return float.ln(x) / float.ln(10f);
 
@@ -517,27 +476,19 @@ impl float {
 		return y;
 	};
 
-	const sin := fn(x : float) -> float => {
-		let y := float.normalize_radians(x);
-		let y2 := y * y;
-		let y3 := y2 * y;
-		let y5 := y3 * y2;
-		let y7 := y5 * y2;
-		return y - (y3 / 6f) + (y5 / 120f) - (y7 / 5040f);
-	};
+	const sin := fn(x : float) -> float => return sin(x);
 
-	const cos := fn(x : float) -> float => {
-		let y := float.normalize_radians(x);
-		let y2 := y * y;
-		let y4 := y2 * y2;
-		let y6 := y4 * y2;
-		return 1f - (y2 / 2f) + (y4 / 24f) - (y6 / 720f);
-	};
+	const cos := fn(x : float) -> float => return cos(x);
 
-	const tan := fn(x : float) -> float => {
-		let c := float.cos(x);
-		if float.abs(c) <= EPSILON => return 0f else => return float.sin(x) / c;
-	};
+	const tan := fn(x : float) -> float => return tan(x);
+
+	const asin := fn(x : float) -> float => return asin(x);
+
+	const acos := fn(x : float) -> float => return acos(x);
+
+	const atan := fn(x : float) -> float => return atan(x);
+
+	const atan2 := fn(y x : float) -> float => return atan2(y, x);
 
 	const deg_to_rad := fn(deg : float) -> float => return deg * (PI / 180f);
 

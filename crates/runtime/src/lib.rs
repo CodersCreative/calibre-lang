@@ -498,6 +498,47 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_time_unix_now",
             ptr: native::time::calibre_time_unix_now as *const u8,
         },
+        // native math
+        RuntimeSymbol {
+            name: "calibre_math_sin",
+            ptr: native::math::calibre_math_sin as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_math_cos",
+            ptr: native::math::calibre_math_cos as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_math_tan",
+            ptr: native::math::calibre_math_tan as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_math_asin",
+            ptr: native::math::calibre_math_asin as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_math_acos",
+            ptr: native::math::calibre_math_acos as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_math_atan",
+            ptr: native::math::calibre_math_atan as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_math_atan2",
+            ptr: native::math::calibre_math_atan2 as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_math_exp",
+            ptr: native::math::calibre_math_exp as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_math_ln",
+            ptr: native::math::calibre_math_ln as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_math_cbrt",
+            ptr: native::math::calibre_math_cbrt as *const u8,
+        },
         // native regex
         RuntimeSymbol {
             name: "calibre_regex_is_match",

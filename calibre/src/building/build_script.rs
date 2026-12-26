@@ -277,7 +277,7 @@ fn prepare_native_bindings(
 
 fn freshness_manifest_path(artifact: &Path) -> PathBuf {
     let mut name = artifact.as_os_str().to_os_string();
-    name.push(".calibre-freshness.json");
+    name.push(".freshness");
     PathBuf::from(name)
 }
 

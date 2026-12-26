@@ -303,6 +303,8 @@ impl RunSource {
                 let config = calibre_cranelift::CraneliftConfig {
                     max_per_thread: vm_config.async_max_per_thread,
                     stack_size: vm_config.thread_stack_size,
+                    print_clif: self.verbosity.is_level(&Verbosity::Byte),
+                    print_asm: false,
                 };
 
                 let jit = JitCompiler::new(
@@ -368,6 +370,8 @@ impl RunSource {
                     calibre_cranelift::CraneliftConfig {
                         max_per_thread: vm_config.async_max_per_thread,
                         stack_size: vm_config.thread_stack_size,
+                        print_clif: self.verbosity.is_level(&Verbosity::Byte),
+                        print_asm: self.verbosity.is_level(&Verbosity::Asm),
                     },
                     native_bindings,
                 )?;

@@ -248,6 +248,7 @@ impl MiddleEnvironment {
         add("compression", false);
         add("json", false);
         add("reflect", true);
+        add("rotation", true);
         add("database", false);
     }
 

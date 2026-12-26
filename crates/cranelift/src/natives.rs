@@ -1137,6 +1137,90 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     typed_return: Some(MirDataType::UInt),
                 },
             ),
+            // math
+            (
+                "calibre_math_sin",
+                RuntimeFunction {
+                    params: vec![(types::F64, ArgumentKind::Direct)],
+                    returns: Some(types::F64),
+                    typed_return: Some(MirDataType::Float),
+                },
+            ),
+            (
+                "calibre_math_cos",
+                RuntimeFunction {
+                    params: vec![(types::F64, ArgumentKind::Direct)],
+                    returns: Some(types::F64),
+                    typed_return: Some(MirDataType::Float),
+                },
+            ),
+            (
+                "calibre_math_tan",
+                RuntimeFunction {
+                    params: vec![(types::F64, ArgumentKind::Direct)],
+                    returns: Some(types::F64),
+                    typed_return: Some(MirDataType::Float),
+                },
+            ),
+            (
+                "calibre_math_asin",
+                RuntimeFunction {
+                    params: vec![(types::F64, ArgumentKind::Direct)],
+                    returns: Some(types::F64),
+                    typed_return: Some(MirDataType::Float),
+                },
+            ),
+            (
+                "calibre_math_acos",
+                RuntimeFunction {
+                    params: vec![(types::F64, ArgumentKind::Direct)],
+                    returns: Some(types::F64),
+                    typed_return: Some(MirDataType::Float),
+                },
+            ),
+            (
+                "calibre_math_atan",
+                RuntimeFunction {
+                    params: vec![(types::F64, ArgumentKind::Direct)],
+                    returns: Some(types::F64),
+                    typed_return: Some(MirDataType::Float),
+                },
+            ),
+            (
+                "calibre_math_atan2",
+                RuntimeFunction {
+                    params: vec![
+                        (types::F64, ArgumentKind::Direct),
+                        (types::F64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::F64),
+                    typed_return: Some(MirDataType::Float),
+                },
+            ),
+            (
+                "calibre_math_exp",
+                RuntimeFunction {
+                    params: vec![(types::F64, ArgumentKind::Direct)],
+                    returns: Some(types::F64),
+                    typed_return: Some(MirDataType::Float),
+                },
+            ),
+            (
+                "calibre_math_ln",
+                RuntimeFunction {
+                    params: vec![(types::F64, ArgumentKind::Direct)],
+                    returns: Some(types::F64),
+                    typed_return: Some(MirDataType::Float),
+                },
+            ),
+            (
+                "calibre_math_cbrt",
+                RuntimeFunction {
+                    params: vec![(types::F64, ArgumentKind::Direct)],
+                    returns: Some(types::F64),
+                    typed_return: Some(MirDataType::Float),
+                },
+            ),
             // regex
             (
                 "calibre_regex_is_match",
@@ -2710,6 +2794,17 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("random.seed", "calibre_random_seed"),
             // time
             ("time.unix_now", "calibre_time_unix_now"),
+            // math
+            ("math.sin", "calibre_math_sin"),
+            ("math.cos", "calibre_math_cos"),
+            ("math.tan", "calibre_math_tan"),
+            ("math.asin", "calibre_math_asin"),
+            ("math.acos", "calibre_math_acos"),
+            ("math.atan", "calibre_math_atan"),
+            ("math.atan2", "calibre_math_atan2"),
+            ("math.exp", "calibre_math_exp"),
+            ("math.ln", "calibre_math_ln"),
+            ("math.cbrt", "calibre_math_cbrt"),
             // regex
             ("regex.is_match", "calibre_regex_is_match"),
             ("regex.find", "calibre_regex_find"),

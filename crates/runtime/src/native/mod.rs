@@ -22,6 +22,7 @@ pub mod json;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod libc;
 pub mod list;
+pub mod math;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod net;
 #[cfg(not(target_arch = "wasm32"))]

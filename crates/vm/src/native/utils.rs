@@ -129,6 +129,18 @@ pub fn resolve_uint(env: &VM, value: RuntimeValue) -> Result<usize, RuntimeError
 }
 
 #[inline]
+pub fn resolve_float(env: &VM, value: RuntimeValue) -> Result<f64, RuntimeError> {
+    Ok(match env.resolve_value(value)? {
+        RuntimeValue::Int(v) => v as f64,
+        RuntimeValue::Char(c) => c as i64 as f64,
+        RuntimeValue::UInt(v) => v as f64,
+        RuntimeValue::Byte(v) => v as f64,
+        RuntimeValue::Float(v) => v,
+        v => return Err(RuntimeError::ExpectedIntFound { found: Box::new(v) }),
+    })
+}
+
+#[inline]
 pub fn resolve_range(env: &VM, value: RuntimeValue) -> Result<Range<isize>, RuntimeError> {
     Ok(match env.resolve_value(value)? {
         RuntimeValue::Range(from, to) => {
