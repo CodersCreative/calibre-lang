@@ -365,6 +365,27 @@ impl RuntimeValue {
                     Arc::new(stdlib::r#async::WaitGroupCount),
                 ),
                 ("async.task_wait", Arc::new(stdlib::r#async::TaskWait)),
+                ("async.cond_new", Arc::new(stdlib::r#async::CondNew)),
+                ("async.cond_lock", Arc::new(stdlib::r#async::CondLock)),
+                ("async.cond_unlock", Arc::new(stdlib::r#async::CondUnlock)),
+                (
+                    "async.cond_try_lock",
+                    Arc::new(stdlib::r#async::CondTryLock),
+                ),
+                (
+                    "async.cond_is_locked",
+                    Arc::new(stdlib::r#async::CondIsLocked),
+                ),
+                ("async.cond_wait", Arc::new(stdlib::r#async::CondWait)),
+                ("async.cond_signal", Arc::new(stdlib::r#async::CondSignal)),
+                (
+                    "async.cond_broadcast",
+                    Arc::new(stdlib::r#async::CondBroadcast),
+                ),
+                (
+                    "async.cond_subscribe",
+                    Arc::new(stdlib::r#async::CondSubscribe),
+                ),
                 ("async.mutex_new", Arc::new(stdlib::r#async::MutexNew)),
                 ("async.mutex_lock", Arc::new(stdlib::r#async::MutexLock)),
                 ("async.mutex_unlock", Arc::new(stdlib::r#async::MutexUnlock)),

@@ -623,8 +623,8 @@ impl ParserDataType {
                 ),
                 (
                     "async.waitgroup_wait",
-                    vec![ParserInnerType::Host],
-                    ParserInnerType::Null,
+                    vec![ParserInnerType::Host, ParserInnerType::UInt],
+                    ParserInnerType::Bool,
                 ),
                 (
                     "async.waitgroup_count",
@@ -633,8 +633,49 @@ impl ParserDataType {
                 ),
                 (
                     "async.task_wait",
+                    vec![ParserInnerType::Host, ParserInnerType::UInt],
+                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Dynamic))),
+                ),
+                ("async.cond_new", Vec::new(), ParserInnerType::Host),
+                (
+                    "async.cond_lock",
                     vec![ParserInnerType::Host],
-                    ParserInnerType::Dynamic,
+                    ParserInnerType::Null,
+                ),
+                (
+                    "async.cond_unlock",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Null,
+                ),
+                (
+                    "async.cond_try_lock",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Bool,
+                ),
+                (
+                    "async.cond_is_locked",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Bool,
+                ),
+                (
+                    "async.cond_wait",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Null,
+                ),
+                (
+                    "async.cond_signal",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Null,
+                ),
+                (
+                    "async.cond_broadcast",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Null,
+                ),
+                (
+                    "async.cond_subscribe",
+                    vec![ParserInnerType::Host, ParserInnerType::Dynamic],
+                    ParserInnerType::Null,
                 ),
                 (
                     "async.mutex_new",

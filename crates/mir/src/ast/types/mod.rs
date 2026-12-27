@@ -788,6 +788,7 @@ impl MirDataType {
             MirDataType::Host => 16,
             MirDataType::Function { .. } => 18,
             MirDataType::Dynamic => 19,
+            MirDataType::Mut(_) | MirDataType::Ptr(_) => 20,
             _ => 20,
         }
     }

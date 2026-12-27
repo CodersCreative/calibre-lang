@@ -1110,6 +1110,43 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_task_wait",
             ptr: r#async::calibre_task_wait as *const u8,
         },
+        // native cond
+        RuntimeSymbol {
+            name: "calibre_cond_new",
+            ptr: r#async::calibre_cond_new as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_cond_lock",
+            ptr: r#async::calibre_cond_lock as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_cond_unlock",
+            ptr: r#async::calibre_cond_unlock as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_cond_try_lock",
+            ptr: r#async::calibre_cond_try_lock as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_cond_is_locked",
+            ptr: r#async::calibre_cond_is_locked as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_cond_wait",
+            ptr: r#async::calibre_cond_wait as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_cond_signal",
+            ptr: r#async::calibre_cond_signal as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_cond_broadcast",
+            ptr: r#async::calibre_cond_broadcast as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_cond_subscribe",
+            ptr: r#async::calibre_cond_subscribe as *const u8,
+        },
         // native context
         RuntimeSymbol {
             name: "calibre_context_background",

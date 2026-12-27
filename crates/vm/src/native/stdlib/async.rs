@@ -4,13 +4,13 @@ use crate::{
     native::{
         NativeFunction,
         utils::{
-            expect_num_args, pop_or_null, resolve_bool, resolve_channel, resolve_int, resolve_list,
-            resolve_mutex, resolve_waitgroup,
+            expect_num_args, pop_or_null, resolve_bool, resolve_channel, resolve_cond, resolve_int,
+            resolve_list, resolve_mutex, resolve_waitgroup,
         },
     },
     value::{
         RuntimeValue, ValueSlot,
-        spawn::{ChannelInner, MutexInner, WaitGroupInner},
+        spawn::{ChannelInner, CondState, MutexInner, WaitGroupInner},
     },
 };
 use calibre_parser::ast::types::ParserInnerType;
@@ -294,12 +294,24 @@ impl NativeFunction for WaitGroupWait {
     }
 
     fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        expect_num_args(&args, &[1])?;
+        expect_num_args(&args, &[1, 2])?;
+
+        let timeout_ms = if args.len() == 2 {
+            resolve_int(env, pop_or_null(&mut args))?
+        } else {
+            0
+        };
 
         let wg = resolve_waitgroup(env, pop_or_null(&mut args))?;
 
-        wg.wait()?;
-        Ok(RuntimeValue::Null)
+        let finished = if timeout_ms > 0 {
+            wg.wait_timeout(Some(Duration::from_millis(timeout_ms as u64)))?
+        } else {
+            wg.wait()?;
+            true
+        };
+
+        Ok(RuntimeValue::Bool(finished))
     }
 }
 
@@ -317,6 +329,164 @@ impl NativeFunction for WaitGroupCount {
 
         let count = wg.count.load(Ordering::Acquire);
         Ok(RuntimeValue::Int(count))
+    }
+}
+
+pub struct CondNew;
+
+impl NativeFunction for CondNew {
+    fn name(&self) -> String {
+        String::from("async.cond_new")
+    }
+
+    fn run(&self, _env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[0])?;
+
+        Ok(RuntimeValue::from(Arc::new(CondState::default())))
+    }
+}
+
+pub struct CondLock;
+
+impl NativeFunction for CondLock {
+    fn name(&self) -> String {
+        String::from("async.cond_lock")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let cond = resolve_cond(env, pop_or_null(&mut args))?;
+        cond.acquire();
+
+        Ok(RuntimeValue::Null)
+    }
+}
+
+pub struct CondUnlock;
+
+impl NativeFunction for CondUnlock {
+    fn name(&self) -> String {
+        String::from("async.cond_unlock")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let cond = resolve_cond(env, pop_or_null(&mut args))?;
+        cond.release();
+
+        Ok(RuntimeValue::Null)
+    }
+}
+
+pub struct CondTryLock;
+
+impl NativeFunction for CondTryLock {
+    fn name(&self) -> String {
+        String::from("async.cond_try_lock")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let cond = resolve_cond(env, pop_or_null(&mut args))?;
+
+        Ok(RuntimeValue::Bool(cond.try_acquire()))
+    }
+}
+
+pub struct CondIsLocked;
+
+impl NativeFunction for CondIsLocked {
+    fn name(&self) -> String {
+        String::from("async.cond_is_locked")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let cond = resolve_cond(env, pop_or_null(&mut args))?;
+
+        Ok(RuntimeValue::Bool(cond.is_locked()))
+    }
+}
+
+pub struct CondWait;
+
+impl NativeFunction for CondWait {
+    fn name(&self) -> String {
+        String::from("async.cond_wait")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let cond = resolve_cond(env, pop_or_null(&mut args))?;
+        cond.wait();
+
+        Ok(RuntimeValue::Null)
+    }
+}
+
+pub struct CondSignal;
+
+impl NativeFunction for CondSignal {
+    fn name(&self) -> String {
+        String::from("async.cond_signal")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let cond = resolve_cond(env, pop_or_null(&mut args))?;
+        cond.signal();
+
+        Ok(RuntimeValue::Null)
+    }
+}
+
+pub struct CondBroadcast;
+
+impl NativeFunction for CondBroadcast {
+    fn name(&self) -> String {
+        String::from("async.cond_broadcast")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let cond = resolve_cond(env, pop_or_null(&mut args))?;
+        cond.broadcast();
+
+        if let Ok(subs) = cond.subscribers.lock() {
+            for sub in subs.iter().cloned() {
+                let _ = env.call_runtime_callable(sub, Vec::new(), false);
+            }
+        }
+
+        Ok(RuntimeValue::Null)
+    }
+}
+
+pub struct CondSubscribe;
+
+impl NativeFunction for CondSubscribe {
+    fn name(&self) -> String {
+        String::from("async.cond_subscribe")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[2])?;
+
+        let f = env.resolve_value(pop_or_null(&mut args))?;
+        let cond = resolve_cond(env, pop_or_null(&mut args))?;
+
+        if let Ok(mut subs) = cond.subscribers.lock() {
+            subs.push(f);
+        }
+
+        Ok(RuntimeValue::Null)
     }
 }
 
@@ -466,12 +636,25 @@ impl NativeFunction for TaskWait {
     }
 
     fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        expect_num_args(&args, &[1])?;
+        expect_num_args(&args, &[1, 2])?;
+
+        let timeout_ms = if args.len() == 2 {
+            resolve_int(env, pop_or_null(&mut args))?
+        } else {
+            0
+        };
 
         let value = env.resolve_value(pop_or_null(&mut args))?;
 
         if let RuntimeValue::Task(task) = value {
-            task.wait()
+            if timeout_ms > 0 {
+                Ok(RuntimeValue::Option(
+                    task.wait_timeout(Some(Duration::from_millis(timeout_ms as u64)))?
+                        .map(ValueSlot::from),
+                ))
+            } else {
+                Ok(RuntimeValue::Option(Some(ValueSlot::from(task.wait()?))))
+            }
         } else {
             Err(RuntimeError::UnexpectedTypeInConversion {
                 value: Box::new(value),

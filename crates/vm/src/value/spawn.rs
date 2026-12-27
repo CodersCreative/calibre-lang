@@ -3,10 +3,12 @@ use dumpster::{TraceWith, Visitor, sync::Gc};
 use std::{
     cell::UnsafeCell,
     collections::VecDeque,
+    hash::{Hash, Hasher},
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicIsize, Ordering},
+        atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering},
     },
+    time::Duration,
 };
 use wasm_sync::{Condvar, Mutex};
 
@@ -51,23 +53,66 @@ impl WaitGroupInner {
     }
 
     pub fn wait(&self) -> Result<(), RuntimeError> {
-        if let Ok(mut guard) = self.mutex.lock() {
-            while self.count.load(Ordering::Acquire) > 0 {
-                guard = if let Ok(x) = self.cvar.wait(guard) {
-                    x
-                } else {
-                    return Err(RuntimeError::Io(String::from("Condvar failed waiting")));
-                };
+        self.wait_inner(None).map(|_| ())
+    }
+
+    pub fn wait_timeout(&self, timeout: Option<Duration>) -> Result<bool, RuntimeError> {
+        self.wait_inner(timeout.map(|d| std::time::Instant::now() + d))
+    }
+
+    fn remaining(deadline: Option<std::time::Instant>) -> Option<Duration> {
+        deadline.map(|d| d.saturating_duration_since(std::time::Instant::now()))
+    }
+
+    fn wait_inner(&self, deadline: Option<std::time::Instant>) -> Result<bool, RuntimeError> {
+        let mut guard = self
+            .mutex
+            .lock()
+            .map_err(|_| RuntimeError::Io(String::from("Mutex poisoned")))?;
+
+        loop {
+            if self.count.load(Ordering::Acquire) <= 0 {
+                break;
+            }
+
+            let remaining = Self::remaining(deadline);
+            if remaining.is_some_and(|r| r.is_zero()) {
+                return Ok(false);
+            }
+
+            match remaining {
+                Some(d) => {
+                    let (g, result) = self
+                        .cvar
+                        .wait_timeout(guard, d)
+                        .map_err(|_| RuntimeError::Io(String::from("Condvar failed waiting")))?;
+
+                    guard = g;
+
+                    if result.timed_out() && self.count.load(Ordering::Acquire) > 0 {
+                        return Ok(false);
+                    }
+                }
+                None => {
+                    guard = self
+                        .cvar
+                        .wait(guard)
+                        .map_err(|_| RuntimeError::Io(String::from("Condvar failed waiting")))?;
+                }
             }
         }
+
+        drop(guard);
 
         if let Ok(joined) = self.joined.lock() {
             for inner in joined.iter() {
-                inner.wait()?;
+                if !inner.wait_inner(deadline)? {
+                    return Ok(false);
+                }
             }
         }
 
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -97,11 +142,22 @@ impl TaskInner {
     }
 
     pub fn wait(&self) -> Result<RuntimeValue, RuntimeError> {
-        self.wait_group.wait()?;
-        if let Ok(guard) = self.result.lock() {
-            return Ok(guard.clone().unwrap_or(RuntimeValue::Null));
+        Ok(self.wait_timeout(None)?.unwrap_or(RuntimeValue::Null))
+    }
+
+    pub fn wait_timeout(
+        &self,
+        timeout: Option<Duration>,
+    ) -> Result<Option<RuntimeValue>, RuntimeError> {
+        if !self.wait_group.wait_timeout(timeout)? {
+            return Ok(None);
         }
-        Ok(RuntimeValue::Null)
+
+        if let Ok(guard) = self.result.lock() {
+            return Ok(guard.clone());
+        }
+
+        Ok(None)
     }
 }
 
@@ -113,6 +169,143 @@ unsafe impl<V: Visitor> TraceWith<V> for TaskInner {
             value.accept(visitor)?;
         }
         Ok(())
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct CondState {
+    pub locked: AtomicBool,
+    pub lock_mutex: Mutex<()>,
+    pub lock_cvar: Condvar,
+    pub epoch: AtomicUsize,
+    pub pending: AtomicUsize,
+    pub wait_mutex: Mutex<()>,
+    pub cvar: Condvar,
+    pub subscribers: Mutex<Vec<RuntimeValue>>,
+}
+
+impl CondState {
+    fn try_claim(&self, baseline: usize) -> bool {
+        loop {
+            let pending = self.pending.load(Ordering::Acquire);
+
+            if pending <= baseline {
+                return false;
+            }
+
+            if self
+                .pending
+                .compare_exchange(pending, pending - 1, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                return true;
+            }
+        }
+    }
+
+    pub fn acquire(&self) {
+        loop {
+            if self
+                .locked
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                return;
+            }
+
+            if let Ok(mut guard) = self.lock_mutex.lock() {
+                while self.locked.load(Ordering::Acquire) {
+                    guard = match self.lock_cvar.wait(guard) {
+                        Ok(x) => x,
+                        Err(_) => return,
+                    };
+                }
+                self.locked.store(true, Ordering::Release);
+                return;
+            }
+        }
+    }
+
+    pub fn release(&self) {
+        self.locked.store(false, Ordering::Release);
+        self.lock_cvar.notify_one();
+    }
+
+    pub fn try_acquire(&self) -> bool {
+        self.lock_mutex.try_lock().is_ok() && !self.locked.swap(true, Ordering::AcqRel)
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.locked.load(Ordering::Acquire)
+    }
+
+    pub fn wait(&self) {
+        let epoch = self.epoch.load(Ordering::Acquire);
+        let baseline = self.pending.load(Ordering::Acquire);
+
+        self.release();
+
+        if let Ok(mut guard) = self.wait_mutex.lock() {
+            loop {
+                if self.epoch.load(Ordering::Acquire) != epoch || self.try_claim(baseline) {
+                    break;
+                }
+
+                guard = match self.cvar.wait_timeout(guard, Duration::from_millis(50)) {
+                    Ok((g, _)) => g,
+                    Err(_) => break,
+                };
+            }
+        }
+
+        self.acquire();
+    }
+
+    pub fn signal(&self) {
+        self.pending.fetch_add(1, Ordering::AcqRel);
+        self.cvar.notify_one();
+    }
+
+    pub fn broadcast(&self) {
+        self.epoch.fetch_add(1, Ordering::AcqRel);
+        self.cvar.notify_all();
+    }
+}
+
+#[derive(Debug)]
+pub struct CondInner {
+    pub state: Arc<CondState>,
+}
+
+impl Hash for CondInner {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        Arc::as_ptr(&self.state).hash(state);
+    }
+}
+
+impl CondInner {
+    pub fn new(state: Arc<CondState>) -> Self {
+        Self { state }
+    }
+}
+
+unsafe impl<V: Visitor> TraceWith<V> for CondInner {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        if let Ok(subs) = self.state.subscribers.try_lock() {
+            for sub in subs.iter() {
+                sub.accept(visitor)?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl From<Arc<CondState>> for RuntimeValue {
+    fn from(value: Arc<CondState>) -> Self {
+        RuntimeValue::Host(crate::value::host_wrap(std::sync::Mutex::new(
+            CondInner::new(value),
+        )))
     }
 }
 

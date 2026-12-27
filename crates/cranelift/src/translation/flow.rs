@@ -69,7 +69,13 @@ impl CraneliftTranslation for LirClosure {
                 (value.data_type.clone(), translator.convert_to_i64(value)?)
             };
 
-            let tag = data_type.type_tag(translator.registry.enums()) as i64;
+            let tag_ty = if capture.mutable {
+                MirDataType::Mut(Box::new(data_type.unwrap_all_muts().clone()))
+            } else {
+                data_type.clone()
+            };
+
+            let tag = tag_ty.type_tag(translator.registry.enums()) as i64;
             let tag = translator.builder.ins().iconst(translator.types.int(), tag);
 
             let index = translator.int_const(i as i64 + 1);

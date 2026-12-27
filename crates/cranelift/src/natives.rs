@@ -2579,9 +2579,12 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
             (
                 "calibre_waitgroup_wait",
                 RuntimeFunction {
-                    params: vec![(types::I64, ArgumentKind::Direct)],
-                    returns: None,
-                    typed_return: None,
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Bool),
                 },
             ),
             (
@@ -2595,9 +2598,88 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
             (
                 "calibre_task_wait",
                 RuntimeFunction {
-                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
                     returns: Some(types::I64),
                     typed_return: Some(MirDataType::Dynamic),
+                },
+            ),
+            // native cond
+            (
+                "calibre_cond_new",
+                RuntimeFunction {
+                    params: vec![],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_cond_lock",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_cond_unlock",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_cond_try_lock",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Bool),
+                },
+            ),
+            (
+                "calibre_cond_is_locked",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Bool),
+                },
+            ),
+            (
+                "calibre_cond_wait",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_cond_signal",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_cond_broadcast",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_cond_subscribe",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::TagPayload),
+                    ],
+                    returns: None,
+                    typed_return: None,
                 },
             ),
             // context
@@ -2965,6 +3047,15 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("async.waitgroup_wait", "calibre_waitgroup_wait"),
             ("async.waitgroup_count", "calibre_waitgroup_count"),
             ("async.task_wait", "calibre_task_wait"),
+            ("async.cond_new", "calibre_cond_new"),
+            ("async.cond_lock", "calibre_cond_lock"),
+            ("async.cond_unlock", "calibre_cond_unlock"),
+            ("async.cond_try_lock", "calibre_cond_try_lock"),
+            ("async.cond_is_locked", "calibre_cond_is_locked"),
+            ("async.cond_wait", "calibre_cond_wait"),
+            ("async.cond_signal", "calibre_cond_signal"),
+            ("async.cond_broadcast", "calibre_cond_broadcast"),
+            ("async.cond_subscribe", "calibre_cond_subscribe"),
             ("context.raw_default", "calibre_context_background"),
             ("context.raw_with_cancel", "calibre_context_with_cancel"),
             ("context.raw_with_timeout", "calibre_context_with_timeout"),

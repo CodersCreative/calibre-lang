@@ -41,7 +41,12 @@ impl WaitGroup {
 
 	const raw_done := fn(self : WaitGroup.mut) => waitgroup_raw_done(self.inner);
 
-	const wait := fn(self : WaitGroup) => waitgroup_wait(self.inner);
+	const wait :=
+		fn(self : WaitGroup, timeout : Duration  = Duration.default()) -> bool =>
+			return waitgroup_wait(self.inner, timeout.as_ms());
+
+	const is_finished := fn(self : WaitGroup) -> bool =>
+		return waitgroup_count(self.inner) <= 0;
 
 	const count := fn(self : WaitGroup) -> int => return waitgroup_count(self.inner);
 
@@ -52,7 +57,13 @@ impl WaitGroup {
 type Task:<T> := struct { inner : host };
 
 impl<T> Task:<T> {
-	const wait := fn(self : Self) -> T => return task_wait(self.inner);
+	const wait := fn(self : Self) -> T => return try!! task_wait(self.inner, 0);
+
+	const try_wait := fn(self : Self, timeout : Duration) -> T? =>
+		return task_wait(self.inner, timeout.as_ms());
+
+	const is_finished := fn(self : Self) -> bool =>
+		return waitgroup_count(self.inner) <= 0;
 };
 
 @overload("as") fn<T>(self : Task:<T>) -> null!WaitGroup =>
@@ -151,4 +162,26 @@ impl<T> LazyLock:<T> {
 
 		return default;
 	};
+};
+
+type Cond := struct { inner : host };
+
+impl Cond {
+	const new := fn -> Cond => return Cond { inner : cond_new() };
+
+	const lock := fn(self : Cond) => cond_lock(self.inner);
+
+	const unlock := fn(self : Cond) => cond_unlock(self.inner);
+
+	const try_lock := fn(self : Cond) -> bool => return cond_try_lock(self.inner);
+
+	const is_locked := fn(self : Cond) -> bool => return cond_is_locked(self.inner);
+
+	const wait := fn(self : Cond) => cond_wait(self.inner);
+
+	const signal := fn(self : Cond) => cond_signal(self.inner);
+
+	const broadcast := fn(self : Cond) => cond_broadcast(self.inner);
+
+	const subscribe_with := fn(self : Cond, f : fn) => cond_subscribe(self.inner, f);
 };

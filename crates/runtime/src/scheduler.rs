@@ -265,7 +265,7 @@ fn spawn(closure: *mut GcAggregate, waitgroup: *mut GcHost) -> bool {
     })
 }
 
-fn empty_args_aggregate() -> usize {
+pub(crate) fn empty_args_aggregate() -> usize {
     use std::sync::OnceLock;
     static EMPTY: OnceLock<usize> = OnceLock::new();
 

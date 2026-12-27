@@ -3,6 +3,7 @@ use crate::{
     values::{
         Value, ValueTag,
         aggregate::{GcAggregate, calibre_aggregate_get_field, calibre_dyn_box},
+        closure::calibre_fn_entry,
         enums::calibre_option_none,
         host::GcHost,
     },
@@ -12,7 +13,7 @@ use std::{
     collections::VecDeque,
     fmt::{self, Debug},
     hash::{Hash, Hasher},
-    sync::atomic::{AtomicBool, AtomicIsize, Ordering},
+    sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering},
     time::Duration,
 };
 
@@ -153,6 +154,16 @@ impl Hash for WaitGroupState {
 }
 
 impl WaitGroupState {
+    pub fn new(count: isize) -> WaitGroupState {
+        WaitGroupState {
+            count: AtomicIsize::new(count),
+            mutex: Mutex::new(()),
+            cvar: Condvar::new(),
+            joined: Mutex::new(Vec::new()),
+            result: Mutex::new(None),
+        }
+    }
+
     pub fn done(&self) {
         let remaining = self.count.fetch_sub(1, Ordering::AcqRel) - 1;
 
@@ -172,7 +183,27 @@ impl WaitGroupState {
         }
     }
 
-    pub fn wait(&self) {
+    pub fn wait(&self) -> bool {
+        self.wait_inner(None)
+    }
+
+    pub fn wait_timeout(&self, timeout: Option<Duration>) -> bool {
+        self.wait_inner(timeout.map(|d| std::time::Instant::now() + d))
+    }
+
+    pub fn wait_timeout_ms(&self, timeout: i64) -> bool {
+        if timeout > 0 {
+            self.wait_timeout(Some(Duration::from_millis(timeout.cast_unsigned())))
+        } else {
+            self.wait()
+        }
+    }
+
+    fn remaining(deadline: Option<std::time::Instant>) -> Option<Duration> {
+        deadline.map(|d| d.saturating_duration_since(std::time::Instant::now()))
+    }
+
+    fn wait_inner(&self, deadline: Option<std::time::Instant>) -> bool {
         let key = self as *const Self as usize;
 
         loop {
@@ -180,26 +211,61 @@ impl WaitGroupState {
                 break;
             }
 
-            match scheduler::block_on(key, None, &|| self.count.load(Ordering::Acquire) <= 0) {
-                BlockResult::Woken | BlockResult::TimedOut => continue,
+            let remaining = Self::remaining(deadline);
+            if remaining.is_some_and(|r| r.is_zero()) {
+                return false;
+            }
+
+            match scheduler::block_on(key, remaining, &|| self.count.load(Ordering::Acquire) <= 0) {
+                BlockResult::Woken => continue,
+                BlockResult::TimedOut => continue,
                 BlockResult::Unavailable => {
-                    if let Ok(mut guard) = self.mutex.lock() {
-                        while self.count.load(Ordering::Acquire) > 0 {
-                            match self.cvar.wait(guard) {
-                                Ok(x) => guard = x,
-                                Err(_) => return,
-                            }
-                        }
+                    if !self.wait_cvar(deadline) {
+                        return false;
                     }
+                    break;
                 }
             }
         }
 
         if let Ok(joined) = self.joined.lock() {
             for host in joined.iter().copied() {
-                if let Some(state) = WaitGroupState::from_ptr(host) {
-                    state.wait();
+                if let Some(state) = WaitGroupState::from_ptr(host)
+                    && !state.wait_inner(deadline)
+                {
+                    return false;
                 }
+            }
+        }
+
+        true
+    }
+
+    fn wait_cvar(&self, deadline: Option<std::time::Instant>) -> bool {
+        let Ok(mut guard) = self.mutex.lock() else {
+            return false;
+        };
+
+        loop {
+            if self.count.load(Ordering::Acquire) <= 0 {
+                return true;
+            }
+
+            match Self::remaining(deadline) {
+                Some(remaining) if remaining.is_zero() => return false,
+                Some(remaining) => match self.cvar.wait_timeout(guard, remaining) {
+                    Ok((g, result)) => {
+                        guard = g;
+                        if result.timed_out() && self.count.load(Ordering::Acquire) > 0 {
+                            return false;
+                        }
+                    }
+                    Err(_) => return false,
+                },
+                None => match self.cvar.wait(guard) {
+                    Ok(g) => guard = g,
+                    Err(_) => return false,
+                },
             }
         }
     }
@@ -497,14 +563,7 @@ pub extern "C" fn calibre_mutex_store(host: *mut GcHost, tag: ValueTag, payload:
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_waitgroup_new() -> *mut GcHost {
-    GcHost::new(WaitGroupState {
-        count: AtomicIsize::new(0),
-        mutex: Mutex::new(()),
-        cvar: Condvar::new(),
-        joined: Mutex::new(Vec::new()),
-        result: Mutex::new(None),
-    })
-    .alloc()
+    GcHost::new(WaitGroupState::new(0)).alloc()
 }
 
 #[unsafe(no_mangle)]
@@ -529,10 +588,8 @@ pub extern "C" fn calibre_waitgroup_join(host: *mut GcHost, other: *mut GcHost) 
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_waitgroup_wait(host: *mut GcHost) {
-    if let Some(wg) = WaitGroupState::from_ptr(host) {
-        wg.wait();
-    }
+pub extern "C" fn calibre_waitgroup_wait(host: *mut GcHost, timeout_ms: i64) -> i64 {
+    WaitGroupState::from_ptr(host).is_some_and(|wg| wg.wait_timeout_ms(timeout_ms)) as i64
 }
 
 #[unsafe(no_mangle)]
@@ -543,14 +600,7 @@ pub extern "C" fn calibre_waitgroup_count(host: *mut GcHost) -> i64 {
 }
 
 pub fn waitgroup_new_host() -> *mut GcHost {
-    GcHost::new(WaitGroupState {
-        count: AtomicIsize::new(1),
-        mutex: Mutex::new(()),
-        cvar: Condvar::new(),
-        joined: Mutex::new(Vec::new()),
-        result: Mutex::new(None),
-    })
-    .alloc()
+    GcHost::new(WaitGroupState::new(1)).alloc()
 }
 
 pub fn waitgroup_host_done(ptr: *mut GcHost) {
@@ -569,13 +619,227 @@ pub fn waitgroup_host_set_result(ptr: *mut GcHost, payload: i64) {
     }
 }
 
+pub struct CondState {
+    pub lock: MutexState,
+    pub epoch: AtomicUsize,
+    pub pending: AtomicUsize,
+    pub subscribers: Mutex<Vec<*mut GcAggregate>>,
+}
+
+unsafe impl Send for CondState {}
+unsafe impl Sync for CondState {}
+
+impl Debug for CondState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CondState")
+    }
+}
+
+impl Hash for CondState {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        (self as *const Self as usize).hash(state);
+    }
+}
+
+const COND_SLEEP_KEY: usize = 1;
+
+impl CondState {
+    pub fn from_ptr(ptr: *mut GcHost) -> Option<&'static Self> {
+        GcHost::downcast_ref::<CondState>(ptr)
+    }
+
+    fn sleep_key(ptr: *mut GcHost) -> usize {
+        ptr as usize | COND_SLEEP_KEY
+    }
+
+    fn try_claim(&self, baseline: usize) -> bool {
+        loop {
+            let pending = self.pending.load(Ordering::Acquire);
+            if pending <= baseline {
+                return false;
+            }
+            if self
+                .pending
+                .compare_exchange(pending, pending - 1, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                return true;
+            }
+        }
+    }
+
+    pub fn wait(&self, ptr: *mut GcHost) {
+        let key = Self::sleep_key(ptr);
+        let epoch = self.epoch.load(Ordering::Acquire);
+        let baseline = self.pending.load(Ordering::Acquire);
+
+        self.lock.release(ptr as usize);
+
+        let awoken = loop {
+            match scheduler::block_on(key, None, &|| {
+                self.epoch.load(Ordering::Acquire) != epoch
+                    || self.pending.load(Ordering::Acquire) > baseline
+            }) {
+                BlockResult::Woken => {
+                    if self.epoch.load(Ordering::Acquire) != epoch || self.try_claim(baseline) {
+                        break true;
+                    }
+                }
+                BlockResult::TimedOut => continue,
+                BlockResult::Unavailable => break self.wait_cvar_fallback(epoch, baseline),
+            }
+        };
+
+        let _ = awoken;
+        self.lock.acquire(ptr as usize);
+    }
+
+    fn wait_cvar_fallback(&self, epoch: usize, baseline: usize) -> bool {
+        let Ok(mut guard) = self.lock.lock.lock() else {
+            return false;
+        };
+
+        loop {
+            if self.epoch.load(Ordering::Acquire) != epoch {
+                return true;
+            }
+            if self.try_claim(baseline) {
+                return true;
+            }
+
+            match self
+                .lock
+                .cvar
+                .wait_timeout(guard, Duration::from_millis(50))
+            {
+                Ok((g, _)) => guard = g,
+                Err(_) => return false,
+            }
+        }
+    }
+
+    pub fn signal(&self, ptr: *mut GcHost) {
+        self.pending.fetch_add(1, Ordering::AcqRel);
+        self.lock.cvar.notify_all();
+        scheduler::wake_one(Self::sleep_key(ptr));
+    }
+
+    pub fn broadcast(&self, ptr: *mut GcHost) {
+        self.epoch.fetch_add(1, Ordering::AcqRel);
+        self.lock.cvar.notify_all();
+        scheduler::wake_all(Self::sleep_key(ptr));
+
+        let subscribers = self
+            .subscribers
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or_default();
+        for sub in subscribers {
+            let entry = calibre_fn_entry(sub);
+            if entry != 0 {
+                let f: extern "C" fn(i64, i64) -> i64 =
+                    unsafe { std::mem::transmute(entry as *const ()) };
+                let _ = f(sub as i64, scheduler::empty_args_aggregate() as i64);
+            }
+        }
+    }
+
+    pub fn subscribe(&self, closure: *mut GcAggregate) {
+        if let Ok(mut subs) = self.subscribers.lock() {
+            subs.push(closure);
+        }
+    }
+}
+
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_task_wait(host: *mut GcHost) -> i64 {
+pub extern "C" fn calibre_cond_new() -> *mut GcHost {
+    GcHost::new(CondState {
+        lock: MutexState {
+            lock: Mutex::new(()),
+            locked: AtomicBool::new(false),
+            cvar: Condvar::new(),
+            value: UnsafeCell::new(Value::Null),
+        },
+        epoch: AtomicUsize::new(0),
+        pending: AtomicUsize::new(0),
+        subscribers: Mutex::new(Vec::new()),
+    })
+    .alloc()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_cond_lock(host: *mut GcHost) {
+    if let Some(c) = CondState::from_ptr(host) {
+        c.lock.acquire(host as usize);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_cond_unlock(host: *mut GcHost) {
+    if let Some(c) = CondState::from_ptr(host) {
+        c.lock.release(host as usize);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_cond_try_lock(host: *mut GcHost) -> bool {
+    CondState::from_ptr(host).is_some_and(|c| c.lock.try_acquire())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_cond_is_locked(host: *mut GcHost) -> bool {
+    CondState::from_ptr(host).is_some_and(|c| c.lock.locked.load(Ordering::Acquire))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_cond_wait(host: *mut GcHost) {
+    if let Some(c) = CondState::from_ptr(host) {
+        c.wait(host);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_cond_signal(host: *mut GcHost) {
+    if let Some(c) = CondState::from_ptr(host) {
+        c.signal(host);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_cond_broadcast(host: *mut GcHost) {
+    if let Some(c) = CondState::from_ptr(host) {
+        c.broadcast(host);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_cond_subscribe(host: *mut GcHost, tag: ValueTag, payload: i64) {
+    let Some(c) = CondState::from_ptr(host) else {
+        return;
+    };
+
+    let value = Value::from_tag(tag, payload).resolve_key();
+    let ptr = match value {
+        Value::Struct(p) => p,
+        Value::Ptr(p) | Value::Dynamic(p) => p as *mut GcAggregate,
+        Value::Func(p) => p as usize as *mut GcAggregate,
+        _ => return,
+    };
+
+    c.subscribe(ptr);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_task_wait(host: *mut GcHost, timeout_ms: i64) -> i64 {
     let Some(wg) = WaitGroupState::from_ptr(host) else {
         return 0;
     };
 
-    wg.wait();
+    let finished = wg.wait_timeout_ms(timeout_ms);
+
+    if !finished {
+        return i64::from(Value::Option(calibre_option_none()));
+    }
 
     let result = wg
         .result
@@ -584,5 +848,5 @@ pub extern "C" fn calibre_task_wait(host: *mut GcHost) -> i64 {
         .and_then(|guard| guard.clone())
         .unwrap_or(Value::Null);
 
-    i64::from(result.dyn_value())
+    i64::from(Value::Option(result.dyn_value().some()))
 }

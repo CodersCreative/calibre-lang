@@ -5,7 +5,7 @@ use crate::{
         GcVec, Host, RuntimeValue, ValueSlot,
         context::ContextState,
         hashable::{HashKey, RuntimeHashMap, RuntimeHashSet},
-        spawn::{ChannelInner, MutexInner, WaitGroupInner},
+        spawn::{ChannelInner, CondInner, CondState, MutexInner, WaitGroupInner},
     },
 };
 use calibre_parser::{
@@ -213,6 +213,24 @@ pub fn resolve_context(env: &VM, value: RuntimeValue) -> Result<Arc<ContextState
             .as_any()
             .downcast_ref::<crate::value::context::ContextInner>()
         {
+            return Ok(inner.state.clone());
+        }
+    }
+
+    Err(RuntimeError::UnexpectedTypeInConversion {
+        value: Box::new(value),
+        target_type: ParserInnerType::Host,
+    })
+}
+
+#[inline]
+pub fn resolve_cond(env: &VM, value: RuntimeValue) -> Result<Arc<CondState>, RuntimeError> {
+    let value = env.resolve_value(value)?;
+
+    if let RuntimeValue::Host(ref host) = value {
+        let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+
+        if let Some(inner) = guard.as_any().downcast_ref::<CondInner>() {
             return Ok(inner.state.clone());
         }
     }
