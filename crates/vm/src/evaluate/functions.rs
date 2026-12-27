@@ -143,7 +143,7 @@ impl VMEvaluation for VMSpawn {
     ) -> Result<TerminateValue, RuntimeError> {
         let resolved = vm.resolve_value_from_ref(vm.get_reg_value(self.callee))?;
 
-        let task = Arc::new(TaskInner::new());
+        let task = Arc::new(TaskInner::default());
 
         vm.spawn_async_task(resolved, Some(task.wait_group.clone()), Some(task.clone()));
 

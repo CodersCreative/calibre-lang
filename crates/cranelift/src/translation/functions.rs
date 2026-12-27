@@ -299,7 +299,7 @@ impl CraneliftTranslation for LirCall {
 
             let call = translator.builder.ins().call(func_ref, &args);
 
-            let result = if sig.returns.is_some() {
+            let mut result = if sig.returns.is_some() {
                 translator.builder.inst_results(call)[0]
             } else {
                 translator.builder.ins().iconst(translator.types.int(), 0)
@@ -323,6 +323,8 @@ impl CraneliftTranslation for LirCall {
                 MirDataType::Null
             };
 
+            let was_dynamic = return_type.is_dyn();
+
             if let Some(t) = data_type {
                 return_type = t.replace_dyn_from(&return_type);
             }
@@ -334,6 +336,16 @@ impl CraneliftTranslation for LirCall {
                 .collect();
 
             return_type.substitute(&subst);
+
+            if was_dynamic && !return_type.is_dyn() && !return_type.is_mut() {
+                result = translator.runtime_call("calibre_dyn_unbox", &[result])?;
+                result = translator.convert_from_i64(result, &return_type);
+            } else {
+                let cl_ty = translator.types.to_cranelift_type(&return_type);
+                if translator.builder.func.dfg.value_type(result) != cl_ty {
+                    result = translator.convert_from_i64(result, &return_type);
+                }
+            }
 
             Ok(CompiledValue::new(result, return_type))
         } else {

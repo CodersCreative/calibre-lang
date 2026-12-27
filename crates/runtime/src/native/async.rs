@@ -134,6 +134,7 @@ pub struct WaitGroupState {
     pub mutex: Mutex<()>,
     pub cvar: Condvar,
     pub joined: Mutex<Vec<*mut GcHost>>,
+    pub result: Mutex<Option<Value>>,
 }
 
 unsafe impl Send for WaitGroupState {}
@@ -501,6 +502,7 @@ pub extern "C" fn calibre_waitgroup_new() -> *mut GcHost {
         mutex: Mutex::new(()),
         cvar: Condvar::new(),
         joined: Mutex::new(Vec::new()),
+        result: Mutex::new(None),
     })
     .alloc()
 }
@@ -546,6 +548,7 @@ pub fn waitgroup_new_host() -> *mut GcHost {
         mutex: Mutex::new(()),
         cvar: Condvar::new(),
         joined: Mutex::new(Vec::new()),
+        result: Mutex::new(None),
     })
     .alloc()
 }
@@ -554,4 +557,32 @@ pub fn waitgroup_host_done(ptr: *mut GcHost) {
     if let Some(wg) = WaitGroupState::from_ptr(ptr) {
         wg.done();
     }
+}
+
+pub fn waitgroup_host_set_result(ptr: *mut GcHost, payload: i64) {
+    if let Some(wg) = WaitGroupState::from_ptr(ptr) {
+        let value = Value::from_tag(ValueTag::Dynamic, payload);
+
+        if let Ok(mut guard) = wg.result.lock() {
+            *guard = Some(value);
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_task_wait(host: *mut GcHost) -> i64 {
+    let Some(wg) = WaitGroupState::from_ptr(host) else {
+        return 0;
+    };
+
+    wg.wait();
+
+    let result = wg
+        .result
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone())
+        .unwrap_or(Value::Null);
+
+    i64::from(result.dyn_value())
 }

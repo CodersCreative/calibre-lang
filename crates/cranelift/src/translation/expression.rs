@@ -471,6 +471,10 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         value: CompiledValue,
         data_type: &MirDataType,
     ) -> Result<Value, Box<dyn Error>> {
+        if data_type.clone().unwrap_ffi().is_dyn() {
+            return Ok(self.coerce_to_dyn(value)?.value);
+        }
+
         let expected = self
             .types
             .to_cranelift_type(&data_type.clone().unwrap_ffi());

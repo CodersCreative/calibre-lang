@@ -77,16 +77,19 @@ pub struct TaskInner {
     pub result: Mutex<Option<RuntimeValue>>,
 }
 
-impl TaskInner {
-    pub fn new() -> Self {
+impl Default for TaskInner {
+    fn default() -> Self {
         let wait_group = Arc::new(WaitGroupInner::default());
         wait_group.count.store(1, Ordering::Release);
+
         Self {
             wait_group,
             result: Mutex::new(None),
         }
     }
+}
 
+impl TaskInner {
     pub fn set_result(&self, value: RuntimeValue) {
         if let Ok(mut guard) = self.result.lock() {
             *guard = Some(value);

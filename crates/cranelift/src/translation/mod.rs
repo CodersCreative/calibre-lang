@@ -349,6 +349,13 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             value = CompiledValue::new(payload, *inner);
         }
 
+        if value.data_type.is_dyn() && !target.is_dyn() && !target.is_mut() {
+            let payload = self.runtime_call("calibre_dyn_unbox", &[value.value])?;
+
+            value.data_type = target.clone().unwrap_ffi();
+            value.value = self.convert_from_i64(payload, &value.data_type);
+        }
+
         Ok(value)
     }
 

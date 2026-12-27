@@ -833,7 +833,14 @@ impl Display for Value {
                     write!(f, "{}", flt)
                 }
             }
-            Value::Ptr(x) | Value::Dynamic(x) => write!(f, "0x{:x}", x),
+            Value::Ptr(x) => write!(f, "0x{:x}", x),
+            Value::Dynamic(x) => {
+                if let Some(inner) = dyn_box_inner(*x) {
+                    write!(f, "{}", inner)
+                } else {
+                    write!(f, "0x{:x}", x)
+                }
+            }
             Value::String(s) => {
                 if s.is_null() {
                     write!(f, "null")

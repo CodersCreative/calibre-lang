@@ -146,10 +146,7 @@ impl CraneliftTranslation for LirMember {
 
             let result = translator.runtime_call(runtime_name, &[base.value])?;
 
-            Ok(CompiledValue::new(
-                result,
-                data_type.unwrap_or(MirDataType::Mut(Box::new(MirDataType::Dynamic))),
-            ))
+            Ok(CompiledValue::new(result, member_ref_type(data_type)))
         } else if let MirDataType::Struct {
             identifier,
             generic_types,
@@ -202,11 +199,16 @@ impl CraneliftTranslation for LirMember {
             let index = translator.int_const(index as i64);
             let result = translator.runtime_call(runtime_name, &[base.value, index])?;
 
-            Ok(CompiledValue::new(
-                result,
-                data_type.unwrap_or(MirDataType::Mut(Box::new(MirDataType::Dynamic))),
-            ))
+            Ok(CompiledValue::new(result, member_ref_type(data_type)))
         }
+    }
+}
+
+fn member_ref_type(data_type: Option<MirDataType>) -> MirDataType {
+    match data_type {
+        Some(t @ MirDataType::Mut(_)) => t,
+        Some(t) => MirDataType::Mut(Box::new(t)),
+        None => MirDataType::Mut(Box::new(MirDataType::Dynamic)),
     }
 }
 

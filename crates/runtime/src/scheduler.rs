@@ -1,4 +1,4 @@
-use crate::native::r#async::{waitgroup_host_done, waitgroup_new_host};
+use crate::native::r#async::{waitgroup_host_done, waitgroup_host_set_result, waitgroup_new_host};
 use crate::values::aggregate::GcAggregate;
 use crate::values::closure::calibre_fn_entry;
 use crate::values::host::GcHost;
@@ -48,16 +48,20 @@ fn note_task_finished() {
 }
 
 fn run_task(task: TaskArgs) {
-    let panicked = std::panic::catch_unwind(|| {
+    let result = std::panic::catch_unwind(|| {
         let f: extern "C" fn(i64, i64) -> i64 =
             unsafe { std::mem::transmute(task.entry as *const ()) };
 
-        f(task.env as i64, task.args as i64);
-    })
-    .is_err();
+        f(task.env as i64, task.args as i64)
+    });
 
-    if panicked {
-        eprintln!("calibre: spawned task panicked");
+    match result {
+        Ok(payload) => {
+            waitgroup_host_set_result(task.waitgroup as *mut GcHost, payload);
+        }
+        Err(_) => {
+            eprintln!("calibre: spawned task panicked");
+        }
     }
 
     waitgroup_host_done(task.waitgroup as *mut GcHost);

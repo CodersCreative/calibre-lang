@@ -1106,6 +1106,10 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_waitgroup_count",
             ptr: r#async::calibre_waitgroup_count as *const u8,
         },
+        RuntimeSymbol {
+            name: "calibre_task_wait",
+            ptr: r#async::calibre_task_wait as *const u8,
+        },
         // native context
         RuntimeSymbol {
             name: "calibre_context_background",

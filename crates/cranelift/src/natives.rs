@@ -2592,6 +2592,14 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     typed_return: Some(MirDataType::Int),
                 },
             ),
+            (
+                "calibre_task_wait",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Dynamic),
+                },
+            ),
             // context
             (
                 "calibre_context_background",
@@ -2956,6 +2964,7 @@ pub(crate) fn natives() -> &'static FxHashMap<&'static str, &'static str> {
             ("async.waitgroup_join", "calibre_waitgroup_join"),
             ("async.waitgroup_wait", "calibre_waitgroup_wait"),
             ("async.waitgroup_count", "calibre_waitgroup_count"),
+            ("async.task_wait", "calibre_task_wait"),
             ("context.raw_default", "calibre_context_background"),
             ("context.raw_with_cancel", "calibre_context_with_cancel"),
             ("context.raw_with_timeout", "calibre_context_with_timeout"),
