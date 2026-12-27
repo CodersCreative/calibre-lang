@@ -595,25 +595,33 @@ impl RuntimeValue {
                 if y < 0 {
                     Ok(RuntimeValue::Float((x as f64).powf(y as f64)))
                 } else {
-                    Ok(RuntimeValue::Int(x.pow(y.cast_unsigned() as u32)))
+                    Ok(RuntimeValue::Int(
+                        x.saturating_pow(y.cast_unsigned() as u32),
+                    ))
                 }
             }
-            (RuntimeValue::Int(x), RuntimeValue::UInt(y)) => Ok(RuntimeValue::Int(x.pow(y as u32))),
-            (RuntimeValue::Int(x), RuntimeValue::Byte(y)) => Ok(RuntimeValue::Int(x.pow(y as u32))),
+            (RuntimeValue::Int(x), RuntimeValue::UInt(y)) => {
+                Ok(RuntimeValue::Int(x.saturating_pow(y as u32)))
+            }
+            (RuntimeValue::Int(x), RuntimeValue::Byte(y)) => {
+                Ok(RuntimeValue::Int(x.saturating_pow(y as u32)))
+            }
             (RuntimeValue::Int(x), RuntimeValue::Float(y)) => {
                 Ok(RuntimeValue::Int((x as f64).powf(y) as isize))
             }
             (RuntimeValue::UInt(x), RuntimeValue::UInt(y)) => {
-                Ok(RuntimeValue::UInt(x.pow(y as u32)))
+                Ok(RuntimeValue::UInt(x.saturating_pow(y as u32)))
             }
             (RuntimeValue::UInt(x), RuntimeValue::Byte(y)) => {
-                Ok(RuntimeValue::UInt(x.pow(y as u32)))
+                Ok(RuntimeValue::UInt(x.saturating_pow(y as u32)))
             }
             (RuntimeValue::UInt(x), RuntimeValue::Int(y)) => {
                 if y < 0 {
                     Ok(RuntimeValue::Float((x as f64).powf(y as f64)))
                 } else {
-                    Ok(RuntimeValue::UInt(x.pow(y.cast_unsigned() as u32)))
+                    Ok(RuntimeValue::UInt(
+                        x.saturating_pow(y.cast_unsigned() as u32),
+                    ))
                 }
             }
             (RuntimeValue::UInt(x), RuntimeValue::Float(y)) => {

@@ -495,12 +495,16 @@ impl AstFormatting for AstCall {
                 }
             }
 
-            txt = format!(
-                "{}\n{}\n{})",
-                txt,
-                formatter.fmt_txt_with_tab(&arg_txt.join(",\n"), 1, true),
-                formatter.tab.get_tab_from_amt(0)
-            );
+            if self.args.is_empty() {
+                txt.push(')');
+            } else {
+                txt = format!(
+                    "{}\n{}\n{})",
+                    txt,
+                    formatter.fmt_txt_with_tab(&arg_txt.join(",\n"), 1, true),
+                    formatter.tab.get_tab_from_amt(0)
+                );
+            }
         };
 
         if !self.reverse_args.is_empty() {

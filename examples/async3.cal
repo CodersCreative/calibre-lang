@@ -1,0 +1,80 @@
+import (Channel, Mutex, WaitGroup, Task) from std::async;
+import Duration from std::time;
+import std::math;
+
+const worker := fn(i : int) -> int => return i ** 10 + 45;
+
+const main :=
+	fn => {
+		let width := 10;
+		let mut ch := Channel:<str>.new();
+
+		let task : Task:<str> = spawn => {
+			print("Spawned!!!");
+			let v := "Hello, Joe!";
+			emit v;
+		};
+
+		let value : str = task.wait();
+		print(value);
+
+		// Task.wait will doesn't consume the value of the completed Task allowing you to access it as many times as required.
+		let value2 := task.wait();
+		print(value = value2);
+
+		let value : int = spawn@ worker(100);
+		print(value);
+
+		let task : Task:<float> = spawn => {
+			let value := 40.0 + std::math::PI;
+			print("first : ", value);
+			emit value;
+		};
+
+		// A Task can always convert to a WaitGroup but a WaitGroup cant go back into being a Task
+		let wg := task as! WaitGroup;
+		wg.wait();
+
+		// We should still be able to access the completed value of the Task however
+		print(task.wait());
+
+		let tasks : list:<Task:<float>> =
+			spawn for i in 10..100 => emit (i as! float).deg_to_rad();
+
+		// list:<Task:<T>> has an implied method to wait all the Tasks
+		let values : list:<float> = tasks.wait();
+		print(values as! str);
+
+		let values : list:<float> = spawn@ for i in 10..100 =>
+			emit (i as! float).deg_to_rad() + (i as! float);
+
+		print(values as! str);
+
+		// When a spawn is used on an construct that doesn't return a value, it defaults to Taks:<null>
+		let tasks : list:<Task:<null>> =
+			spawn for i in 5..10 => print(i, " = ", worker(i));
+
+		let tasks : list:<Task:<int>> = spawn for i in 5..10 => emit worker(i);
+
+		// list:<Task:<T>> can always convert to a WaitGroup
+		let wg := tasks as! WaitGroup;
+		wg.wait();
+
+		// Again the value can still be retrieved
+		print(tasks.wait() as! str);
+
+		// Of course this list comprehension syntax still works but now using spawn with it returns a list:<Task:<T>>
+		// So you have to use spawn@ to get the old behaviour.
+		// Note that both spawn for and concurrent list comprehensions preserve the order of the workers now.
+		let concurrent : list:<Task:<int>> = [=> {
+			if i % 2 = 0 =>
+				Duration.from_ms(((width + 1 - i) * 2) as! uint).sleep();
+
+			emit i;
+		} spawn for i in 0..=width];
+
+		print("concurrent list => " & concurrent.wait());
+
+		let concurrent : list:<int> = [i * 120 spawn@ for i in 0..=width];
+		print("concurrent list 2 => " & concurrent);
+	};

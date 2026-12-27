@@ -76,7 +76,11 @@ impl AstFormatting for AstIter {
             format!(
                 "[{} {}for {}",
                 self.map.format(formatter),
-                if self.spawned { "spawn " } else { "" },
+                if self.spawned {
+                    if self.auto_wait { "spawn@ " } else { "spawn " }
+                } else {
+                    ""
+                },
                 self.loop_type.format(formatter)
             )
         };

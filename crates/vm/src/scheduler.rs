@@ -2,7 +2,10 @@ use crate::{
     VM, VMFrame,
     config::VMConfig,
     evaluate::calling::FunctionArgs,
-    value::{RuntimeValue, spawn::WaitGroupInner},
+    value::{
+        RuntimeValue,
+        spawn::{TaskInner, WaitGroupInner},
+    },
 };
 use std::{
     collections::VecDeque,
@@ -43,6 +46,7 @@ struct Task {
     vm: VM,
     func: RuntimeValue,
     wait_group: Option<Arc<WaitGroupInner>>,
+    task_inner: Option<Arc<TaskInner>>,
 }
 
 impl SchedulerHandle {
@@ -84,7 +88,13 @@ impl SchedulerHandle {
         SchedulerHandle { inner }
     }
 
-    pub fn spawn(&self, base_vm: &VM, func: RuntimeValue, wait_group: Option<Arc<WaitGroupInner>>) {
+    pub fn spawn(
+        &self,
+        base_vm: &VM,
+        func: RuntimeValue,
+        wait_group: Option<Arc<WaitGroupInner>>,
+        task_inner: Option<Arc<TaskInner>>,
+    ) {
         if self.inner.shutdown.load(Ordering::Acquire) {
             return;
         }
@@ -171,6 +181,7 @@ impl SchedulerHandle {
                 vm,
                 func,
                 wait_group,
+                task_inner,
             });
         }
 
@@ -306,7 +317,13 @@ fn run_task_slice(
             task.vm.store_task_state(state);
 
             match status {
-                Ok(Some(_)) => TaskStatus::Finished,
+                Ok(Some(value)) => {
+                    if let Some(task_inner) = &task.task_inner {
+                        task_inner.set_result(value);
+                    }
+
+                    TaskStatus::Finished
+                }
                 Ok(None) => TaskStatus::Yielded,
                 Err(err) => {
                     eprintln!("async task error: {err}");

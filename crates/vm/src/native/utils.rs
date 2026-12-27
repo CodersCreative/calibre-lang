@@ -192,13 +192,13 @@ pub fn resolve_waitgroup(
     value: RuntimeValue,
 ) -> Result<Arc<WaitGroupInner>, RuntimeError> {
     let value = env.resolve_value(value)?;
-    if let RuntimeValue::WaitGroup(wg) = value {
-        Ok(wg)
-    } else {
-        Err(RuntimeError::UnexpectedTypeInConversion {
+    match value {
+        RuntimeValue::WaitGroup(wg) => Ok(wg),
+        RuntimeValue::Task(task) => Ok(task.wait_group.clone()),
+        _ => Err(RuntimeError::UnexpectedTypeInConversion {
             value: Box::new(value),
             target_type: ParserInnerType::Struct(String::from("WaitGroup")),
-        })
+        }),
     }
 }
 

@@ -119,3 +119,6 @@ dbg_macro = "warn"
 # a deliberate #[expect(..., reason = "…")] rather than a silent #[allow]
 # allow_attributes = "warn"
 # allow_attributes_without_reason = "warn"
+
+[profile.dev]
+overflow-checks = false

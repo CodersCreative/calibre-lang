@@ -5,7 +5,8 @@ use crate::{
     profiler::CallTreeProfiler,
     value::{
         Captures, GcMap, RuntimeValue, SlotOrRuntimeValue, SlotOrRuntimeValueMut,
-        hashable::HashKey, spawn::WaitGroupInner,
+        hashable::HashKey,
+        spawn::{TaskInner, WaitGroupInner},
     },
     variables::VariableStore,
 };
@@ -282,6 +283,7 @@ impl VM {
         &mut self,
         mut func: RuntimeValue,
         wait_group: Option<Arc<WaitGroupInner>>,
+        task: Option<Arc<TaskInner>>,
     ) {
         if self.scheduler.is_none() {
             self.scheduler = Some(scheduler::SchedulerHandle::new(&self.config));
@@ -302,7 +304,7 @@ impl VM {
         }
 
         if let Some(scheduler) = &self.scheduler {
-            scheduler.spawn(self, func, wait_group);
+            scheduler.spawn(self, func, wait_group, task);
         }
     }
 

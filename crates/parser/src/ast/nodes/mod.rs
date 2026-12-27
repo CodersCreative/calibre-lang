@@ -899,6 +899,7 @@ impl Substitutable for AstNodeType {
                 data_type,
                 map,
                 spawned,
+                auto_wait,
                 loop_type,
                 conditionals,
                 until,
@@ -906,6 +907,7 @@ impl Substitutable for AstNodeType {
                 data_type: data_type.substitute(subst),
                 map: Box::new(map.substitute(subst)),
                 spawned,
+                auto_wait,
                 loop_type: Box::new(loop_type.substitute(subst)),
                 conditionals: conditionals
                     .into_iter()

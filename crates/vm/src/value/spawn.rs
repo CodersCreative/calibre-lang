@@ -72,6 +72,48 @@ impl WaitGroupInner {
 }
 
 #[derive(Debug)]
+pub struct TaskInner {
+    pub wait_group: Arc<WaitGroupInner>,
+    pub result: Mutex<Option<RuntimeValue>>,
+}
+
+impl TaskInner {
+    pub fn new() -> Self {
+        let wait_group = Arc::new(WaitGroupInner::default());
+        wait_group.count.store(1, Ordering::Release);
+        Self {
+            wait_group,
+            result: Mutex::new(None),
+        }
+    }
+
+    pub fn set_result(&self, value: RuntimeValue) {
+        if let Ok(mut guard) = self.result.lock() {
+            *guard = Some(value);
+        }
+    }
+
+    pub fn wait(&self) -> Result<RuntimeValue, RuntimeError> {
+        self.wait_group.wait()?;
+        if let Ok(guard) = self.result.lock() {
+            return Ok(guard.clone().unwrap_or(RuntimeValue::Null));
+        }
+        Ok(RuntimeValue::Null)
+    }
+}
+
+unsafe impl<V: Visitor> TraceWith<V> for TaskInner {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        if let Ok(guard) = self.result.lock()
+            && let Some(value) = guard.as_ref()
+        {
+            value.accept(visitor)?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
 pub struct MutexInner {
     locked: AtomicBool,
     mutex: Mutex<()>,

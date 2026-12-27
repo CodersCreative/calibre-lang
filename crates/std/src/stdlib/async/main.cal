@@ -49,6 +49,29 @@ impl WaitGroup {
 		waitgroup_join(self.inner, other.inner);
 };
 
+type Task:<T> := struct { inner : host };
+
+impl<T> Task:<T> {
+	const wait := fn(self : Self) -> T => return task_wait(self.inner);
+};
+
+@overload("as") fn<T>(self : Task:<T>) -> null!WaitGroup =>
+	return ok(WaitGroup.raw_new(self.inner));
+
+impl<T> list:<Task:<T>> {
+	const wait := fn(self : Self) -> list:<T> => {
+		let mut out : list:<T> = [];
+		for task in self => out <<= task.wait();
+		return out;
+	};
+};
+
+@overload("as") fn<T>(self : list:<Task:<T>>) -> null!WaitGroup => {
+	let mut wg := WaitGroup.new();
+	for task in self => wg.join(task as! WaitGroup);
+	return ok(wg);
+};
+
 impl<T> Mutex:<T> {
 	const new := fn(value : T) -> Mutex:<T> =>
 		return Mutex:<T> { inner : mutex_new(value) };

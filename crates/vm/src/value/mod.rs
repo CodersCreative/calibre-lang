@@ -6,7 +6,7 @@ use crate::{
     native::{NativeFunction, stdlib::json::JsonHost},
     value::{
         hashable::{HashKey, RuntimeHashMap, RuntimeHashSet},
-        spawn::{ChannelInner, MutexGuardInner, MutexInner, WaitGroupInner},
+        spawn::{ChannelInner, MutexGuardInner, MutexInner, TaskInner, WaitGroupInner},
     },
 };
 use astro_float::{BigFloat, Consts, RoundingMode};
@@ -342,6 +342,7 @@ pub enum RuntimeValue {
     Result(Result<ValueSlot, ValueSlot>),
     Channel(Gc<ChannelInner>),
     WaitGroup(Arc<WaitGroupInner>),
+    Task(Arc<TaskInner>),
     Mutex(Gc<MutexInner>),
     MutexGuard(Arc<MutexGuardInner>),
     Reader(StringReader),
@@ -392,6 +393,14 @@ unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
                 Ok(())
             }
             RuntimeValue::WaitGroup(_) => Ok(()),
+            RuntimeValue::Task(task) => {
+                if let Ok(guard) = task.result.lock()
+                    && let Some(value) = guard.as_ref()
+                {
+                    value.accept(visitor)?;
+                }
+                Ok(())
+            }
             RuntimeValue::Mutex(m) => {
                 if let Some(guard) = MutexInner::try_lock(m) {
                     guard.get_clone().accept(visitor)?;

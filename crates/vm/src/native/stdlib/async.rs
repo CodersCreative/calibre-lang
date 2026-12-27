@@ -13,6 +13,7 @@ use crate::{
         spawn::{ChannelInner, MutexInner, WaitGroupInner},
     },
 };
+use calibre_parser::ast::types::ParserInnerType;
 use dumpster::sync::Gc;
 use std::{
     sync::{Arc, Condvar, Mutex, atomic::Ordering},
@@ -454,5 +455,28 @@ impl NativeFunction for MutexGet {
         let guard = MutexInner::lock(&m);
 
         Ok(guard.get_clone())
+    }
+}
+
+pub struct TaskWait;
+
+impl NativeFunction for TaskWait {
+    fn name(&self) -> String {
+        String::from("async.task_wait")
+    }
+
+    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
+        expect_num_args(&args, &[1])?;
+
+        let value = env.resolve_value(pop_or_null(&mut args))?;
+
+        if let RuntimeValue::Task(task) = value {
+            task.wait()
+        } else {
+            Err(RuntimeError::UnexpectedTypeInConversion {
+                value: Box::new(value),
+                target_type: ParserInnerType::Struct(String::from("Task")),
+            })
+        }
     }
 }

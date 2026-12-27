@@ -9,19 +9,18 @@ use crate::{
 use calibre_parser::{
     Span,
     ast::{
-        EqSpan,
         binary::BinaryOperator,
         comparison::BooleanOperator,
-        idents::{ParserText, PotentialDollarIdentifier},
+        idents::PotentialDollarIdentifier,
         nodes::{
             AstNode, AstNodeType, IdentifierOrDestructure, VarType,
             binary::{AstBinary, AstBoolean},
             conditionals::{AstIf, IfComparisonType},
-            flow::{AstBreak, AstContinue},
+            flow::AstContinue,
             functions::CallArg,
             lists::AstList,
             loops::{AstIter, AstLoop, LoopType},
-            matching::{AstMatch, MatchArmType, MatchBody},
+            scopes::AstScopeDef,
             spawn::AstSpawn,
         },
         types::{ParserDataType, ParserInnerType},
@@ -36,16 +35,14 @@ pub fn transform_spawn_iter(
     loop_type: Box<LoopType>,
     conditionals: Vec<AstNode>,
     until: Option<Box<AstNode>>,
+    auto_wait: bool,
 ) -> AstNode {
-    let chan_ident = PotentialDollarIdentifier::new(span, "anon_iter_chan");
-    let wg_ident = PotentialDollarIdentifier::new(span, "anon_iter_wg");
     let list_ident = PotentialDollarIdentifier::new(span, "anon_iter_list");
-    let item_ident = PotentialDollarIdentifier::new(span, "anon_iter_item");
     let value_ident = PotentialDollarIdentifier::new(span, "anon_iter_value");
 
     let list_ident_node = AstNode::identifier(span, &list_ident);
 
-    let mut spawned_loop_items: Vec<AstNode> = conditionals
+    let mut loop_body: Vec<AstNode> = conditionals
         .into_iter()
         .map(|condition| {
             AstNode::new(
@@ -62,20 +59,29 @@ pub fn transform_spawn_iter(
         })
         .collect();
 
-    spawned_loop_items.push(AstNode::var_decl(
-        span,
-        value_ident.clone(),
-        VarType::Immutable,
-        map,
-        ParserDataType::auto(span),
-    ));
+    let spawn_body = match map.node_type {
+        AstNodeType::ScopeDeclaration(AstScopeDef { body, .. }) => body,
+        _ => vec![
+            AstNode::var_decl(
+                span,
+                value_ident.clone(),
+                VarType::Immutable,
+                map,
+                ParserDataType::auto(span),
+            ),
+            AstNode::identifier(span, value_ident).emit(),
+        ],
+    };
 
-    spawned_loop_items.push(AstNode::call(
+    loop_body.push(AstNode::call(
         span,
-        AstNode::member(span, AstNode::identifier(span, &chan_ident), "send"),
+        AstNode::member(span, list_ident_node.clone(), "push_back"),
         vec![CallArg::Value(AstNode::new(
             span,
-            AstNodeType::Identifier(value_ident.into()),
+            AstNodeType::Spawn(AstSpawn {
+                items: vec![AstNode::new_temp_scope(spawn_body)],
+                auto_wait,
+            }),
         ))],
     ));
 
@@ -86,117 +92,13 @@ pub fn transform_spawn_iter(
             until,
             label: None,
             else_body: None,
-            body: Box::new(AstNode::new_temp_scope(vec![AstNode::call(
-                span,
-                AstNode::member(span, AstNode::identifier(span, &wg_ident), "join"),
-                vec![CallArg::Value(AstNode::new(
-                    span,
-                    AstNodeType::Spawn(AstSpawn {
-                        items: vec![AstNode::new_temp_scope(spawned_loop_items)],
-                        auto_wait: false,
-                    }),
-                ))],
-            )])),
-        }),
-    );
-
-    let channel_get = AstNode::call(
-        span,
-        AstNode::member(span, AstNode::identifier(span, &chan_ident), "get"),
-        Vec::new(),
-    );
-
-    let collect_loop = AstNode::new(
-        span,
-        AstNodeType::LoopDeclaration(AstLoop {
-            loop_type: Box::new(LoopType::Loop),
-            until: None,
-            label: None,
-            else_body: None,
-            body: Box::new(AstNode::new_temp_scope(vec![AstNode::new(
-                span,
-                AstNodeType::MatchStatement(AstMatch {
-                    value: Some(Box::new(channel_get)),
-                    body: MatchBody {
-                        values: vec![
-                            (
-                                MatchArmType::Enum {
-                                    value: ParserText::from(String::from("Some")).into(),
-                                    pattern: Some(Box::new(MatchArmType::Let {
-                                        var_type: VarType::Immutable,
-                                        name: item_ident.clone(),
-                                    })),
-                                },
-                                Vec::new(),
-                                Box::new(AstNode::assign(
-                                    span,
-                                    list_ident_node.clone(),
-                                    AstNode::binary(
-                                        span,
-                                        list_ident_node.clone(),
-                                        AstNode::new(
-                                            span,
-                                            AstNodeType::Identifier(item_ident.clone().into()),
-                                        ),
-                                        BinaryOperator::Shl,
-                                    ),
-                                )),
-                            ),
-                            (
-                                MatchArmType::Wildcard(EqSpan(span)),
-                                Vec::new(),
-                                Box::new(AstNode::new(
-                                    span,
-                                    AstNodeType::Break(AstBreak {
-                                        label: None,
-                                        value: None,
-                                    }),
-                                )),
-                            ),
-                        ],
-                    },
-                }),
-            )])),
+            body: Box::new(AstNode::new_temp_scope(loop_body)),
         }),
     );
 
     let list_type = ParserDataType::new(span, ParserInnerType::List(Box::new(data_type.clone())));
 
     AstNode::new_temp_scope(vec![
-        AstNode::var_decl(
-            span,
-            chan_ident.clone(),
-            VarType::Mutable,
-            AstNode::call_with_generics(
-                span,
-                AstNode::member(span, AstNode::identifier(span, "Channel"), "new"),
-                vec![data_type.clone()],
-                Vec::new(),
-            ),
-            ParserDataType::auto(span),
-        ),
-        AstNode::var_decl(
-            span,
-            wg_ident.clone(),
-            VarType::Mutable,
-            AstNode::call(
-                span,
-                AstNode::member(span, AstNode::identifier(span, "WaitGroup"), "new"),
-                Vec::new(),
-            ),
-            ParserDataType::object(span, "WaitGroup"),
-        ),
-        dispatch_loop,
-        AstNode::call(
-            span,
-            AstNode::member(span, AstNode::identifier(span, &wg_ident), "wait"),
-            Vec::new(),
-        ),
-        AstNode::call(
-            span,
-            AstNode::member(span, AstNode::identifier(span, &chan_ident), "close"),
-            Vec::new(),
-        ),
         AstNode::var_decl(
             span,
             list_ident.clone(),
@@ -208,9 +110,9 @@ pub fn transform_spawn_iter(
                     values: Vec::new(),
                 }),
             ),
-            list_type.clone(),
+            list_type,
         ),
-        collect_loop,
+        dispatch_loop,
         list_ident_node,
     ])
 }
@@ -287,13 +189,20 @@ impl MirLowering for AstIter {
         let resolved_parser_data_type = ParserDataType::from(resolved_data_type.clone());
 
         if self.spawned {
+            let spawn_data_type = if self.auto_wait {
+                resolved_parser_data_type.clone()
+            } else {
+                ParserDataType::new(span, ParserInnerType::Dynamic)
+            };
+
             return transform_spawn_iter(
                 span,
-                resolved_parser_data_type.clone(),
+                spawn_data_type,
                 *self.map,
                 self.loop_type,
                 self.conditionals,
                 self.until,
+                self.auto_wait,
             )
             .lower(env, scope, span, Some(resolved_data_type.clone()));
         }
@@ -394,13 +303,22 @@ impl MirLowering for AstIter {
         }));
 
         if self.spawned {
-            Some(MirDataType::Struct {
-                identifier: env
-                    .resolve(scope, &"Mutex", ResolutionOptions::typing())
-                    .ok()?
-                    .unwrap_typing(),
-                generic_types: vec![data_type],
-            })
+            if self.auto_wait {
+                Some(data_type)
+            } else {
+                let elem = match data_type {
+                    MirDataType::List(inner) => *inner,
+                    t => t,
+                };
+
+                Some(MirDataType::List(Box::new(MirDataType::Struct {
+                    identifier: env
+                        .resolve(scope, &"Task", ResolutionOptions::typing())
+                        .ok()?
+                        .unwrap_typing(),
+                    generic_types: vec![elem],
+                })))
+            }
         } else {
             Some(data_type)
         }

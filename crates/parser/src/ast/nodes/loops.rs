@@ -49,6 +49,7 @@ pub struct AstIter {
     pub data_type: ParserDataType,
     pub map: Box<AstNode>,
     pub spawned: bool,
+    pub auto_wait: bool,
     pub loop_type: Box<LoopType>,
     pub conditionals: Vec<AstNode>,
     pub until: Option<Box<AstNode>>,

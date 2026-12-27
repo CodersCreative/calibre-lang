@@ -2,7 +2,7 @@ use crate::{
     VM,
     error::RuntimeError,
     evaluate::{calling::RegisterCall, instruction::VMEvaluation},
-    value::{RuntimeValue, TerminateValue, hashable::HashKey, spawn::WaitGroupInner},
+    value::{RuntimeValue, TerminateValue, hashable::HashKey, spawn::TaskInner},
 };
 use calibre_bytecode::{
     VMBlock, VMFunction,
@@ -10,7 +10,7 @@ use calibre_bytecode::{
 };
 use calibre_lir::ast::BlockId;
 use rustc_hash::FxHashMap;
-use std::sync::{Arc, atomic::Ordering};
+use std::sync::Arc;
 use tracing::instrument;
 use wasm_sync::Mutex;
 
@@ -143,11 +143,11 @@ impl VMEvaluation for VMSpawn {
     ) -> Result<TerminateValue, RuntimeError> {
         let resolved = vm.resolve_value_from_ref(vm.get_reg_value(self.callee))?;
 
-        let wg = Arc::new(WaitGroupInner::default());
-        wg.count.store(1, Ordering::Release);
-        vm.spawn_async_task(resolved, Some(wg.clone()));
+        let task = Arc::new(TaskInner::new());
 
-        vm.set_reg_value(self.dst, RuntimeValue::WaitGroup(wg));
+        vm.spawn_async_task(resolved, Some(task.wait_group.clone()), Some(task.clone()));
+
+        vm.set_reg_value(self.dst, RuntimeValue::Task(task));
 
         Ok(TerminateValue::None)
     }

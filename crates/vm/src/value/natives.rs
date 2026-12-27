@@ -364,6 +364,7 @@ impl RuntimeValue {
                     "async.waitgroup_count",
                     Arc::new(stdlib::r#async::WaitGroupCount),
                 ),
+                ("async.task_wait", Arc::new(stdlib::r#async::TaskWait)),
                 ("async.mutex_new", Arc::new(stdlib::r#async::MutexNew)),
                 ("async.mutex_lock", Arc::new(stdlib::r#async::MutexLock)),
                 ("async.mutex_unlock", Arc::new(stdlib::r#async::MutexUnlock)),

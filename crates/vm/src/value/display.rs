@@ -188,6 +188,7 @@ impl Display for RuntimeValue {
             Self::Result(Err(x)) => write!(f, "Err : {}", x.get()),
             Self::Channel(_) => write!(f, "Channel"),
             Self::WaitGroup(_) => write!(f, "WaitGroup"),
+            Self::Task(_) => write!(f, "Task"),
             Self::Mutex(_) => write!(f, "Mutex"),
             Self::MutexGuard(_) => write!(f, "MutexGuard"),
             Self::HashMap(_) => write!(f, "HashMap"),

@@ -126,7 +126,13 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
             .then(
                 data.node
                     .clone()
-                    .then(just(Token::Spawn).or_not().map(|x| x.is_some()))
+                    .then(
+                        choice((
+                            select! { Token::AutoSpawn => true },
+                            select! { Token::Spawn => false },
+                        ))
+                        .or_not(),
+                    )
                     .then_ignore(just(Token::For))
                     .then(LoopType::parser(data.clone()))
                     .then(
@@ -140,13 +146,18 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                     .delimited_by(just(Token::LeftSquare), just(Token::RightSquare)),
             )
             .map(
-                |(data_type, ((((map, spawned), loop_type), conditionals), until))| AstIter {
-                    data_type,
-                    map: Box::new(map),
-                    spawned,
-                    loop_type: Box::new(loop_type),
-                    conditionals,
-                    until: until.map(Box::new),
+                |(data_type, ((((map, spawn), loop_type), conditionals), until))| {
+                    let (spawned, auto_wait) = spawn.map(|x| (true, x)).unwrap_or((false, false));
+
+                    AstIter {
+                        data_type,
+                        map: Box::new(map),
+                        spawned,
+                        auto_wait,
+                        loop_type: Box::new(loop_type),
+                        conditionals,
+                        until: until.map(Box::new),
+                    }
                 },
             )
     }

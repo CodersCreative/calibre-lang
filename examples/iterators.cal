@@ -36,9 +36,7 @@ const main :=
 
 		print("\nMap: ");
 		let mapped :=
-			(list:<int>[1, 2, 3] as! gen:<int>).map(fn(x : int) -> int => return x * 2).collect(
-
-			);
+			(list:<int>[1, 2, 3] as! gen:<int>).map(fn(x : int) -> int => return x * 2).collect();
 
 		print(mapped as! str);
 

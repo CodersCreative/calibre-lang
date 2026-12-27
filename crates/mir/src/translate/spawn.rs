@@ -463,10 +463,25 @@ impl MirLowering for AstSpawn {
         env: &mut MiddleEnvironment,
         scope: ScopeId,
         span: Span,
-        _data_type: Option<MirDataType>,
+        data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
-        if self.auto_wait {
+        let is_loop_spawn = self.items.len() == 1
+            && matches!(
+                self.items.first().map(|x| &x.node_type),
+                Some(AstNodeType::LoopDeclaration(_))
+            );
+
+        if self.auto_wait && !is_loop_spawn {
             let ident = PotentialDollarIdentifier::new(span, env.context.get_temp("spawn_wg"));
+
+            let elem_type = self
+                .items
+                .first()
+                .and_then(|item| item.type_of(env, scope, span))
+                .filter(|t| !matches!(t, MirDataType::Null))
+                .or(data_type)
+                .map(ParserDataType::from)
+                .unwrap_or_else(|| ParserDataType::new(span, ParserInnerType::Dynamic));
 
             AstNode::new_temp_scope_with_create(
                 vec![
@@ -481,7 +496,13 @@ impl MirLowering for AstSpawn {
                                 auto_wait: false,
                             }),
                         ),
-                        ParserDataType::object(span, "WaitGroup"),
+                        ParserDataType::new(
+                            span,
+                            ParserInnerType::StructWithGenerics {
+                                identifier: String::from("Task"),
+                                generic_types: vec![elem_type],
+                            },
+                        ),
                     ),
                     AstNode::call(
                         span,
@@ -502,10 +523,10 @@ impl MirLowering for AstSpawn {
                         header: FunctionHeader {
                             generics: GenericTypes::default(),
                             parameters: Vec::new(),
-                            return_type: ParserDataType::auto(span),
+                            return_type: ParserDataType::new(span, ParserInnerType::Dynamic),
                             param_destructures: Vec::new(),
                         },
-                        body: Box::new(value),
+                        body: Box::new(value.rewrite_main_emits_to_returns()),
                     }),
                 ),
                 AstNodeType::CallExpression { .. } => AstNode::new(
@@ -514,7 +535,7 @@ impl MirLowering for AstSpawn {
                         header: FunctionHeader {
                             generics: GenericTypes::default(),
                             parameters: Vec::new(),
-                            return_type: ParserDataType::auto(span),
+                            return_type: ParserDataType::new(span, ParserInnerType::Dynamic),
                             param_destructures: Vec::new(),
                         },
                         body: Box::new(AstNode::new_temp_scope(vec![value])),
@@ -527,29 +548,19 @@ impl MirLowering for AstSpawn {
                     label,
                     else_body,
                 }) => {
-                    let ident =
-                        PotentialDollarIdentifier::new(span, env.context.get_temp("spawn_wg"));
+                    let list_ident =
+                        PotentialDollarIdentifier::new(span, env.context.get_temp("spawn_list"));
 
-                    let decl = AstNode::var_decl(
-                        span,
-                        ident.clone(),
-                        VarType::Mutable,
-                        AstNode::call(
-                            span,
-                            AstNode::member(span, AstNode::identifier(span, "WaitGroup"), "new"),
-                            Vec::new(),
-                        ),
-                        ParserDataType::auto(span),
-                    );
+                    let list_ident_node = AstNode::identifier(span, &list_ident);
 
-                    let join_call = AstNode::call(
+                    let push_call = AstNode::call(
                         span,
-                        AstNode::member(span, AstNode::identifier(span, ident.clone()), "join"),
+                        AstNode::member(span, list_ident_node.clone(), "push_back"),
                         vec![CallArg::Value(AstNode::new(
                             span,
                             AstNodeType::Spawn(AstSpawn {
                                 items: vec![*body],
-                                auto_wait: false,
+                                auto_wait: self.auto_wait,
                             }),
                         ))],
                     );
@@ -559,7 +570,7 @@ impl MirLowering for AstSpawn {
                         AstNodeType::LoopDeclaration(AstLoop {
                             loop_type,
                             body: Box::new(AstNode::new_temp_scope_with_create(
-                                vec![join_call],
+                                vec![push_call],
                                 false,
                             )),
                             until,
@@ -569,9 +580,27 @@ impl MirLowering for AstSpawn {
                     );
 
                     return AstNode::new_temp_scope(vec![
-                        decl,
+                        AstNode::var_decl(
+                            span,
+                            list_ident.clone(),
+                            VarType::Mutable,
+                            AstNode::new(
+                                span,
+                                AstNodeType::ListLiteral(AstList {
+                                    data_type: ParserDataType::new(span, ParserInnerType::Dynamic),
+                                    values: Vec::new(),
+                                }),
+                            ),
+                            ParserDataType::new(
+                                span,
+                                ParserInnerType::List(Box::new(ParserDataType::new(
+                                    span,
+                                    ParserInnerType::Dynamic,
+                                ))),
+                            ),
+                        ),
                         loop_node,
-                        AstNode::identifier(span, ident).emit(),
+                        list_ident_node.emit(),
                     ])
                     .lower(env, scope, span, None);
                 }
@@ -586,7 +615,7 @@ impl MirLowering for AstSpawn {
             Ok(MiddleNode::new(
                 MiddleNodeType::AggregateExpression(MirAggregate {
                     identifier: Some(
-                        env.resolve(scope, &"WaitGroup", ResolutionOptions::typing())?
+                        env.resolve(scope, &"Task", ResolutionOptions::typing())?
                             .unwrap_typing(),
                     ),
                     value: ObjectMap(vec![(
@@ -638,7 +667,11 @@ impl MirLowering for AstSpawn {
                                 value: Box::new(AstNode::identifier(span, &ident)),
                             }),
                         )),
-                        CallArg::Value(item),
+                        CallArg::Value(AstNode::as_or_panic(
+                            span,
+                            item,
+                            ParserDataType::object(span, "WaitGroup"),
+                        )),
                     ],
                 );
                 body.push(join_call);
@@ -664,15 +697,34 @@ impl MirLowering for AstSpawn {
         scope: ScopeId,
         _span: Span,
     ) -> Option<MirDataType> {
+        if self.items.len() == 1
+            && matches!(
+                self.items.first().map(|x| &x.node_type),
+                Some(AstNodeType::LoopDeclaration(_))
+            )
+        {
+            return Some(MirDataType::List(Box::new(if self.auto_wait {
+                MirDataType::Dynamic
+            } else {
+                MirDataType::Struct {
+                    identifier: env
+                        .resolve(scope, &"Task", ResolutionOptions::typing())
+                        .ok()?
+                        .unwrap_typing(),
+                    generic_types: vec![MirDataType::Dynamic],
+                }
+            })));
+        }
+
         Some(if self.auto_wait {
-            MirDataType::Null
+            MirDataType::Dynamic
         } else {
             MirDataType::Struct {
                 identifier: env
-                    .resolve(scope, &"WaitGroup", ResolutionOptions::typing())
+                    .resolve(scope, &"Task", ResolutionOptions::typing())
                     .ok()?
                     .unwrap_typing(),
-                generic_types: Vec::new(),
+                generic_types: vec![MirDataType::Dynamic],
             }
         })
     }

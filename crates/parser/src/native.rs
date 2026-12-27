@@ -632,6 +632,11 @@ impl ParserDataType {
                     ParserInnerType::Int,
                 ),
                 (
+                    "async.task_wait",
+                    vec![ParserInnerType::Host],
+                    ParserInnerType::Dynamic,
+                ),
+                (
                     "async.mutex_new",
                     vec![ParserInnerType::Dynamic],
                     ParserInnerType::Host,
