@@ -6,7 +6,7 @@ use crate::{
     native::{NativeFunction, stdlib::json::JsonHost},
     value::{
         hashable::{HashKey, RuntimeHashMap, RuntimeHashSet},
-        spawn::{ChannelInner, MutexGuardInner, MutexInner, TaskInner, WaitGroupInner},
+        spawn::{ChannelInner, CondInner, MutexGuardInner, MutexInner, TaskInner, WaitGroupInner},
     },
 };
 use astro_float::{BigFloat, Consts, RoundingMode};
@@ -239,6 +239,11 @@ unsafe impl<V: Visitor> TraceWith<V> for dyn HostInner + Send {
         if let Some(ctx) = self.as_any().downcast_ref::<context::ContextInner>() {
             ctx.accept(visitor)?;
         }
+
+        if let Some(cond) = self.as_any().downcast_ref::<CondInner>() {
+            cond.accept(visitor)?;
+        }
+
         Ok(())
     }
 }
@@ -383,15 +388,7 @@ unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
             RuntimeValue::Option(Some(x)) => x.accept(visitor),
             RuntimeValue::Result(Ok(x)) => x.accept(visitor),
             RuntimeValue::Result(Err(x)) => x.accept(visitor),
-            RuntimeValue::Channel(ch) => {
-                if let Ok(queue) = ch.queue.try_lock() {
-                    for item in queue.iter() {
-                        item.accept(visitor)?;
-                    }
-                }
-
-                Ok(())
-            }
+            RuntimeValue::Channel(ch) => ch.accept(visitor),
             RuntimeValue::WaitGroup(_) => Ok(()),
             RuntimeValue::Task(task) => {
                 if let Ok(guard) = task.result.lock()
@@ -401,49 +398,12 @@ unsafe impl<V: Visitor> TraceWith<V> for RuntimeValue {
                 }
                 Ok(())
             }
-            RuntimeValue::Mutex(m) => {
-                if let Some(guard) = MutexInner::try_lock(m) {
-                    guard.get_clone().accept(visitor)?;
-                }
-
-                Ok(())
-            }
-            RuntimeValue::MutexGuard(guard) => guard.get_clone().accept(visitor),
-            RuntimeValue::HashMap(map) => {
-                if let Ok(map) = map.map.try_lock() {
-                    for (key, value) in map.iter() {
-                        key.accept(visitor)?;
-                        value.accept(visitor)?;
-                    }
-                }
-
-                Ok(())
-            }
-            RuntimeValue::HashSet(set) => {
-                if let Ok(set) = set.set.try_lock() {
-                    for key in set.iter() {
-                        key.accept(visitor)?;
-                    }
-                }
-
-                Ok(())
-            }
-            RuntimeValue::Host(host) => {
-                if let Ok(guard) = host.try_lock()
-                    && let Some(ctx) = guard.as_any().downcast_ref::<context::ContextInner>()
-                {
-                    ctx.accept(visitor)?;
-                }
-
-                Ok(())
-            }
-            RuntimeValue::Function { captures, .. } => {
-                for (_, value) in captures.iter() {
-                    value.accept(visitor)?;
-                }
-
-                Ok(())
-            }
+            RuntimeValue::Mutex(m) => m.accept(visitor),
+            RuntimeValue::MutexGuard(guard) => guard.as_ref().accept(visitor),
+            RuntimeValue::HashMap(map) => map.map.accept(visitor),
+            RuntimeValue::HashSet(set) => set.set.accept(visitor),
+            RuntimeValue::Host(host) => host.accept(visitor),
+            RuntimeValue::Function { captures, .. } => captures.accept(visitor),
             #[cfg(not(target_arch = "wasm32"))]
             RuntimeValue::ExternFunction(_) => Ok(()),
             RuntimeValue::Ptr(_) => Ok(()),

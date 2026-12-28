@@ -1,17 +1,16 @@
 use crate::registry::RuntimeTypeInfo;
-use crate::values::convert::{ptr_heap_entries, ptr_heap_get};
+use crate::values::convert::ptr_heap_get;
 use crate::values::{GcObject, Value, ValueTag};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use wasm_sync::Mutex;
 
 pub struct GcHeader {
     pub inner: GcObject,
     pub marked: bool,
-    pub epoch: u64,
     pub type_id: Option<u64>,
     pub type_tag: Option<ValueTag>,
 }
@@ -74,13 +73,12 @@ pub static GC_ROOTS: LazyLock<Mutex<FxHashMap<usize, usize>>> =
 static GC_ADDR_INDEX: LazyLock<Mutex<BTreeMap<usize, SendPtr>>> =
     LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
-pub static GC_ALLOC_COUNTER: AtomicU64 = AtomicU64::new(1);
-static GC_NURSERY_BASE: AtomicU64 = AtomicU64::new(0);
 static GC_THRESHOLD: AtomicUsize = AtomicUsize::new(8192);
 const GC_THRESHOLD_MIN: usize = 4096;
 
 thread_local! {
     static FRAME_ROOT_LOG: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    static FRAME_PERM_LOG: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
 }
 
 pub(crate) fn gc_index_insert(header: *mut GcHeader) {
@@ -181,9 +179,6 @@ fn push_value_refs(value: &Value, worklist: &mut Vec<usize>) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_gc_collect() {
-    let cutoff = GC_ALLOC_COUNTER.load(Ordering::Relaxed);
-    let nursery_base = GC_NURSERY_BASE.load(Ordering::Relaxed);
-
     let roots = match GC_ROOTS.lock() {
         Ok(r) => r.clone(),
         Err(_) => return,
@@ -203,17 +198,6 @@ pub extern "C" fn calibre_gc_collect() {
     }
 
     let mut worklist: Vec<usize> = roots.keys().copied().collect();
-    for ptr in heap.iter() {
-        unsafe {
-            if !ptr.0.is_null() && (*ptr.0).epoch > nursery_base {
-                worklist.push(ptr.0 as usize);
-            }
-        }
-    }
-
-    for (tag, payload) in ptr_heap_entries() {
-        push_value_refs(&Value::from_tag(tag, payload), &mut worklist);
-    }
 
     while let Some(addr) = worklist.pop() {
         let Some(header) = gc_header_at(addr) else {
@@ -270,8 +254,6 @@ pub extern "C" fn calibre_gc_collect() {
     gc_index_rebuild(heap.as_slice());
     drop(heap);
 
-    GC_NURSERY_BASE.store(cutoff, Ordering::Relaxed);
-
     GC_THRESHOLD.store(
         (survivors.saturating_mul(2)).max(GC_THRESHOLD_MIN),
         Ordering::Relaxed,
@@ -324,32 +306,85 @@ pub extern "C" fn calibre_gc_remove_root(ptr: usize) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn calibre_gc_frame_root(ptr: usize) {
+const ROOT_MARK_TEMP_MASK: i64 = 0xffff_ffff;
+
+fn frame_root(ptr: usize, permanent: bool) {
     if ptr == 0 {
         return;
     }
+
     calibre_gc_add_root(ptr);
-    FRAME_ROOT_LOG.with(|log| log.borrow_mut().push(ptr));
+
+    if permanent {
+        FRAME_PERM_LOG.with(|log| log.borrow_mut().push(ptr));
+    } else {
+        FRAME_ROOT_LOG.with(|log| log.borrow_mut().push(ptr));
+    }
+
     gc_maybe_collect();
+}
+
+fn pack_root_mark(temp: usize, perm: usize) -> i64 {
+    (((perm as i64) & ROOT_MARK_TEMP_MASK) << 32) | ((temp as i64) & ROOT_MARK_TEMP_MASK)
+}
+
+fn unpack_root_mark(mark: i64) -> (usize, usize) {
+    let mark = mark.max(0);
+    (
+        (mark & ROOT_MARK_TEMP_MASK) as usize,
+        ((mark >> 32) & ROOT_MARK_TEMP_MASK) as usize,
+    )
+}
+
+fn drain_frame_roots(log: &RefCell<Vec<usize>>, mark: usize) {
+    let mut log = log.borrow_mut();
+
+    if mark < log.len() {
+        for ptr in log.drain(mark..) {
+            calibre_gc_remove_root(ptr);
+        }
+    }
+}
+
+fn restore_temp_roots(mark: usize) {
+    FRAME_ROOT_LOG.with(|log| drain_frame_roots(log, mark));
+}
+
+fn restore_perm_roots(mark: usize) {
+    FRAME_PERM_LOG.with(|log| drain_frame_roots(log, mark));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_gc_frame_root(ptr: usize) {
+    frame_root(ptr, false);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_gc_frame_root_perm(ptr: usize) {
+    frame_root(ptr, true);
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_gc_root_mark() -> i64 {
-    FRAME_ROOT_LOG.with(|log| log.borrow().len() as i64)
+    let temp = FRAME_ROOT_LOG.with(|log| log.borrow().len());
+    let perm = FRAME_PERM_LOG.with(|log| log.borrow().len());
+
+    pack_root_mark(temp, perm)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_gc_root_restore(mark: i64) {
-    let mark = mark.max(0) as usize;
+    let (temp_mark, perm_mark) = unpack_root_mark(mark);
+    restore_temp_roots(temp_mark);
+    restore_perm_roots(perm_mark);
+}
 
-    FRAME_ROOT_LOG.with(|log| {
-        let mut log = log.borrow_mut();
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_gc_temp_mark() -> i64 {
+    FRAME_ROOT_LOG.with(|log| log.borrow().len() as i64)
+}
 
-        if mark < log.len() {
-            for ptr in log.drain(mark..) {
-                calibre_gc_remove_root(ptr);
-            }
-        }
-    });
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_gc_temp_restore(mark: i64) {
+    restore_temp_roots(mark.max(0) as usize);
 }

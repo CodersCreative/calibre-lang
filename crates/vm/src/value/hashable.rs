@@ -6,7 +6,7 @@ use std::{
 
 use crate::{
     error::RuntimeError,
-    value::{Captures, GcVec, Host, RuntimeValue, ValueSlot, context::ContextInner},
+    value::{Captures, GcVec, Host, RuntimeValue, ValueSlot},
 };
 use calibre_bytecode::VMFunction;
 use calibre_lir::{FullyQualifiedPath, TypeKey, VariableKey};
@@ -332,13 +332,7 @@ unsafe impl<V: Visitor> TraceWith<V> for HashKey {
                     capture.accept(visitor)?;
                 }
             }
-            HashKey::Host(host) => {
-                if let Ok(guard) = host.try_lock()
-                    && let Some(ctx) = guard.as_any().downcast_ref::<ContextInner>()
-                {
-                    ctx.accept(visitor)?;
-                }
-            }
+            HashKey::Host(host) => host.accept(visitor)?,
             _ => {}
         }
 

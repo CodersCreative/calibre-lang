@@ -402,9 +402,7 @@ impl VM {
             let mut recurse = false;
 
             for (ip, instruction) in block.instructions.iter().enumerate().skip(start_ip) {
-                if (ip & 0x3f) == 0 {
-                    self.maybe_collect_garbage();
-                }
+                self.maybe_collect_garbage();
 
                 if let Some(debugger) = self.debugger.clone() {
                     debugger.on_instruction(self, block, ip as u32, source_file);

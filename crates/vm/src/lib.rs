@@ -405,7 +405,14 @@ impl VM {
     fn pop_frame(&mut self) {
         if let Some(mut frame) = self.frames.pop() {
             if !self.pinned_frames.borrow().contains(&frame.id) {
-                self.reg_top = frame.reg_start;
+                let start = frame.reg_start;
+                let end = self.reg_top.min(self.reg_arena.len()).max(start);
+
+                for slot in &mut self.reg_arena[start..end] {
+                    *slot = RuntimeValue::Null;
+                }
+
+                self.reg_top = start;
                 self.frame_locations.remove(&frame.id);
             }
 
@@ -564,7 +571,6 @@ impl VM {
     }
 
     #[inline]
-    #[instrument(skip_all)]
     pub(crate) fn maybe_collect_garbage(&mut self) {
         self.gc.counter = self.gc.counter.wrapping_add(1);
 

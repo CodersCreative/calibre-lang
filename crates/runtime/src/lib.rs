@@ -121,12 +121,24 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: gc::calibre_gc_frame_root as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_gc_frame_root_perm",
+            ptr: gc::calibre_gc_frame_root_perm as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_gc_root_mark",
             ptr: gc::calibre_gc_root_mark as *const u8,
         },
         RuntimeSymbol {
             name: "calibre_gc_root_restore",
             ptr: gc::calibre_gc_root_restore as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_gc_temp_mark",
+            ptr: gc::calibre_gc_temp_mark as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_gc_temp_restore",
+            ptr: gc::calibre_gc_temp_restore as *const u8,
         },
         // big
         RuntimeSymbol {

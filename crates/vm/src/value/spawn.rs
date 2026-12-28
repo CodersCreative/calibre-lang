@@ -353,20 +353,6 @@ impl MutexInner {
         }
     }
 
-    pub fn try_lock(gc: &Gc<Self>) -> Option<MutexGuardInner> {
-        let this = &**gc;
-        let _guard = this.mutex.try_lock().ok()?;
-
-        if this.locked.swap(true, Ordering::AcqRel) {
-            return None;
-        }
-
-        Some(MutexGuardInner {
-            inner: gc.clone(),
-            released: AtomicBool::new(false),
-        })
-    }
-
     pub fn acquire(gc: &Gc<Self>) {
         let this = &**gc;
         if let Ok(mut guard) = this.mutex.lock() {
@@ -446,6 +432,12 @@ unsafe impl<V: Visitor> TraceWith<V> for MutexInner {
             value.accept(visitor)?;
         }
         Ok(())
+    }
+}
+
+unsafe impl<V: Visitor> TraceWith<V> for MutexGuardInner {
+    fn accept(&self, visitor: &mut V) -> Result<(), ()> {
+        self.inner.accept(visitor)
     }
 }
 

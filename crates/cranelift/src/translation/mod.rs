@@ -688,7 +688,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                             CompiledValue::new(value, param.data_type.clone()),
                         )?;
 
-                        self.frame_root_cell(value);
+                        self.frame_root_cell_perm(value);
 
                         self.boxed_vars.insert(
                             param.identifier.clone(),
@@ -735,7 +735,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                     let field_count = self.int_const(1);
                     let closure =
                         self.runtime_call("calibre_fn_closure_new", &[field_count, func_ptr])?;
-                    self.frame_root_cell(closure);
+                    self.frame_root_cell_perm(closure);
 
                     let cl_ty = self.types.to_cranelift_type(&data_type);
                     let var = self.builder.declare_var(cl_ty);
@@ -766,7 +766,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                     let cl_ty = self.types.to_cranelift_type(&data_type);
                     let var = self.builder.declare_var(cl_ty);
                     let value = self.convert_from_i64(payload, &data_type);
-                    self.root_gc_value(&CompiledValue::new(value, data_type.clone()));
+                    self.root_gc_value_perm(&CompiledValue::new(value, data_type.clone()));
 
                     self.builder.def_var(var, value);
                     self.variables
@@ -809,7 +809,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 CompiledValue::new(zero, MirDataType::Null),
             )?;
 
-            self.frame_root_cell(value);
+            self.frame_root_cell_perm(value);
 
             self.boxed_vars
                 .insert(name, CompiledValue::new(value, data_type));
@@ -906,7 +906,9 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             self.builder.switch_to_block(cl_block);
 
             for x in b.instructions {
+                let temp_mark = self.runtime_call("calibre_gc_temp_mark", &[])?;
                 x.node_type.translate(&mut self, None)?;
+                self.runtime_call_void("calibre_gc_temp_restore", &[temp_mark])?;
             }
 
             if let Some(terminator) = b.terminator {
@@ -1019,9 +1021,19 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         let _ = self.runtime_call_void("calibre_gc_frame_root", &[value]);
     }
 
+    pub(crate) fn frame_root_cell_perm(&mut self, value: Value) {
+        let _ = self.runtime_call_void("calibre_gc_frame_root_perm", &[value]);
+    }
+
     pub(crate) fn root_gc_value(&mut self, value: &CompiledValue) {
         if value.data_type.is_gc_pointer() {
             self.frame_root_cell(value.value);
+        }
+    }
+
+    pub(crate) fn root_gc_value_perm(&mut self, value: &CompiledValue) {
+        if value.data_type.is_gc_pointer() {
+            self.frame_root_cell_perm(value.value);
         }
     }
 

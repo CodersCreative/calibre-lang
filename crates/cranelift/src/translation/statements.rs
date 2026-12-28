@@ -59,7 +59,7 @@ impl CraneliftTranslation for LirDeclare {
             }
 
             let value = translator.box_value(&self.data_type, value)?;
-            translator.frame_root_cell(value);
+            translator.frame_root_cell_perm(value);
 
             translator.boxed_vars.insert(
                 self.dest.clone(),
@@ -92,6 +92,8 @@ impl CraneliftTranslation for LirDeclare {
         translator
             .variables
             .insert(self.dest.clone(), (self.data_type.clone(), var, ty));
+
+        translator.root_gc_value_perm(&CompiledValue::new(stored, self.data_type.clone()));
 
         Ok(value)
     }
@@ -166,6 +168,8 @@ impl CraneliftTranslation for LirAssign {
                     } else {
                         value
                     };
+
+                    translator.root_gc_value_perm(&value);
 
                     let old = translator.builder.use_var(var);
 
