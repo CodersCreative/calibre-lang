@@ -2,8 +2,11 @@ use dyn_hash::DynHash;
 use std::{any::Any, fmt::Debug};
 
 use crate::{
-    gc::calibre_gc_add_root,
-    values::{GcObject, register_alloc},
+    native::{
+        r#async::{ChannelState, CondState, MutexState, WaitGroupState},
+        collections::{HostHashMap, HostHashSet},
+    },
+    values::{GcObject, Value},
 };
 
 pub trait HostInner: Debug + Any + Send + DynHash {
@@ -35,13 +38,10 @@ impl GcHost {
     }
 
     pub fn alloc(self) -> *mut GcHost {
-        let header = register_alloc(GcObject::Host(self));
+        let header = GcObject::Host(self).register();
 
         unsafe {
             let object = &mut (*header).inner;
-
-            let ptr = object as *mut GcObject as usize;
-            calibre_gc_add_root(ptr);
 
             if let GcObject::Host(value) = object {
                 value as *mut GcHost
@@ -67,5 +67,35 @@ impl GcHost {
 
         let host = unsafe { &mut *ptr };
         (*host.data).as_any_mut().downcast_mut::<T>()
+    }
+
+    pub fn gc_refs(&self) -> Vec<Value> {
+        let any = self.data.as_any();
+
+        if let Some(state) = any.downcast_ref::<ChannelState>() {
+            return state.gc_refs();
+        }
+
+        if let Some(state) = any.downcast_ref::<MutexState>() {
+            return state.gc_refs();
+        }
+
+        if let Some(state) = any.downcast_ref::<WaitGroupState>() {
+            return state.gc_refs();
+        }
+
+        if let Some(state) = any.downcast_ref::<CondState>() {
+            return state.gc_refs();
+        }
+
+        if let Some(state) = any.downcast_ref::<HostHashMap>() {
+            return state.gc_refs();
+        }
+
+        if let Some(state) = any.downcast_ref::<HostHashSet>() {
+            return state.gc_refs();
+        }
+
+        Vec::new()
     }
 }

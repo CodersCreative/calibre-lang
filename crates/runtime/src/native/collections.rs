@@ -30,6 +30,10 @@ impl HostHashMap {
     pub fn from_ptr(ptr: *mut GcHost) -> Option<&'static mut Self> {
         GcHost::downcast_mut::<HostHashMap>(ptr)
     }
+
+    pub(crate) fn gc_refs(&self) -> Vec<Value> {
+        self.map.keys().chain(self.map.values()).cloned().collect()
+    }
 }
 
 pub struct HostHashSet {
@@ -54,6 +58,10 @@ impl Hash for HostHashSet {
 impl HostHashSet {
     pub fn from_ptr(ptr: *mut GcHost) -> Option<&'static mut Self> {
         GcHost::downcast_mut::<HostHashSet>(ptr)
+    }
+
+    pub(crate) fn gc_refs(&self) -> Vec<Value> {
+        self.set.iter().cloned().collect()
     }
 }
 

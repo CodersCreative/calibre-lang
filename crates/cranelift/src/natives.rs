@@ -433,6 +433,30 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 },
             ),
             (
+                "calibre_gc_frame_root",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
+                "calibre_gc_root_mark",
+                RuntimeFunction {
+                    params: vec![],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Int),
+                },
+            ),
+            (
+                "calibre_gc_root_restore",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: None,
+                    typed_return: None,
+                },
+            ),
+            (
                 "calibre_range_index",
                 RuntimeFunction {
                     params: vec![

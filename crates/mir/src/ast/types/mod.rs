@@ -527,6 +527,25 @@ impl MirDataType {
         )
     }
 
+    pub fn is_gc_pointer(&self) -> bool {
+        matches!(
+            self,
+            MirDataType::Big
+                | MirDataType::Str
+                | MirDataType::Host
+                | MirDataType::Dynamic
+                | MirDataType::Tuple(_)
+                | MirDataType::List(_)
+                | MirDataType::Array { .. }
+                | MirDataType::Range
+                | MirDataType::Option(_)
+                | MirDataType::Result { .. }
+                | MirDataType::Function { .. }
+                | MirDataType::Struct { .. }
+                | MirDataType::Mut(_)
+        )
+    }
+
     pub(crate) fn get_if_empty_struct(&self, typing: &Typing) -> Option<TypeKey> {
         let MirDataType::Struct {
             identifier,

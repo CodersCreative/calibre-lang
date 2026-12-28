@@ -1,7 +1,7 @@
 use crate::{
-    gc::{calibre_gc_add_root, gc_header_at},
+    gc::gc_header_at,
     registry::{self, member_index},
-    values::{GcObject, Value, ValueTag, register_alloc, string::GcString},
+    values::{GcObject, Value, ValueTag, string::GcString},
 };
 
 #[repr(C)]
@@ -13,13 +13,10 @@ pub struct GcAggregate {
 
 impl GcAggregate {
     pub fn alloc(self) -> *mut GcAggregate {
-        let header = register_alloc(GcObject::Aggregate(self));
+        let header = GcObject::Aggregate(self).register();
 
         unsafe {
             let object = &mut (*header).inner;
-
-            let ptr = object as *mut GcObject as usize;
-            calibre_gc_add_root(ptr);
 
             if let GcObject::Aggregate(value) = object {
                 value as *mut GcAggregate

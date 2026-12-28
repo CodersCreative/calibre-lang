@@ -34,6 +34,7 @@ impl CraneliftTranslation for LirClosure {
         let field_count = translator.int_const(self.captures.len() as i64 + 1);
         let closure =
             translator.runtime_call("calibre_fn_closure_new", &[field_count, func_ptr])?;
+        translator.frame_root_cell(closure);
 
         for (i, capture) in self.captures.iter().enumerate() {
             if translator.natives.contains_key(&capture.name)

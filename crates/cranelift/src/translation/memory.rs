@@ -75,11 +75,6 @@ impl CraneliftTranslation for LirLoad {
         } else if let Some((ty, var, _)) = translator.variables.get(&self.value).cloned() {
             let value = translator.builder.use_var(var);
 
-            if translator.gc_managed_vars.contains(&self.value) {
-                let func_ref = translator.get_add_root()?;
-                translator.builder.ins().call(func_ref, &[value]);
-            }
-
             Ok(CompiledValue::new(value, ty))
         } else if let Some((data_type, data_id)) = translator.globals.get(&self.value) {
             let global_handle = translator

@@ -6,7 +6,7 @@ use calibre_lir::environment::{LirFunction, LirRegistry, LirTypeKind};
 use calibre_lir::{MirDataType, TypeKey};
 use calibre_mir::symbols::VariableKey;
 use calibre_parser::ast::nodes::VarType;
-use cranelift::codegen::ir::{FuncRef, SigRef};
+use cranelift::codegen::ir::SigRef;
 use cranelift::codegen::isa::TargetIsa;
 use cranelift::prelude::*;
 use cranelift_module::{FuncId, Module};
@@ -46,7 +46,6 @@ pub struct FunctionTranslator<'a, M: Module> {
     pub runtime_functions: &'a RuntimeFunctions,
     pub counter: &'a mut i64,
     pub memo_hash: Option<Value>,
-    pub gc_managed_vars: FxHashSet<VariableKey>,
     pub return_type: MirDataType,
     pub isa: Arc<dyn TargetIsa>,
     pub boxed_vars: FxHashMap<VariableKey, CompiledValue>,
@@ -55,6 +54,7 @@ pub struct FunctionTranslator<'a, M: Module> {
     pub indirect_call_sig: Option<SigRef>,
     pub current_function: Option<VariableKey>,
     pub self_env: Option<Value>,
+    pub frame_mark: Option<Value>,
 }
 
 impl<'a, M: Module> FunctionTranslator<'a, M> {
@@ -85,11 +85,11 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             indirect_call_sig: None,
             current_function: None,
             self_env: None,
+            frame_mark: None,
             globals,
             functions,
             natives,
             runtime_functions,
-            gc_managed_vars: FxHashSet::default(),
             counter,
             memo_hash: None,
             return_type,
@@ -530,6 +530,10 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
 
         let block_params = self.builder.block_params(entry_block).to_vec();
 
+        if let Ok(mark) = self.runtime_call("calibre_gc_root_mark", &[]) {
+            self.frame_mark = Some(mark);
+        }
+
         let mut selected_memo_param = None;
         let mut multiple_memo_params = false;
 
@@ -621,7 +625,8 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
 
             let needs_box = function.captured_params & (1 << i) != 0
                 || (function.referenced_params & (1 << i) != 0 && !param.data_type.is_mut())
-                || (param.var_type == VarType::Mutable && !param.data_type.is_mut());
+                || (param.var_type == VarType::Mutable && !param.data_type.is_mut())
+                || (!param.data_type.is_mut() && param.data_type.is_boxed());
 
             if let Some(&value) = block_params.get(i + param_offset) {
                 let value = CompiledValue::new(value, param.data_type.clone());
@@ -683,6 +688,8 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                             CompiledValue::new(value, param.data_type.clone()),
                         )?;
 
+                        self.frame_root_cell(value);
+
                         self.boxed_vars.insert(
                             param.identifier.clone(),
                             CompiledValue::new(value, param.data_type.clone()),
@@ -728,6 +735,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                     let field_count = self.int_const(1);
                     let closure =
                         self.runtime_call("calibre_fn_closure_new", &[field_count, func_ptr])?;
+                    self.frame_root_cell(closure);
 
                     let cl_ty = self.types.to_cranelift_type(&data_type);
                     let var = self.builder.declare_var(cl_ty);
@@ -758,6 +766,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                     let cl_ty = self.types.to_cranelift_type(&data_type);
                     let var = self.builder.declare_var(cl_ty);
                     let value = self.convert_from_i64(payload, &data_type);
+                    self.root_gc_value(&CompiledValue::new(value, data_type.clone()));
 
                     self.builder.def_var(var, value);
                     self.variables
@@ -773,7 +782,9 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
             .flat_map(|block| block.instructions.iter())
             .filter_map(|node| match &node.node_type {
                 LirNodeType::Declare(decl)
-                    if (decl.is_referenced || self.mutable_captures.contains(&decl.dest))
+                    if (decl.is_referenced
+                        || self.mutable_captures.contains(&decl.dest)
+                        || decl.data_type.is_boxed())
                         && !decl.data_type.is_mut()
                         && !self.boxed_vars.contains_key(&decl.dest)
                         && !self.variables.contains_key(&decl.dest)
@@ -792,13 +803,16 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
 
         for (name, data_type) in boxed_locals {
             let zero = self.int_const(0);
-            let cell = self.box_value(
+
+            let value = self.box_value(
                 &MirDataType::Null,
                 CompiledValue::new(zero, MirDataType::Null),
             )?;
 
+            self.frame_root_cell(value);
+
             self.boxed_vars
-                .insert(name, CompiledValue::new(cell, data_type));
+                .insert(name, CompiledValue::new(value, data_type));
         }
 
         let memo_hash = match (memo_hash, memo_hasher) {
@@ -857,6 +871,7 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 &function.return_type,
             )?;
 
+            self.emit_root_restore();
             self.builder.ins().return_(&[value]);
             self.builder.switch_to_block(cache_miss_block);
 
@@ -898,6 +913,8 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
                 self.translate_terminator(terminator, &block_map)?;
             } else {
                 // If block has no terminator
+                self.emit_root_restore();
+
                 if function.return_type.is_null() || function.return_type == MirDataType::Never {
                     self.builder.ins().return_(&[]);
                 } else if function.return_type == MirDataType::Float {
@@ -982,11 +999,14 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
 
                         let return_type = self.return_type.clone();
                         let ret = self.cast_value(value, &return_type)?;
+                        self.emit_root_restore();
                         self.builder.ins().return_(&[ret]);
                     } else {
+                        self.emit_root_restore();
                         self.builder.ins().return_(&[]);
                     }
                 } else {
+                    self.emit_root_restore();
                     self.builder.ins().return_(&[]);
                 }
             }
@@ -995,13 +1015,20 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         Ok(())
     }
 
-    pub fn get_add_root(&mut self) -> Result<FuncRef, Box<dyn Error>> {
-        let id = self
-            .runtime_functions
-            .get("calibre_gc_add_root")
-            .ok_or("calibre_gc_add_root not found in runtime_functions")?;
+    pub(crate) fn frame_root_cell(&mut self, value: Value) {
+        let _ = self.runtime_call_void("calibre_gc_frame_root", &[value]);
+    }
 
-        Ok(self.module.declare_func_in_func(*id, self.builder.func))
+    pub(crate) fn root_gc_value(&mut self, value: &CompiledValue) {
+        if value.data_type.is_gc_pointer() {
+            self.frame_root_cell(value.value);
+        }
+    }
+
+    pub(crate) fn emit_root_restore(&mut self) {
+        if let Some(mark) = self.frame_mark {
+            let _ = self.runtime_call_void("calibre_gc_root_restore", &[mark]);
+        }
     }
 }
 
@@ -1011,7 +1038,7 @@ impl CraneliftTranslation for LirNodeType {
         translator: &mut FunctionTranslator<'a, M>,
         data_type: Option<MirDataType>,
     ) -> Result<CompiledValue, Box<dyn Error>> {
-        match self {
+        let result = match self {
             LirNodeType::Noop | LirNodeType::ExternFunction(_) => {
                 let val = translator.builder.ins().iconst(translator.types.int(), 0);
                 Ok(CompiledValue::new(val, MirDataType::Null))
@@ -1040,6 +1067,9 @@ impl CraneliftTranslation for LirNodeType {
             LirNodeType::Range(x) => x.translate(translator, data_type),
             LirNodeType::Index(x) => x.translate(translator, data_type),
             LirNodeType::Spawn(x) => x.translate(translator, data_type),
-        }
+        }?;
+
+        translator.root_gc_value(&result);
+        Ok(result)
     }
 }

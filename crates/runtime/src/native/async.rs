@@ -45,6 +45,13 @@ impl ChannelState {
     pub fn from_ptr(ptr: *mut GcHost) -> Option<&'static Self> {
         GcHost::downcast_ref::<ChannelState>(ptr)
     }
+
+    pub(crate) fn gc_refs(&self) -> Vec<Value> {
+        self.queue
+            .lock()
+            .map(|queue| queue.iter().cloned().collect())
+            .unwrap_or_default()
+    }
 }
 
 pub struct MutexState {
@@ -128,6 +135,10 @@ impl MutexState {
     pub fn from_ptr(ptr: *mut GcHost) -> Option<&'static Self> {
         GcHost::downcast_ref::<MutexState>(ptr)
     }
+
+    pub(crate) fn gc_refs(&self) -> Vec<Value> {
+        vec![unsafe { (*self.value.get()).clone() }]
+    }
 }
 
 pub struct WaitGroupState {
@@ -162,6 +173,22 @@ impl WaitGroupState {
             joined: Mutex::new(Vec::new()),
             result: Mutex::new(None),
         }
+    }
+
+    pub(crate) fn gc_refs(&self) -> Vec<Value> {
+        let mut refs: Vec<Value> = self
+            .result
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone())
+            .into_iter()
+            .collect();
+
+        if let Ok(joined) = self.joined.lock() {
+            refs.extend(joined.iter().map(|ptr| Value::Host(*ptr)));
+        }
+
+        refs
     }
 
     pub fn done(&self) {
@@ -646,6 +673,16 @@ const COND_SLEEP_KEY: usize = 1;
 impl CondState {
     pub fn from_ptr(ptr: *mut GcHost) -> Option<&'static Self> {
         GcHost::downcast_ref::<CondState>(ptr)
+    }
+
+    pub(crate) fn gc_refs(&self) -> Vec<Value> {
+        let mut refs = self.lock.gc_refs();
+
+        if let Ok(subscribers) = self.subscribers.lock() {
+            refs.extend(subscribers.iter().map(|ptr| Value::Struct(*ptr)));
+        }
+
+        refs
     }
 
     fn sleep_key(ptr: *mut GcHost) -> usize {

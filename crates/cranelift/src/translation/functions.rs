@@ -96,6 +96,7 @@ impl CraneliftTranslation for LirCall {
 
         if let Some(boxed) = translator.boxed_vars.get(&key).cloned() {
             let callee = translator.translate_boxed_var(boxed)?;
+            let callee = translator.unwrap_ref_value(callee, &MirDataType::Dynamic)?;
 
             match callee.data_type.unwrap_all_muts().clone() {
                 MirDataType::Function {
@@ -366,6 +367,7 @@ fn emit_indirect_call<'a, M: Module>(
 
     let field_count = translator.int_const(args.len() as i64);
     let args_agg = translator.runtime_call("calibre_gc_alloc_aggregate", &[field_count])?;
+    translator.frame_root_cell(args_agg);
 
     for (i, arg) in args.iter().enumerate() {
         let value = arg

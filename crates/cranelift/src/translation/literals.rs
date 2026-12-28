@@ -176,6 +176,7 @@ impl CraneliftTranslation for LirAggregate {
             .ins()
             .call(alloc_func_ref, &[field_count]);
         let ptr = translator.builder.inst_results(ptr)[0];
+        translator.frame_root_cell(ptr);
 
         let set_field_func_id = translator
             .runtime_functions
@@ -331,6 +332,7 @@ impl CraneliftTranslation for LirList {
 
         let ptr = translator.builder.ins().call(alloc_func_ref, &[len]);
         let ptr = translator.builder.inst_results(ptr)[0];
+        translator.frame_root_cell(ptr);
 
         let data_type = MirDataType::List(Box::new(self.data_type.clone()));
         translator.set_type_for_ptr(ptr, &data_type)?;

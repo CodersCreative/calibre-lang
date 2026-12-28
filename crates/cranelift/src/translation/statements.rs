@@ -49,7 +49,9 @@ impl CraneliftTranslation for LirDeclare {
         }
 
         if !self.data_type.is_mut()
-            && (self.is_referenced || translator.mutable_captures.contains(&self.dest))
+            && (self.is_referenced
+                || translator.mutable_captures.contains(&self.dest)
+                || self.data_type.is_boxed())
         {
             if let Some(existing) = translator.boxed_vars.get(&self.dest).cloned() {
                 translator.store_boxed(existing.clone(), value)?;
@@ -57,6 +59,7 @@ impl CraneliftTranslation for LirDeclare {
             }
 
             let value = translator.box_value(&self.data_type, value)?;
+            translator.frame_root_cell(value);
 
             translator.boxed_vars.insert(
                 self.dest.clone(),
@@ -89,17 +92,6 @@ impl CraneliftTranslation for LirDeclare {
         translator
             .variables
             .insert(self.dest.clone(), (self.data_type.clone(), var, ty));
-
-        if matches!(
-            &self.data_type,
-            MirDataType::Ptr(_)
-                | MirDataType::Option(_)
-                | MirDataType::Result { .. }
-                | MirDataType::Str
-                | MirDataType::Struct { .. }
-        ) {
-            translator.gc_managed_vars.insert(self.dest.clone());
-        }
 
         Ok(value)
     }
@@ -176,11 +168,6 @@ impl CraneliftTranslation for LirAssign {
                     };
 
                     let old = translator.builder.use_var(var);
-
-                    if translator.gc_managed_vars.contains(&key) {
-                        let func_ref = translator.get_add_root()?;
-                        translator.builder.ins().call(func_ref, &[old]);
-                    }
 
                     let stored = translator.cast_to(var_ty, value.clone());
                     translator.builder.def_var(var, stored);

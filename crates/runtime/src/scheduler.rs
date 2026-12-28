@@ -1,3 +1,4 @@
+use crate::gc::calibre_gc_add_root;
 use crate::native::r#async::{waitgroup_host_done, waitgroup_host_set_result, waitgroup_new_host};
 use crate::values::aggregate::GcAggregate;
 use crate::values::closure::calibre_fn_entry;
@@ -271,7 +272,10 @@ pub(crate) fn empty_args_aggregate() -> usize {
 
     *EMPTY.get_or_init(|| {
         let agg = GcAggregate::new(Vec::new());
-        agg.alloc() as usize
+
+        let ptr = agg.alloc() as usize;
+        calibre_gc_add_root(ptr);
+        ptr
     })
 }
 

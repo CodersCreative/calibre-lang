@@ -1,7 +1,5 @@
-use crate::values::aggregate::{
-    calibre_aggregate_get_field, calibre_aggregate_get_field_and_deref,
-};
-use crate::values::{Value, ValueTag, aggregate::GcAggregate};
+use crate::values::aggregate::calibre_aggregate_get_field_and_deref;
+use crate::values::{GcObject, Value, ValueTag, aggregate::GcAggregate};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_fn_closure_new(field_count: i64, payload: i64) -> i64 {
@@ -22,11 +20,14 @@ pub extern "C" fn calibre_fn_entry(closure: *mut GcAggregate) -> i64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_value_cell_new(tag: ValueTag, payload: i64) -> i64 {
-    let agg = GcAggregate::new(vec![Value::from_tag(tag, payload)]).alloc();
+    let value = Value::from_tag(tag, payload);
+    let header = GcObject::Cell(value).register();
 
-    if agg.is_null() {
-        return 0;
+    unsafe {
+        if let GcObject::Cell(cell) = &mut (*header).inner {
+            cell as *mut Value as i64
+        } else {
+            0
+        }
     }
-
-    calibre_aggregate_get_field(agg, 0) as i64
 }

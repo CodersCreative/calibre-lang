@@ -116,6 +116,18 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_gc_remove_root",
             ptr: gc::calibre_gc_remove_root as *const u8,
         },
+        RuntimeSymbol {
+            name: "calibre_gc_frame_root",
+            ptr: gc::calibre_gc_frame_root as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_gc_root_mark",
+            ptr: gc::calibre_gc_root_mark as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_gc_root_restore",
+            ptr: gc::calibre_gc_root_restore as *const u8,
+        },
         // big
         RuntimeSymbol {
             name: "calibre_gc_alloc_big_from_float",

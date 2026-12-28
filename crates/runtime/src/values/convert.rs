@@ -122,6 +122,13 @@ pub(crate) fn ptr_heap_get(id: usize) -> Option<(ValueTag, i64)> {
     PTR_HEAP.lock().ok()?.get(&id).copied()
 }
 
+pub(crate) fn ptr_heap_entries() -> Vec<(ValueTag, i64)> {
+    PTR_HEAP
+        .lock()
+        .map(|heap| heap.values().copied().collect())
+        .unwrap_or_default()
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn calibre_ptr_get(id: usize) -> i64 {
     let value = ptr_heap_get(id)

@@ -1,9 +1,6 @@
-use crate::{
-    gc::calibre_gc_add_root,
-    values::{
-        GcObject, Value, ValueTag, aggregate::GcAggregate, enums::calibre_option_none,
-        invalid_index_panic, normalize_index, register_alloc, resolve_slice_range,
-    },
+use crate::values::{
+    GcObject, Value, ValueTag, aggregate::GcAggregate, enums::calibre_option_none,
+    invalid_index_panic, normalize_index, resolve_slice_range,
 };
 
 #[repr(C)]
@@ -22,13 +19,10 @@ impl<T: ToString> From<T> for GcString {
 
 impl GcString {
     pub fn alloc(self) -> *mut GcString {
-        let header = register_alloc(GcObject::String(self));
+        let header = GcObject::String(self).register();
 
         unsafe {
             let object = &mut (*header).inner;
-
-            let ptr = object as *mut GcObject as usize;
-            calibre_gc_add_root(ptr);
 
             if let GcObject::String(value) = object {
                 value as *mut GcString

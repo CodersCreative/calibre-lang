@@ -2,19 +2,15 @@ use std::str::FromStr;
 
 use crate::{
     BIG_PRECISION,
-    gc::calibre_gc_add_root,
-    values::{GcObject, register_alloc, string::GcString},
+    values::{GcObject, string::GcString},
 };
 use astro_float::BigFloat;
 
 pub fn alloc_big(value: BigFloat) -> *mut BigFloat {
-    let header = register_alloc(GcObject::Big(value));
+    let header = GcObject::Big(value).register();
 
     unsafe {
         let object = &mut (*header).inner;
-
-        let ptr = object as *mut GcObject as usize;
-        calibre_gc_add_root(ptr);
 
         if let GcObject::Big(value) = object {
             value as *mut BigFloat

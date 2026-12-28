@@ -1,5 +1,5 @@
 use crate::{
-    gc::{GC_HEAP, GC_STATS, GcHeader, SendPtr, gc_header_at, gc_index_insert},
+    gc::{GC_ALLOC_COUNTER, GC_HEAP, GC_STATS, GcHeader, SendPtr, gc_header_at, gc_index_insert},
     native::{
         calibre_panic, collections::HostHashMap, json::HostJsonValue, reflect::HostReflectType,
     },
@@ -17,7 +17,10 @@ use crate::{
 };
 use astro_float::{BigFloat, Consts};
 use serde_json::Value as JsonValue;
-use std::{fmt::Display, sync::LazyLock};
+use std::{
+    fmt::Display,
+    sync::{LazyLock, atomic::Ordering},
+};
 use wasm_sync::Mutex;
 
 pub mod aggregate;
@@ -47,28 +50,34 @@ pub enum GcObject {
     List(GcList),
     String(GcString),
     Aggregate(GcAggregate),
+    Cell(Value),
 }
 
-fn register_alloc(inner: GcObject) -> *mut GcHeader {
-    let header = Box::into_raw(Box::new(GcHeader {
-        inner,
-        marked: false,
-        type_id: None,
-        type_tag: None,
-    }));
+impl GcObject {
+    pub fn register(self) -> *mut GcHeader {
+        let epoch = GC_ALLOC_COUNTER.fetch_add(1, Ordering::Relaxed);
 
-    if let Ok(mut heap) = GC_HEAP.lock() {
-        heap.push(SendPtr(header));
+        let header = Box::into_raw(Box::new(GcHeader {
+            inner: self,
+            marked: false,
+            epoch,
+            type_id: None,
+            type_tag: None,
+        }));
+
+        if let Ok(mut heap) = GC_HEAP.lock() {
+            heap.push(SendPtr(header));
+        }
+
+        gc_index_insert(header);
+
+        if let Ok(mut stats) = GC_STATS.lock() {
+            stats.total_allocations += 1;
+            stats.heap_size += 1;
+        }
+
+        header
     }
-
-    gc_index_insert(header);
-
-    if let Ok(mut stats) = GC_STATS.lock() {
-        stats.total_allocations += 1;
-        stats.heap_size += 1;
-    }
-
-    header
 }
 
 #[inline]
