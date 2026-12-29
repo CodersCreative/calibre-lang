@@ -35,6 +35,7 @@ pub mod error;
 pub mod evaluate;
 pub mod native;
 pub mod profiler;
+pub mod race;
 pub mod scheduler;
 pub mod value;
 pub mod variables;
