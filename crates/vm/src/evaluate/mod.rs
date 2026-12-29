@@ -2,6 +2,7 @@ use crate::{
     VM,
     error::RuntimeError,
     evaluate::instruction::VMEvaluation,
+    race::{self, RaceLocationRef},
     value::{RuntimeValue, TerminateValue},
 };
 use calibre_bytecode::{EdgeCopy, VMBlock, VMFunction, VMFunctionCapture, VMGlobal};
@@ -406,6 +407,15 @@ impl VM {
                 if let Some(debugger) = self.debugger.clone() {
                     debugger.on_instruction(self, block, ip as u32, source_file);
                 }
+
+                let _race_location = self.race.is_some().then(|| {
+                    race::RaceLocationScope::new(Some(RaceLocationRef {
+                        file: source_file
+                            .as_ref()
+                            .map(|source| PathBuf::from(source.as_str())),
+                        span: block.instruction_spans.get(ip).copied().unwrap_or_default(),
+                    }))
+                });
 
                 let step = match instruction.run(self, block, ip as u32, prev) {
                     Ok(step) => step,

@@ -385,6 +385,12 @@ impl VM {
         self.source_file_override = Some(Ustr::from(&path.to_string_lossy()));
     }
 
+    pub fn set_race_source(&mut self, path: impl AsRef<Path>, contents: &str) {
+        if let Some(race) = &self.race {
+            race.set_source(path.as_ref().to_path_buf(), contents);
+        }
+    }
+
     pub fn set_native_library_bindings(&mut self, bindings: FxHashMap<String, Option<String>>) {
         self.native_library_bindings = bindings;
     }

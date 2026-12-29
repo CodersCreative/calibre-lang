@@ -1,4 +1,7 @@
-use super::{RaceAccessKind, RaceObjectKey, state::RaceActor};
+use super::{
+    RaceAccessKind, RaceObjectKey,
+    state::{RaceActor, RaceLocation},
+};
 use crate::race::clock::VectorClock;
 use std::fmt::{self, Display};
 
@@ -11,6 +14,8 @@ pub(crate) struct RaceReport {
     pub(crate) previous_actor: RaceActor,
     pub(crate) previous_kind: RaceAccessKind,
     pub(crate) previous_clock: VectorClock,
+    pub(crate) current_location: Option<RaceLocation>,
+    pub(crate) previous_location: Option<RaceLocation>,
 }
 
 impl Display for RaceReport {
@@ -29,8 +34,14 @@ impl Display for RaceReport {
             self.previous_kind, self.previous_actor.label, self.object.address
         )?;
 
-        writeln!(f, "\tobject kind: {:?}", self.object.kind)?;
-        writeln!(f, "\tcurrent clock: {:?}", self.current_clock)?;
-        write!(f, "\tprevious clock: {:?}", self.previous_clock)
+        if let Some(location) = &self.current_location {
+            writeln!(f, "\tcurrent location: {location}")?;
+        }
+
+        if let Some(location) = &self.previous_location {
+            writeln!(f, "\tprevious location: {location}")?;
+        }
+
+        writeln!(f, "\tobject kind: {:?}", self.object.kind)
     }
 }

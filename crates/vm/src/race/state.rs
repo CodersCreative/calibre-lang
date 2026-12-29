@@ -1,6 +1,14 @@
-use crate::race::{self, clock::VectorClock, report::RaceReport};
+use crate::{
+    debug::SourceText,
+    race::{self, clock::VectorClock, report::RaceReport},
+};
+use calibre_parser::Span;
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::{collections::VecDeque, fmt};
+use std::{
+    collections::VecDeque,
+    fmt::{self, Display},
+    path::PathBuf,
+};
 
 const MAX_OBJECTS: usize = 8192;
 const MAX_REPORTS: usize = 64;
@@ -101,11 +109,36 @@ impl fmt::Display for RaceAccessKind {
     }
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct RaceLocation {
+    pub(crate) file: Option<PathBuf>,
+    pub(crate) span: Span,
+    pub(crate) line: u32,
+    pub(crate) column: u32,
+}
+
+impl Display for RaceLocation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let file = self
+            .file
+            .as_ref()
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| "<unknown>".to_string());
+
+        if self.line > 0 {
+            write!(f, "{file}:{}:{}", self.line, self.column)
+        } else {
+            write!(f, "{file}:{}", self.span)
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Access {
     actor: u64,
     kind: RaceAccessKind,
     clock: VectorClock,
+    location: Option<RaceLocation>,
 }
 
 #[derive(Default)]
@@ -136,6 +169,7 @@ pub(crate) struct RaceState {
     syncs: FxHashMap<RaceObjectKey, SyncState>,
     reports: Vec<RaceReport>,
     report_keys: FxHashSet<(RaceObjectKey, u64, u64, RaceAccessKind, RaceAccessKind)>,
+    sources: FxHashMap<PathBuf, SourceText>,
     pub(crate) halt_on_error: bool,
 }
 
@@ -150,7 +184,8 @@ impl Default for RaceState {
             syncs: FxHashMap::default(),
             reports: Vec::new(),
             report_keys: FxHashSet::default(),
-            halt_on_error: true,
+            sources: FxHashMap::default(),
+            halt_on_error: false,
         }
     }
 }
@@ -193,11 +228,49 @@ impl RaceState {
         self.tick(to.id);
     }
 
+    pub(crate) fn set_source(&mut self, path: PathBuf, contents: &str) {
+        self.sources.insert(path, SourceText::new(contents));
+    }
+
+    pub(crate) fn resolve_location(
+        &self,
+        file: Option<PathBuf>,
+        span: Span,
+    ) -> Option<RaceLocation> {
+        if span.is_none() {
+            return None;
+        }
+
+        let path = file.unwrap_or_else(|| PathBuf::from("<unknown>"));
+        
+        let (line, column) = self
+            .sources
+            .get(&path)
+            .map(|source| {
+                let line = source.line_of(span.from).unwrap_or(0) as u32;
+                let column = source
+                    .offset_of_line(line as usize)
+                    .map(|start| span.from.saturating_sub(start) as u32 + 1)
+                    .unwrap_or(0);
+
+                (line, column)
+            })
+            .unwrap_or((0, 0));
+
+        Some(RaceLocation {
+            file: Some(path),
+            span,
+            line,
+            column,
+        })
+    }
+
     pub(crate) fn access(
         &mut self,
         key: RaceObjectKey,
         kind: RaceAccessKind,
         actor: &RaceActor,
+        location: Option<RaceLocation>,
     ) -> Vec<RaceReport> {
         self.tick(actor.id);
 
@@ -236,6 +309,8 @@ impl RaceState {
                 }),
                 previous_kind: previous.kind,
                 previous_clock: previous.clock,
+                current_location: location.clone(),
+                previous_location: previous.location.clone(),
             };
 
             let report_key = (key, actor.id, previous.actor, kind, previous.kind);
@@ -250,6 +325,7 @@ impl RaceState {
             actor: actor.id,
             kind,
             clock: current_clock,
+            location,
         };
 
         let object = self.objects.entry(key).or_default();

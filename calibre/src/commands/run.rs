@@ -286,6 +286,7 @@ impl RunSource {
         let native_library_bindings = engine.configured_native_libraries(&self.path)?;
         vm.set_native_library_bindings(native_library_bindings.clone());
         vm.set_source_file_override(&self.path);
+        vm.set_race_source(&self.path, &self.contents);
 
         vm.set_program_args(self.program_args.clone());
 

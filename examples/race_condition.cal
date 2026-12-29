@@ -1,0 +1,89 @@
+import (Mutex, Task) from std::async;
+import * from std::list;
+import Duration from std::time;
+
+type Counter := struct { value : int, label : str };
+
+const bump := fn(id : int, counter : Counter.mut, rounds : int) => {
+	for i in rounds => {
+		counter.value += 1;
+		counter.label := counter.label & "#" & id & ":" & i;
+		Duration.from_ms(1).sleep();
+	};
+};
+
+const append_log := fn(id : int, log : list:<str>.mut, rounds : int) => {
+	let base := id * rounds;
+
+	for i in rounds => {
+		log[base + i] := "worker " & id & " tick " & i;
+		Duration.from_ms(1).sleep();
+	};
+};
+
+const scratch_worker :=
+	fn(id : int, scratch : list:<str>.mut, rounds : int) => {
+		for i in rounds => {
+			scratch.push_back("scratch " & id & ":" & i);
+			Duration.from_ms(1).sleep();
+		};
+	};
+
+const map_probe :=
+	fn(id : int, table : HashMap:<str, int>.mut, rounds : int) => {
+		for i in rounds => {
+			table.set("worker-" & id, i);
+
+			if table.contains("shared") => table.set("shared", i);
+
+			Duration.from_ms(1).sleep();
+		};
+	};
+
+const safe_worker := fn(id : int, total : Mutex:<int>, rounds : int) => {
+	for i in rounds => {
+		total.update(fn(t : int) -> int => return t + 1);
+		Duration.from_ms(1).sleep();
+	};
+};
+
+const main := fn => {
+	let workers := 4;
+	let rounds := 12;
+
+	let mut counter := Counter { value : 0, label : "start" };
+	let mut log := list:<str>[];
+	let mut scratch := list:<str>[];
+	let mut table := HashMap:<str, int>.new(("shared", 0));
+	let total := Mutex:<int>.new(0);
+
+	for i in (workers * rounds) => log.push_back("");
+
+	// These three task groups intentionally share mutable values without
+	// synchronization. Each one should produce race-detector reports.
+	let bumps : list:<Task:<null>> =
+		spawn for i in workers => bump(i, counter.mut, rounds);
+
+	let logs : list:<Task:<null>> =
+		spawn for i in workers => append_log(i, log.mut, rounds);
+
+	let maps : list:<Task:<null>> =
+		spawn for i in workers => map_probe(i, table.mut, rounds);
+	let scratches : list:<Task:<null>> =
+		spawn for i in workers => scratch_worker(i, scratch.mut, rounds);
+
+	// This group is correctly synchronized through Mutexes and should not race.
+	let safes : list:<Task:<null>> =
+		spawn for i in workers => safe_worker(i, total, rounds);
+
+	bumps.wait();
+	logs.wait();
+	maps.wait();
+	scratches.wait();
+	safes.wait();
+
+	print("counter = " & counter.value & ", label = " & counter.label);
+	print("log_len = " & log.len());
+	print("shared_present = " & table.contains("shared"));
+	print("total = " & total.get());
+};

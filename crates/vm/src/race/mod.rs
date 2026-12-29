@@ -4,11 +4,13 @@ mod clock;
 mod report;
 mod state;
 
+use calibre_parser::Span;
 use state::RaceState;
 pub(crate) use state::{RaceAccessKind, RaceActor, RaceObjectKey, RaceObjectKind};
 use std::{
     cell::RefCell,
     fmt::Debug,
+    path::PathBuf,
     sync::{Arc, Mutex},
 };
 
@@ -33,6 +35,10 @@ impl RaceContext {
         self.lock_state().new_actor(label)
     }
 
+    pub(crate) fn set_source(&self, path: PathBuf, contents: &str) {
+        self.lock_state().set_source(path, contents);
+    }
+
     pub(crate) fn fork(&self, parent: &RaceActor, child: &RaceActor) {
         self.lock_state().fork(parent, child);
     }
@@ -44,7 +50,13 @@ impl RaceContext {
     pub(crate) fn access(&self, key: RaceObjectKey, kind: RaceAccessKind, actor: &RaceActor) {
         let (reports, halt) = {
             let mut state = self.lock_state();
-            (state.access(key, kind, actor), state.halt_on_error)
+            let location = current_location()
+                .and_then(|location| state.resolve_location(location.file, location.span));
+
+            (
+                state.access(key, kind, actor, location),
+                state.halt_on_error,
+            )
         };
 
         for report in &reports {
@@ -107,6 +119,35 @@ struct ActiveRace {
 
 thread_local! {
     static ACTIVE_RACE: RefCell<Option<ActiveRace>> = const { RefCell::new(None) };
+    static ACTIVE_LOCATION: RefCell<Option<RaceLocationRef>> = const { RefCell::new(None) };
+}
+
+#[derive(Clone)]
+pub(crate) struct RaceLocationRef {
+    pub(crate) file: Option<PathBuf>,
+    pub(crate) span: Span,
+}
+
+pub(crate) struct RaceLocationScope {
+    previous: Option<RaceLocationRef>,
+}
+
+impl RaceLocationScope {
+    pub(crate) fn new(location: Option<RaceLocationRef>) -> Self {
+        let previous = ACTIVE_LOCATION.with(|cell| cell.replace(location));
+        RaceLocationScope { previous }
+    }
+}
+
+impl Drop for RaceLocationScope {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        ACTIVE_LOCATION.with(|cell| *cell.borrow_mut() = previous);
+    }
+}
+
+pub(crate) fn current_location() -> Option<RaceLocationRef> {
+    ACTIVE_LOCATION.with(|cell| cell.borrow().clone())
 }
 
 pub(crate) struct RaceScopeGuard {
