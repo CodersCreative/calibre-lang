@@ -32,6 +32,7 @@ pub struct Run {
     type_check: bool,
     readable: bool,
     watch: bool,
+    race: bool,
     time: bool,
     profiling: bool,
     profiling_output: Option<PathBuf>,
@@ -41,6 +42,15 @@ pub struct Run {
 impl Run {
     #[instrument]
     pub async fn execute(mut self) -> Result<(), Box<dyn Error>> {
+        if self.race
+            && self
+                .backend
+                .as_ref()
+                .is_some_and(|backend| matches!(backend, Backend::Jit | Backend::Aot))
+        {
+            return Err("--race is only supported with the interpreter backend".into());
+        }
+
         let mut targets = resolve_run_targets(
             ProjectContext::load_from_cwd().ok().flatten().as_ref(),
             self.paths,
@@ -69,6 +79,7 @@ impl Run {
                 no_std: self.no_std,
                 type_check: self.type_check,
                 readable: self.readable,
+                race: self.race,
                 backend: self.backend.clone(),
                 verbosity: self.verbosity.clone(),
                 program_args: self.program_args.clone(),
@@ -125,6 +136,7 @@ impl Run {
             run.program_args(self.program_args.clone());
             run.type_check(self.type_check);
             run.readable(self.readable);
+            run.race(self.race);
             run.time(self.time);
             run.profiling(self.profiling);
             run.profiling_output(self.profiling_output.clone());
@@ -181,6 +193,7 @@ struct RunSource {
     no_std: Option<bool>,
     type_check: bool,
     readable: bool,
+    race: bool,
     time: bool,
     profiling: bool,
     profiling_output: Option<PathBuf>,
@@ -259,6 +272,7 @@ impl RunSource {
         let entry_name = artifacts.entry_name.clone();
         let program_args = self.program_args.clone();
         let mut vm_config = self.vm_config;
+        vm_config.race = self.race;
         vm_config.profiling = self.profiling;
         vm_config.profiling_output = self.profiling_output.clone();
         vm_config.backtrace = self.backtrace;

@@ -25,6 +25,7 @@ const main :=
 
 const solve_part1 := fn(ranges : list:<str>, worker_count : int) -> int => {
 	let mut out : Channel:<int> = Channel:<int>.new();
+
 	spawn@ for i in 0..worker_count => worker_sum_part1(
 		ranges,
 		i,
@@ -41,6 +42,7 @@ const solve_part1 := fn(ranges : list:<str>, worker_count : int) -> int => {
 
 const solve_part2 := fn(ranges : list:<str>, worker_count : int) -> int => {
 	let mut out : Channel:<int> = Channel:<int>.new();
+
 	spawn@ for i in 0..worker_count => worker_sum_part2(
 		ranges,
 		i,

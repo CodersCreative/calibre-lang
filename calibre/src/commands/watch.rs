@@ -21,6 +21,7 @@ pub struct WatchConfig {
     pub no_std: Option<bool>,
     pub type_check: bool,
     pub readable: bool,
+    pub race: bool,
     pub backend: Option<Backend>,
     pub verbosity: Option<Verbosity>,
     pub program_args: Vec<String>,
@@ -107,13 +108,16 @@ impl WatchConfig {
     }
 
     fn build_engine(&self) -> CalibreEngine {
+        let mut vm_config = self
+            .project
+            .as_ref()
+            .map(VMConfig::from)
+            .unwrap_or_default();
+
+        vm_config.race = self.race;
+
         let mut engine = CalibreEngine::default()
-            .with_vm_config(
-                self.project
-                    .as_ref()
-                    .map(VMConfig::from)
-                    .unwrap_or_default(),
-            )
+            .with_vm_config(vm_config)
             .with_source_path(self.path.clone())
             .with_cache_enabled(self.cache_enabled)
             .with_included(PackagedProgramBlob::load(self.project.as_ref()));
@@ -174,6 +178,10 @@ impl WatchConfig {
 
         if !self.cache_enabled {
             cmd.arg("--no-cache");
+        }
+
+        if self.race {
+            cmd.arg("--race");
         }
 
         if let Some(backend) = &self.backend

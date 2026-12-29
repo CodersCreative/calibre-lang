@@ -944,7 +944,7 @@ impl VM {
                 }
             }
             RuntimeValue::HashMap(map) => {
-                if let Ok(map) = map.map.lock() {
+                if let Ok(map) = map.lock() {
                     for value in map.values() {
                         self.drop_runtime_value_inner_ref(&value.get(), seen);
                     }

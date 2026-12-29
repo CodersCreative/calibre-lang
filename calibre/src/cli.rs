@@ -137,6 +137,8 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         watch: bool,
         #[arg(long, default_value_t = false)]
+        race: bool,
+        #[arg(long, default_value_t = false)]
         profile: bool,
         #[arg(long)]
         profile_output: Option<PathBuf>,
@@ -169,6 +171,8 @@ pub enum Commands {
         tests: Vec<String>,
         #[arg(long)]
         suites: Vec<String>,
+        #[arg(long, default_value_t = false)]
+        race: bool,
         #[arg(long, default_value_t = false)]
         profile: bool,
         #[arg(long)]

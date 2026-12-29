@@ -1,4 +1,4 @@
-import (Channel, Mutex, WaitGroup) from std::async;
+import (Channel, Mutex, Task) from std::async;
 import Duration from std::time;
 
 const worker := fn(
@@ -34,7 +34,8 @@ const main := fn => {
 
 	let worker_count := 10;
 	let total_jobs := 100;
-	let wg := spawn for i in 0..worker_count => {
+
+	let tasks := spawn for i in 0..worker_count => {
 		worker(
 			i,
 			jobs,
@@ -45,7 +46,7 @@ const main := fn => {
 		print("spawned worker " & i);
 	};
 
-	defer wg.wait();
+	defer tasks.wait();
 
 	for i in 1..total_jobs + 1 => emit jobs <- i;
 

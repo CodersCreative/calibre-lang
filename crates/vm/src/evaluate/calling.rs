@@ -2,6 +2,7 @@ use super::super::VM;
 use crate::{
     TaskState,
     error::RuntimeError,
+    race::{RaceAccessKind, RaceObjectKey, RaceObjectKind},
     value::{Captures, DeepClone, RuntimeValue, TerminateValue, hashable::HashKey},
     vm_lookup::Binding,
 };
@@ -106,20 +107,34 @@ impl VM {
                             .or_insert_with(|| Arc::new(Mutex::new(FxHashMap::default()))),
                     );
 
-                    if let Ok(cache) = cache.lock()
-                        && let Some(value) = cache.get(&key)
-                    {
-                        if let Some(profiler) = self.profiler.as_ref() {
-                            profiler.record_memoization_hit(self.get_current_task_id(), name);
+                    let memo_key =
+                        RaceObjectKey::from_ptr(RaceObjectKind::Memo, Arc::as_ptr(&cache));
+
+                    if let Ok(cache_guard) = cache.lock() {
+                        memo_key.lock();
+                        memo_key.access(RaceAccessKind::Read);
+
+                        if let Some(value) = cache_guard.get(&key) {
+                            if let Some(profiler) = self.profiler.as_ref() {
+                                profiler.record_memoization_hit(self.get_current_task_id(), name);
+                            }
+
+                            memo_key.unlock();
+                            return Ok(value.clone());
                         }
 
-                        return Ok(value.clone());
+                        memo_key.unlock();
                     }
 
                     let result = self.run_function(func.as_ref(), args, refreshed, get_result)?;
 
-                    if let Ok(mut cache) = cache.lock() {
-                        cache.insert(key, result.clone());
+                    if let Ok(mut cache_guard) = cache.lock() {
+                        memo_key.lock();
+                        memo_key.access(RaceAccessKind::Write);
+
+                        cache_guard.insert(key, result.clone());
+
+                        memo_key.unlock();
                     }
 
                     return Ok(result);

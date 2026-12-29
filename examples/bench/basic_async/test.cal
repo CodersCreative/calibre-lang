@@ -1,15 +1,12 @@
-import WaitGroup from std::async;
+import Task from std::async;
 
 const worker := fn(id : int) => {
 	let x := 10000000 / 3 + 5;
-	console_output(1, "worker " & (id + x) & " done" & "\n");
+	print("worker " & (id + x) & " done" & "\n");
 };
 
 const main := fn => {
-	let mut wg := WaitGroup.new();
+	spawn@ for i in 800000 => worker(i);
 
-	for i in 0..800000 => wg.join(spawn worker(i));
-
-	wg.wait();
 	print("all workers finished");
 };

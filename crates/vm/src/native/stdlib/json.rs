@@ -1,3 +1,4 @@
+use crate::value::host_lock;
 use crate::{
     VM,
     error::RuntimeError,
@@ -27,7 +28,7 @@ impl Hash for JsonHost {
 
 fn resolve_json(env: &VM, value: RuntimeValue) -> Result<JsonValue, RuntimeError> {
     let host = resolve_host(env, value)?;
-    let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+    let guard = host_lock(&host).map_err(|e| RuntimeError::Io(e.to_string()))?;
     Ok(guard
         .as_any()
         .downcast_ref::<JsonHost>()
@@ -297,7 +298,7 @@ fn with_json_mut<R>(
     f: impl FnOnce(&mut JsonValue) -> Result<R, RuntimeError>,
 ) -> Result<R, RuntimeError> {
     let host = resolve_host(env, value)?;
-    let mut guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+    let mut guard = host_lock(&host).map_err(|e| RuntimeError::Io(e.to_string()))?;
     let json = guard
         .as_any_mut()
         .downcast_mut::<JsonHost>()
@@ -429,7 +430,7 @@ impl NativeFunction for JsonAsValue {
         expect_num_args(&args, &[1])?;
 
         let host = resolve_host(env, pop_or_null(&mut args))?;
-        let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+        let guard = host_lock(&host).map_err(|e| RuntimeError::Io(e.to_string()))?;
         let json = guard
             .as_any()
             .downcast_ref::<JsonHost>()

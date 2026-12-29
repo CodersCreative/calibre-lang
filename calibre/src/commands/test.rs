@@ -16,6 +16,7 @@ pub struct Testing<'a> {
     example: Option<String>,
     recursive: bool,
     verbose: bool,
+    race: bool,
     profiling: bool,
     profiling_output: Option<PathBuf>,
     backtrace: bool,
@@ -28,6 +29,7 @@ impl<'a> Testing<'a> {
         let project = ProjectContext::load(&cwd).map_err(|e| format!("config error: {e}"))?;
         let mut vm_config = project.as_ref().map(VMConfig::from).unwrap_or_default();
         vm_config.profiling = self.profiling;
+        vm_config.race = self.race;
         vm_config.backtrace = self.backtrace;
         vm_config.profiling_output = self.profiling_output.clone();
 

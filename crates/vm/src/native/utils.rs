@@ -1,3 +1,4 @@
+use crate::value::host_lock;
 use crate::{
     VM,
     error::RuntimeError,
@@ -206,7 +207,7 @@ pub fn resolve_context(env: &VM, value: RuntimeValue) -> Result<Arc<ContextState
     let value = env.resolve_value(value)?;
 
     if let RuntimeValue::Host(ref host) = value {
-        let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+        let guard = host_lock(host).map_err(|e| RuntimeError::Io(e.to_string()))?;
 
         if let Some(inner) = guard
             .as_any()
@@ -227,7 +228,7 @@ pub fn resolve_cond(env: &VM, value: RuntimeValue) -> Result<Arc<CondState>, Run
     let value = env.resolve_value(value)?;
 
     if let RuntimeValue::Host(ref host) = value {
-        let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+        let guard = host_lock(host).map_err(|e| RuntimeError::Io(e.to_string()))?;
 
         if let Some(inner) = guard.as_any().downcast_ref::<CondInner>() {
             return Ok(inner.state.clone());

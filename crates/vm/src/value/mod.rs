@@ -440,6 +440,55 @@ where
     Gc::new(Mutex::new(boxed))
 }
 
+pub(crate) fn host_lock(host: &Host) -> Result<HostGuard<'_>, std::sync::PoisonError<()>> {
+    let guard = host.lock().map_err(|_| std::sync::PoisonError::new(()))?;
+
+    let race = race::current().map(|(context, actor)| {
+        let key = RaceObjectKey::from_ptr(RaceObjectKind::HostObject, Gc::as_ptr(host));
+        context.lock(key, &actor);
+        (context, actor, key)
+    });
+
+    Ok(HostGuard { guard, race })
+}
+
+pub struct HostGuard<'a> {
+    guard: MutexGuard<'a, Box<dyn HostInner + Send>>,
+    race: Option<(Arc<race::RaceContext>, race::RaceActor, RaceObjectKey)>,
+}
+
+impl HostGuard<'_> {
+    fn record(&self, kind: RaceAccessKind) {
+        if let Some((context, actor, key)) = &self.race {
+            context.access(*key, kind, actor);
+        }
+    }
+}
+
+impl Deref for HostGuard<'_> {
+    type Target = dyn HostInner + Send;
+
+    fn deref(&self) -> &Self::Target {
+        self.record(RaceAccessKind::Read);
+        &**self.guard
+    }
+}
+
+impl DerefMut for HostGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.record(RaceAccessKind::Write);
+        &mut **self.guard
+    }
+}
+
+impl Drop for HostGuard<'_> {
+    fn drop(&mut self) {
+        if let Some((context, actor, key)) = &self.race {
+            context.unlock(*key, actor);
+        }
+    }
+}
+
 pub(crate) const MAX_REF_DEPTH: usize = 64;
 
 #[derive(Clone, Debug)]
@@ -889,7 +938,7 @@ impl RuntimeValue {
                 JsonValue::Object(obj)
             }
             RuntimeValue::Host(host) => {
-                let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+                let guard = host_lock(&host).map_err(|e| RuntimeError::Io(e.to_string()))?;
                 guard
                     .as_any()
                     .downcast_ref::<JsonHost>()

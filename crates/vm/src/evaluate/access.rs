@@ -2,6 +2,7 @@ use crate::{
     VM,
     error::RuntimeError,
     evaluate::instruction::{VMEvaluation, resolve_slice_range},
+    race::{RaceAccessKind, RaceObjectKey, RaceObjectKind},
     value::{
         GcVec, RuntimeValue, SlotOrRuntimeValue, TerminateValue, ValueSlot, hashable::HashKey,
     },
@@ -181,15 +182,25 @@ impl VMEvaluation for VMLoadMember {
         let val = match resolved {
             RuntimeValue::Null if member == "done" => RuntimeValue::Bool(true),
             RuntimeValue::Reader(reader) => match member.as_str() {
-                "gen_next" | "next" => {
-                    RuntimeValue::Option(reader.0.lock().ok().and_then(|mut x| {
-                        let mut txt = String::new();
-                        x.read_line(&mut txt)
-                            .ok()
-                            .filter(|n| *n > 0)
-                            .map(|_| ValueSlot::new(RuntimeValue::Str(txt)))
-                    }))
-                }
+                "gen_next" | "next" => RuntimeValue::Option((|| {
+                    let mut guard = reader.0.lock().ok()?;
+                    let key =
+                        RaceObjectKey::from_ptr(RaceObjectKind::Reader, Arc::as_ptr(&reader.0));
+
+                    key.lock();
+                    key.access(RaceAccessKind::Write);
+
+                    let mut txt = String::new();
+
+                    let value = guard
+                        .read_line(&mut txt)
+                        .ok()
+                        .filter(|n| *n > 0)
+                        .map(|_| ValueSlot::new(RuntimeValue::Str(txt)));
+
+                    key.unlock();
+                    value
+                })()),
                 "done" => RuntimeValue::Bool(false),
                 _ => {
                     return Err(missing(RuntimeValue::Reader(reader)));

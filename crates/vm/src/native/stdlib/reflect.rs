@@ -1,3 +1,4 @@
+use crate::value::host_lock;
 use crate::{
     VM,
     error::RuntimeError,
@@ -45,7 +46,7 @@ impl VM {
 
 fn resolve_type(env: &VM, value: RuntimeValue) -> Result<VMTypeInfo, RuntimeError> {
     let host = resolve_host(env, value)?;
-    let guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+    let guard = host_lock(&host).map_err(|e| RuntimeError::Io(e.to_string()))?;
 
     guard
         .as_any()

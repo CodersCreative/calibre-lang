@@ -1,3 +1,4 @@
+use crate::value::host_lock;
 use crate::{
     VM,
     error::RuntimeError,
@@ -287,7 +288,7 @@ fn with_sqlite_connection<R>(
     host: crate::value::Host,
     f: impl FnOnce(&mut Connection) -> Result<R, RuntimeError>,
 ) -> Result<R, RuntimeError> {
-    let mut guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+    let mut guard = host_lock(&host).map_err(|e| RuntimeError::Io(e.to_string()))?;
 
     let conn = guard
         .as_any_mut()
@@ -338,7 +339,7 @@ impl NativeFunction for SqliteClose {
 
         let host = resolve_host(env, pop_or_null(&mut args))?;
 
-        let mut guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+        let mut guard = host_lock(&host).map_err(|e| RuntimeError::Io(e.to_string()))?;
 
         let conn = guard
             .as_any_mut()

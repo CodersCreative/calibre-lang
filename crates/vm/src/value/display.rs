@@ -21,7 +21,7 @@ impl RuntimeValue {
             Self::HashMap(map) => {
                 let mut parts = Vec::new();
 
-                if let Ok(map) = map.map.lock() {
+                if let Ok(map) = map.lock() {
                     for (k, v) in map.iter() {
                         parts.push(format!(
                             "{} : {}",
@@ -35,7 +35,7 @@ impl RuntimeValue {
             }
             Self::HashSet(set) => {
                 let mut parts = Vec::new();
-                if let Ok(set) = set.set.lock() {
+                if let Ok(set) = set.lock() {
                     for k in set.iter() {
                         parts.push(RuntimeValue::from(k.clone()).display(vm));
                     }

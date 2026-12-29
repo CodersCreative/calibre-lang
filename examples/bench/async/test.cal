@@ -31,7 +31,8 @@ const main := fn => {
 
 	let worker_count := 8;
 	let total_jobs := 100000;
-	let wg := spawn for i in 0..worker_count => {
+
+	let tasks := spawn for i in 0..worker_count => {
 		worker(
 			i,
 			jobs,
@@ -42,7 +43,7 @@ const main := fn => {
 		print("spawned worker " & i & "\n");
 	};
 
-	defer wg.wait();
+	defer tasks.wait();
 
 	for i in 1..(total_jobs + 1) => emit jobs <- i;
 

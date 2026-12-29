@@ -1,4 +1,4 @@
-import WaitGroup from std::async;
+import Task from std::async;
 
 const worker := fn(id : int) => {
 	let mut sum := 0;

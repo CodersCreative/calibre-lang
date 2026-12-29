@@ -31,6 +31,12 @@ pub(crate) enum RaceObjectKind {
     Task,
     Context,
     Host,
+    HashMap,
+    HashSet,
+    HostObject,
+    Reader,
+    Memo,
+    Scheduler,
     Other,
 }
 
@@ -45,8 +51,8 @@ impl RaceObjectKey {
         Self { kind, address }
     }
 
-    pub(crate) fn from_ptr<T>(kind: RaceObjectKind, ptr: *const T) -> Self {
-        Self::new(kind, ptr as usize)
+    pub(crate) fn from_ptr<T: ?Sized>(kind: RaceObjectKind, ptr: *const T) -> Self {
+        Self::new(kind, ptr as *const () as usize)
     }
 
     pub(crate) fn access(self, access: RaceAccessKind) {

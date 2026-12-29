@@ -99,7 +99,7 @@ impl NativeFunction for HashMapSet {
         let key = resolve_hash_key(env, pop_or_null(&mut args))?;
         let map = resolve_hashmap(env, pop_or_null(&mut args))?;
 
-        if let Ok(mut map) = map.map.lock() {
+        if let Ok(mut map) = map.lock() {
             map.insert(key, value.into());
         }
 
@@ -174,7 +174,7 @@ impl NativeFunction for HashMapContains {
         let map = resolve_hashmap(env, pop_or_null(&mut args))?;
 
         Ok(RuntimeValue::Bool(
-            map.map.lock().is_ok_and(|map| map.contains_key(&key)),
+            map.lock().is_ok_and(|map| map.contains_key(&key)),
         ))
     }
 }
@@ -191,7 +191,7 @@ impl NativeFunction for HashMapLen {
 
         let map = resolve_hashmap(env, pop_or_null(&mut args))?;
 
-        let len = map.map.lock().map(|map| map.len()).unwrap_or(0) as isize;
+        let len = map.lock().map(|map| map.len()).unwrap_or(0) as isize;
         Ok(RuntimeValue::Int(len))
     }
 }
@@ -298,7 +298,7 @@ impl NativeFunction for HashMapClear {
 
         let map = resolve_hashmap(env, pop_or_null(&mut args))?;
 
-        if let Ok(mut map) = map.map.lock() {
+        if let Ok(mut map) = map.lock() {
             map.clear();
         }
 
@@ -398,7 +398,7 @@ impl NativeFunction for HashSetContains {
         let key = resolve_hash_key(env, pop_or_null(&mut args))?;
         let set = resolve_hashset(env, pop_or_null(&mut args))?;
 
-        let contains = set.set.lock().is_ok_and(|set| set.contains(&key));
+        let contains = set.lock().is_ok_and(|set| set.contains(&key));
 
         Ok(RuntimeValue::Bool(contains))
     }
@@ -416,7 +416,7 @@ impl NativeFunction for HashSetLen {
 
         let set = resolve_hashset(env, pop_or_null(&mut args))?;
 
-        let len = set.set.lock().map(|set| set.len()).unwrap_or(0) as isize;
+        let len = set.lock().map(|set| set.len()).unwrap_or(0) as isize;
         Ok(RuntimeValue::Int(len))
     }
 }
@@ -455,7 +455,7 @@ impl NativeFunction for HashSetClear {
 
         let set = resolve_hashset(env, pop_or_null(&mut args))?;
 
-        if let Ok(mut set) = set.set.lock() {
+        if let Ok(mut set) = set.lock() {
             set.clear();
         }
 

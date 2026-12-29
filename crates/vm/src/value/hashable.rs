@@ -1,11 +1,13 @@
+use crate::value::host_lock;
 use std::{
     hash::{Hash, Hasher},
     ops::{Deref, DerefMut},
-    sync::Arc,
+    sync::{Arc, MutexGuard},
 };
 
 use crate::{
     error::RuntimeError,
+    race::{self, RaceAccessKind, RaceActor, RaceContext, RaceObjectKey, RaceObjectKind},
     value::{Captures, GcVec, Host, RuntimeValue, ValueSlot},
 };
 use calibre_bytecode::VMFunction;
@@ -79,7 +81,7 @@ impl Hash for HashKey {
                 args.hash(state);
             }
             HashKey::Host(host) => {
-                if let Ok(guard) = host.lock() {
+                if let Ok(guard) = host_lock(host) {
                     dyn_hash::DynHash::dyn_hash(&*guard, state);
                 }
             }
@@ -310,6 +312,95 @@ pub struct RuntimeHashMap {
 #[derive(Debug, Clone)]
 pub struct RuntimeHashSet {
     pub set: Gc<Mutex<HashSetStore>>,
+}
+
+struct StoreRace {
+    context: Arc<RaceContext>,
+    actor: RaceActor,
+    key: RaceObjectKey,
+}
+
+#[derive(Debug)]
+pub struct StoreLockError;
+
+macro_rules! store_guard {
+    ($guard:ident, $store:ty, $kind:expr) => {
+        pub struct $guard<'a> {
+            guard: MutexGuard<'a, $store>,
+            race: Option<StoreRace>,
+        }
+
+        impl $guard<'_> {
+            fn record(&self, access: RaceAccessKind) {
+                if let Some(race) = &self.race {
+                    race.context.access(race.key, access, &race.actor);
+                }
+            }
+        }
+
+        impl Deref for $guard<'_> {
+            type Target = $store;
+
+            fn deref(&self) -> &Self::Target {
+                self.record(RaceAccessKind::Read);
+                &self.guard
+            }
+        }
+
+        impl DerefMut for $guard<'_> {
+            fn deref_mut(&mut self) -> &mut Self::Target {
+                self.record(RaceAccessKind::Write);
+                &mut self.guard
+            }
+        }
+
+        impl Drop for $guard<'_> {
+            fn drop(&mut self) {
+                if let Some(race) = &self.race {
+                    race.context.unlock(race.key, &race.actor);
+                }
+            }
+        }
+    };
+}
+
+store_guard!(HashMapGuard, HashMapStore, RaceObjectKind::HashMap);
+store_guard!(HashSetGuard, HashSetStore, RaceObjectKind::HashSet);
+
+impl RuntimeHashMap {
+    pub fn lock(&self) -> Result<HashMapGuard<'_>, StoreLockError> {
+        let guard = self.map.lock().map_err(|_| StoreLockError)?;
+
+        let race = race::current().map(|(context, actor)| {
+            let key = RaceObjectKey::from_ptr(RaceObjectKind::HashMap, Gc::as_ptr(&self.map));
+            context.lock(key, &actor);
+            StoreRace {
+                context,
+                actor,
+                key,
+            }
+        });
+
+        Ok(HashMapGuard { guard, race })
+    }
+}
+
+impl RuntimeHashSet {
+    pub fn lock(&self) -> Result<HashSetGuard<'_>, StoreLockError> {
+        let guard = self.set.lock().map_err(|_| StoreLockError)?;
+
+        let race = race::current().map(|(context, actor)| {
+            let key = RaceObjectKey::from_ptr(RaceObjectKind::HashSet, Gc::as_ptr(&self.set));
+            context.lock(key, &actor);
+            StoreRace {
+                context,
+                actor,
+                key,
+            }
+        });
+
+        Ok(HashSetGuard { guard, race })
+    }
 }
 
 unsafe impl<V: Visitor> TraceWith<V> for HashKey {

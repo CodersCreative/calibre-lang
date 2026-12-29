@@ -1,3 +1,4 @@
+use crate::value::host_lock;
 use crate::{
     VM,
     error::RuntimeError,
@@ -248,7 +249,7 @@ fn with_host(
     host: &Host,
     f: impl FnOnce(&mut dyn std::any::Any) -> Result<RuntimeValue, String>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    let mut guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+    let mut guard = host_lock(host).map_err(|e| RuntimeError::Io(e.to_string()))?;
     Ok(RuntimeValue::result(f(guard.as_any_mut())))
 }
 
@@ -256,7 +257,7 @@ fn with_tcp_stream(
     host: &Host,
     f: impl FnOnce(&mut HostTcpStream) -> Result<RuntimeValue, String>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    let mut guard = host.lock().map_err(|e| RuntimeError::Io(e.to_string()))?;
+    let mut guard = host_lock(host).map_err(|e| RuntimeError::Io(e.to_string()))?;
     let stream = guard
         .as_any_mut()
         .downcast_mut::<HostTcpStream>()

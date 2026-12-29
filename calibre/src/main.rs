@@ -120,6 +120,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 no_type_check,
                 readable,
                 watch,
+                race,
                 time,
                 profile,
                 profile_output,
@@ -136,6 +137,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     .type_check(!no_type_check)
                     .readable(readable)
                     .watch(watch)
+                    .race(race)
                     .time(time)
                     .backend(backend)
                     .profiling(profile)
@@ -172,6 +174,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 verbose,
                 tests,
                 suites,
+                race,
                 profile,
                 profile_output,
             }) => {
@@ -182,6 +185,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     .example(example)
                     .recursive(recursive)
                     .verbose(verbose)
+                    .race(race)
                     .profiling(profile)
                     .profiling_output(profile_output)
                     .backtrace(args.backtrace)
