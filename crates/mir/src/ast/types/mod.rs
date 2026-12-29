@@ -943,6 +943,7 @@ impl MirDataType {
                             span,
                             "a default value (panic) was created for a never type.",
                         ),
+                        suffix: None,
                     }),
                 ))],
             )),
@@ -970,11 +971,15 @@ impl MirDataType {
                 span,
                 AstNodeType::StringLiteral(AstString {
                     value: ParserText::new(span, ""),
+                    suffix: None,
                 }),
             )),
             MirDataType::Char => Some(AstNode::new(
                 span,
-                AstNodeType::CharLiteral(AstChar { value: '\0' }),
+                AstNodeType::CharLiteral(AstChar {
+                    value: '\0',
+                    suffix: None,
+                }),
             )),
             MirDataType::Dynamic => Some(AstNode::null(span)),
             MirDataType::Null => Some(AstNode::null(span)),

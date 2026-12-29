@@ -363,19 +363,39 @@ impl Value {
                 Ok(Value::list(out))
             }
             (Value::String(x), TargetType::List(inner))
-                if !x.is_null() && matches!(inner.as_ref(), TargetType::Str | TargetType::Char) =>
+                if !x.is_null()
+                    && matches!(
+                        inner.as_ref(),
+                        TargetType::Str
+                            | TargetType::Char
+                            | TargetType::Byte
+                            | TargetType::Int
+                            | TargetType::UInt
+                    ) =>
             {
-                let data = unsafe { &*x }
-                    .data
-                    .chars()
-                    .map(|c| {
-                        if matches!(inner.as_ref(), TargetType::Str) {
-                            Value::string(c.to_string())
-                        } else {
-                            Value::Char(c as u32)
-                        }
-                    })
-                    .collect();
+                let data: Vec<Value> = match inner.as_ref() {
+                    TargetType::Byte => unsafe { &*x }.data.bytes().map(Value::Byte).collect(),
+                    TargetType::Int => unsafe { &*x }
+                        .data
+                        .chars()
+                        .map(|c| Value::Int(c as i64))
+                        .collect(),
+                    TargetType::UInt => unsafe { &*x }
+                        .data
+                        .chars()
+                        .map(|c| Value::UInt(c as u64))
+                        .collect(),
+                    TargetType::Char => unsafe { &*x }
+                        .data
+                        .chars()
+                        .map(|c| Value::Char(c as u32))
+                        .collect(),
+                    _ => unsafe { &*x }
+                        .data
+                        .chars()
+                        .map(|c| Value::string(c.to_string()))
+                        .collect(),
+                };
 
                 Ok(Value::list(data))
             }

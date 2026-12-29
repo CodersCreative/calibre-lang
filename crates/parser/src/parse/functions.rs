@@ -204,7 +204,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
 
     fn parser(data: Self::Data) -> impl Parser<'a, I, Self, AstParserErr<'a>> {
         just(Token::Extern)
-            .ignore_then(select! { Token::StringLiteral(abi) => ParserText::decode_literal(abi) })
+            .ignore_then(select! { Token::StringLiteral(abi) => ParserText::decode_literal(abi.text) })
             .then_ignore(just(Token::Const))
             .then(data.dollar_ident.clone())
             .then_ignore(just(Token::Walrus).padded_by(potential_new_line()))
@@ -224,11 +224,11 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                     .or_not(),
             )
             .then_ignore(just(Token::From).padded_by(potential_new_line()))
-            .then(select! { Token::StringLiteral(library) => ParserText::decode_literal(library) })
+            .then(select! { Token::StringLiteral(library) => ParserText::decode_literal(library.text) })
             .then(
                 just(Token::As)
                     .padded_by(potential_new_line())
-                    .ignore_then(select! { Token::StringLiteral(symbol) => ParserText::decode_literal(symbol) })
+                    .ignore_then(select! { Token::StringLiteral(symbol) => ParserText::decode_literal(symbol.text) })
                     .or_not(),
             )
             .map(
@@ -416,7 +416,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstPrattParser
                 .map(|x| (ParserText::default(), x)),
             select! { Token::StringLiteral(value) => value }.try_map(|value, span: SimpleSpan| {
                 let source_span: Span = span.into();
-                template_call_parts(value, source_span)
+                template_call_parts(value.text, source_span)
                     .map_err(|message| chumsky::error::Rich::custom(span, message))
             }),
         ));

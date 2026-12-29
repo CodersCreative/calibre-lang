@@ -314,6 +314,7 @@ impl AstNode {
             span,
             AstNodeType::StringLiteral(AstString {
                 value: ParserText::new(span, value.to_string()),
+                suffix: None,
             }),
         )
     }

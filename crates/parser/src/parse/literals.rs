@@ -73,10 +73,15 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
     #[inline(always)]
     fn parser(_data: Self::Data) -> impl Parser<'a, I, Self, AstParserErr<'a>> {
         select! {
-            Token::CharLiteral(x) => AstChar {
-                value: ParserText::decode_literal(x).chars().next().unwrap_or_default(),
-            }
+            Token::CharLiteral(x) => x
         }
+        .map(|x| AstChar {
+            value: ParserText::decode_literal(x.text)
+                .chars()
+                .next()
+                .unwrap_or_default(),
+            suffix: x.suffix,
+        })
     }
 }
 
@@ -88,11 +93,12 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
         select! {
             Token::StringLiteral(x) => x
         }
-        .map_with_span(|value, span| AstString {
+        .map_with_span(|x, span| AstString {
             value: ParserText {
-                text: ParserText::decode_literal(value),
+                text: ParserText::decode_literal(x.text),
                 span,
             },
+            suffix: x.suffix,
         })
     }
 }

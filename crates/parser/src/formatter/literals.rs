@@ -278,7 +278,13 @@ impl AstFormatting for AstString {
     type PreFormat = ();
 
     fn narrow_format(&self, _formatter: &mut Formatter) -> String {
-        ParserText::format_string_value(&self.value.text)
+        let mut out = ParserText::format_string_value(&self.value.text);
+
+        if let Some(suffix) = self.suffix {
+            out.push(char::from(suffix));
+        }
+
+        out
     }
 }
 
@@ -305,7 +311,13 @@ impl AstFormatting for AstChar {
     type PreFormat = ();
 
     fn narrow_format(&self, _formatter: &mut Formatter) -> String {
-        ParserText::format_char_literal(self.value)
+        let mut out = ParserText::format_char_literal(self.value);
+
+        if let Some(suffix) = self.suffix {
+            out.push(char::from(suffix));
+        }
+
+        out
     }
 }
 

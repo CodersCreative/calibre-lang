@@ -445,7 +445,10 @@ impl ParserDataType {
             ParserInnerType::Str => Some(AstNode::string(self.span, "")),
             ParserInnerType::Char => Some(AstNode::new(
                 self.span,
-                AstNodeType::CharLiteral(AstChar { value: '\0' }),
+                AstNodeType::CharLiteral(AstChar {
+                    value: '\0',
+                    suffix: None,
+                }),
             )),
             ParserInnerType::Float => Some(AstNode::new(
                 self.span,

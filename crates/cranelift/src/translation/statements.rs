@@ -54,6 +54,10 @@ impl CraneliftTranslation for LirDeclare {
                 .ins()
                 .store(MachMemFlags::new(), value, addr, 0);
 
+            if data_type.is_gc_pointer() {
+                translator.runtime_call_void("calibre_gc_add_root", &[value])?;
+            }
+
             return Ok(CompiledValue::new(value, data_type));
         }
 
@@ -230,6 +234,11 @@ impl CraneliftTranslation for LirAssign {
                         .builder
                         .ins()
                         .store(MachMemFlags::new(), value.value, addr, 0);
+
+                    if data_type.is_gc_pointer() {
+                        translator.runtime_call_void("calibre_gc_remove_root", &[old])?;
+                        translator.runtime_call_void("calibre_gc_add_root", &[value.value])?;
+                    }
 
                     Ok(CompiledValue::new(old, data_type))
                 } else {

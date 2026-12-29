@@ -76,6 +76,9 @@ impl LirLowering for MirInt {
             IntLiteralType::Byte => {
                 LirNodeType::Literal(LirLiteral::Byte(self.value.value.cast_unsigned() as u8))
             }
+            IntLiteralType::Char => LirNodeType::Literal(LirLiteral::Char(
+                char::from_u32(self.value.value.cast_unsigned() as u32).unwrap_or('\u{FFFD}'),
+            )),
         }
     }
 }

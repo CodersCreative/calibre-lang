@@ -5,7 +5,8 @@ use calibre_parser::{
         binary::BinaryOperator,
         comparison::{BooleanOperator, ComparisonOperator},
         idents::{
-            ParsedIntLiteral, ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier,
+            IntLiteralType, ParsedIntLiteral, ParserText, PotentialDollarIdentifier,
+            PotentialGenericTypeIdentifier,
         },
         nodes::{
             AstNode, AstNodeType, VarType,
@@ -72,6 +73,64 @@ impl MiddleNode {
             node_type: MiddleNodeType::AggregateExpression(MirAggregate {
                 identifier: Some(identifier),
                 value: ObjectMap(Vec::new()),
+            }),
+            span,
+        }
+    }
+
+    pub fn string(span: Span, text: &str, suffix: Option<IntLiteralType>) -> MiddleNode {
+        let int_element = |value: isize, int_type: IntLiteralType| MiddleNode {
+            node_type: MiddleNodeType::IntLiteral(MirInt {
+                value: ParsedIntLiteral { value, int_type },
+            }),
+            span,
+        };
+
+        let (data_type, values): (MirDataType, Vec<MiddleNode>) = match suffix {
+            Some(IntLiteralType::Byte) => (
+                MirDataType::Byte,
+                text.bytes()
+                    .map(|b| int_element(b as isize, IntLiteralType::Byte))
+                    .collect(),
+            ),
+            Some(IntLiteralType::Int | IntLiteralType::UInt) => {
+                let (data_type, int_type) = if suffix.is_some_and(|x| x == IntLiteralType::Int) {
+                    (MirDataType::Int, IntLiteralType::Int)
+                } else {
+                    (MirDataType::UInt, IntLiteralType::UInt)
+                };
+
+                (
+                    data_type,
+                    text.chars()
+                        .map(|c| int_element(c as isize, int_type))
+                        .collect(),
+                )
+            }
+            Some(IntLiteralType::Char) => (
+                MirDataType::Char,
+                text.chars()
+                    .map(|c| MiddleNode {
+                        node_type: MiddleNodeType::CharLiteral(MirChar { value: c }),
+                        span,
+                    })
+                    .collect(),
+            ),
+            None => {
+                return MiddleNode::new(
+                    MiddleNodeType::StringLiteral(MirString {
+                        value: Ustr::from(text),
+                    }),
+                    span,
+                );
+            }
+        };
+
+        MiddleNode {
+            node_type: MiddleNodeType::ListLiteral(MirList {
+                data_type,
+                values: values.into_boxed_slice(),
+                dimensions: vec![],
             }),
             span,
         }
@@ -1039,6 +1098,7 @@ impl From<MiddleNodeType> for AstNodeType {
             }),
             MiddleNodeType::StringLiteral(value) => AstNodeType::StringLiteral(AstString {
                 value: ParserText::from(value.value),
+                suffix: None,
             }),
             MiddleNodeType::ListLiteral(value) => AstNodeType::ListLiteral(AstList {
                 data_type: value.data_type.into(),
@@ -1052,9 +1112,10 @@ impl From<MiddleNodeType> for AstNodeType {
                     lst
                 },
             }),
-            MiddleNodeType::CharLiteral(value) => {
-                AstNodeType::CharLiteral(AstChar { value: value.value })
-            }
+            MiddleNodeType::CharLiteral(value) => AstNodeType::CharLiteral(AstChar {
+                value: value.value,
+                suffix: None,
+            }),
             MiddleNodeType::FloatLiteral(value) => AstNodeType::FloatLiteral(AstFloat {
                 value: value.value,
                 format: None,

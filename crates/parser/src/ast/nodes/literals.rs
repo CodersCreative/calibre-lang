@@ -1,7 +1,8 @@
 use crate::ast::{
     ObjectType,
     idents::{
-        ParsedIntLiteral, ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier,
+        IntLiteralType, ParsedIntLiteral, ParserText, PotentialDollarIdentifier,
+        PotentialGenericTypeIdentifier,
     },
     nodes::AstNode,
     types::ParserDataType,
@@ -37,11 +38,13 @@ pub struct AstRange {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AstString {
     pub value: ParserText,
+    pub suffix: Option<IntLiteralType>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AstChar {
     pub value: char,
+    pub suffix: Option<IntLiteralType>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -130,7 +130,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
             select! { Token::StringLiteral(s) => s }.map_with_span(|s, span| {
                 MatchStringPatternPart::Literal(ParserText::new(
                     span,
-                    ParserText::decode_literal(s),
+                    ParserText::decode_literal(s.text),
                 ))
             }),
             // wildcard
@@ -290,7 +290,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                     }),
                 select! { Token::StringLiteral(s) => s }.map_with_span(|s, span| {
                     MatchArmType::StringPattern(vec![MatchStringPatternPart::Literal(
-                        ParserText::new(span, ParserText::decode_literal(s)),
+                        ParserText::new(span, ParserText::decode_literal(s.text)),
                     )])
                 }),
                 // rest

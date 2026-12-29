@@ -25,6 +25,7 @@ use calibre_parser::{
                 AstTuple,
             },
         },
+        types::{ParserDataType, ParserInnerType},
     },
 };
 use rustc_hash::FxHashMap;
@@ -753,6 +754,10 @@ impl MirLowering for AstString {
         span: Span,
         data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
+        if let Some(suffix) = self.suffix {
+            return Ok(MiddleNode::string(span, &self.value.text, Some(suffix)));
+        }
+
         if let Some(data_type) = data_type
             && !matches!(data_type, MirDataType::Str)
         {
@@ -778,7 +783,15 @@ impl MirLowering for AstString {
         _scope: ScopeId,
         _span: Span,
     ) -> Option<MirDataType> {
-        Some(MirDataType::Str)
+        Some(match self.suffix {
+            None => MirDataType::Str,
+            Some(suffix) => MirDataType::List(Box::new(match suffix {
+                IntLiteralType::Byte => MirDataType::Byte,
+                IntLiteralType::Int => MirDataType::Int,
+                IntLiteralType::UInt => MirDataType::UInt,
+                IntLiteralType::Char => MirDataType::Char,
+            })),
+        })
     }
 }
 
@@ -791,6 +804,19 @@ impl MirLowering for AstInt {
         span: Span,
         data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
+        if self.value.int_type == IntLiteralType::Char {
+            let value = u32::try_from(self.value.value)
+                .ok()
+                .and_then(char::from_u32)
+                .unwrap_or('\u{FFFD}');
+
+            return AstChar {
+                value,
+                suffix: None,
+            }
+            .lower(env, scope, span, data_type);
+        }
+
         if let Some(data_type) = data_type
             && !matches!(data_type, MirDataType::Int)
         {
@@ -824,6 +850,7 @@ impl MirLowering for AstInt {
         Some(match self.value.int_type {
             IntLiteralType::Byte => MirDataType::Byte,
             IntLiteralType::UInt => MirDataType::UInt,
+            IntLiteralType::Char => MirDataType::Char,
             IntLiteralType::Int => MirDataType::Int,
         })
     }
@@ -917,6 +944,26 @@ impl MirLowering for AstChar {
         span: Span,
         data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
+        if let Some(suffix) = self.suffix {
+            return AstAs {
+                value: Box::new(AstNode::new(
+                    span,
+                    AstNodeType::CharLiteral(AstChar {
+                        value: self.value,
+                        suffix: None,
+                    }),
+                )),
+                failure_mode: AsFailureMode::Panic,
+                data_type: ParserDataType::from(match suffix {
+                    IntLiteralType::Byte => ParserInnerType::Byte,
+                    IntLiteralType::Int => ParserInnerType::Int,
+                    IntLiteralType::UInt => ParserInnerType::UInt,
+                    IntLiteralType::Char => ParserInnerType::Char,
+                }),
+            }
+            .lower(env, scope, span, None);
+        }
+
         match data_type {
             Some(MirDataType::Char) | None => Ok(MiddleNode {
                 node_type: MiddleNodeType::CharLiteral(MirChar { value: self.value }),
@@ -943,6 +990,11 @@ impl MirLowering for AstChar {
         _scope: ScopeId,
         _span: Span,
     ) -> Option<MirDataType> {
-        Some(MirDataType::Char)
+        Some(match self.suffix {
+            Some(IntLiteralType::Byte) => MirDataType::Byte,
+            Some(IntLiteralType::Int) => MirDataType::Int,
+            Some(IntLiteralType::UInt) => MirDataType::UInt,
+            Some(IntLiteralType::Char) | None => MirDataType::Char,
+        })
     }
 }

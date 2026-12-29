@@ -168,20 +168,37 @@ impl RuntimeValue {
 
                 Ok(RuntimeValue::Char(ch))
             }
-            (RuntimeValue::Str(x), MirDataType::List(t)) if **t == MirDataType::Str => {
-                Ok(RuntimeValue::List(GcVec::new(
-                    x.chars()
-                        .map(|x| RuntimeValue::Str(x.to_string()))
+            (RuntimeValue::Str(x), MirDataType::List(t)) => match t.as_ref() {
+                MirDataType::Byte => Ok(RuntimeValue::List(GcVec::new(
+                    x.bytes()
+                        .map(RuntimeValue::Byte)
                         .collect::<Vec<RuntimeValue>>(),
-                )))
-            }
-            (RuntimeValue::Str(x), MirDataType::List(t)) if **t == MirDataType::Char => {
-                Ok(RuntimeValue::List(GcVec::new(
+                ))),
+                MirDataType::Int => Ok(RuntimeValue::List(GcVec::new(
+                    x.chars()
+                        .map(|c| RuntimeValue::Int(c as isize))
+                        .collect::<Vec<RuntimeValue>>(),
+                ))),
+                MirDataType::UInt => Ok(RuntimeValue::List(GcVec::new(
+                    x.chars()
+                        .map(|c| RuntimeValue::UInt(c as usize))
+                        .collect::<Vec<RuntimeValue>>(),
+                ))),
+                MirDataType::Char => Ok(RuntimeValue::List(GcVec::new(
                     x.chars()
                         .map(RuntimeValue::Char)
                         .collect::<Vec<RuntimeValue>>(),
-                )))
-            }
+                ))),
+                MirDataType::Str => Ok(RuntimeValue::List(GcVec::new(
+                    x.chars()
+                        .map(|x| RuntimeValue::Str(x.to_string()))
+                        .collect::<Vec<RuntimeValue>>(),
+                ))),
+                _ => {
+                    let x = RuntimeValue::Str(x).convert(env, t)?;
+                    Ok(RuntimeValue::List(GcVec::new(vec![x])))
+                }
+            },
             (RuntimeValue::Ptr(id), MirDataType::Ptr(_)) => Ok(RuntimeValue::Ptr(id)),
             (RuntimeValue::Ptr(x), MirDataType::Bool) => Ok(RuntimeValue::Bool(x > 0)),
             (RuntimeValue::Null, MirDataType::Ptr(_)) => Ok(RuntimeValue::Ptr(0)),

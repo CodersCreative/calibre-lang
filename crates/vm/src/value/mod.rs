@@ -673,6 +673,9 @@ impl RuntimeValue {
         Ok(match value.int_type {
             IntLiteralType::UInt => RuntimeValue::UInt(value.value as usize),
             IntLiteralType::Byte => RuntimeValue::Byte(value.value as u8),
+            IntLiteralType::Char => RuntimeValue::Char(
+                char::from_u32(value.value.cast_unsigned() as u32).unwrap_or('\u{FFFD}'),
+            ),
             IntLiteralType::Int => RuntimeValue::Int(value.value),
         })
     }

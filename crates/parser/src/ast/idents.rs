@@ -222,12 +222,30 @@ impl Display for PotentialDollarIdentifier {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum IntLiteralType {
     #[default]
     Int,
     UInt,
     Byte,
+    Char,
+}
+
+impl From<IntLiteralType> for char {
+    fn from(value: IntLiteralType) -> Self {
+        match value {
+            IntLiteralType::Int => 'i',
+            IntLiteralType::UInt => 'u',
+            IntLiteralType::Byte => 'b',
+            IntLiteralType::Char => 'c',
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ParsedStrLiteral<'a> {
+    pub text: &'a str,
+    pub suffix: Option<IntLiteralType>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +263,7 @@ impl Display for ParsedIntLiteral {
             match &self.int_type {
                 IntLiteralType::Byte => "b",
                 IntLiteralType::UInt => "u",
+                IntLiteralType::Char => "c",
                 _ => "",
             }
         )
@@ -256,7 +275,7 @@ impl ParsedIntLiteral {
         let text = text.to_string();
 
         let (number_text, int_suffix) = match text.chars().last() {
-            Some(c) if matches!(c, 'u' | 'i' | 'b') => {
+            Some(c) if matches!(c, 'u' | 'i' | 'b' | 'c') => {
                 (&text[..text.len().saturating_sub(1)], Some(c))
             }
             _ => (text.as_str(), None),
@@ -291,6 +310,7 @@ impl ParsedIntLiteral {
             int_type: match int_suffix {
                 Some('u') => IntLiteralType::UInt,
                 Some('b') => IntLiteralType::Byte,
+                Some('c') => IntLiteralType::Char,
                 _ => IntLiteralType::Int,
             },
         })

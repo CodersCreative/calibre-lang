@@ -83,6 +83,7 @@ impl MirTypable for MirInt {
         Some(match self.value.int_type {
             IntLiteralType::Byte => MirDataType::Byte,
             IntLiteralType::UInt => MirDataType::UInt,
+            IntLiteralType::Char => MirDataType::Char,
             IntLiteralType::Int => MirDataType::Int,
         })
     }

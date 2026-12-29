@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use crate::ast::idents::ParsedIntLiteral;
+use crate::ast::idents::{IntLiteralType, ParsedIntLiteral, ParsedStrLiteral};
 use logos::{Lexer, Logos};
 use logos_display::{Debug, Display};
 
@@ -22,15 +22,15 @@ pub enum Token<'a> {
     // Values
     #[regex(r#"[a-zA-Z_][a-zA-Z0-9_]*"#)]
     Identifier(&'a str),
-    #[regex(r#"'([^'\\]|\\['"\\nter0]|\\x[0-9a-fA-F]{2}|\\u\{[0-9a-fA-F]{1,6}\})'"#)]
-    CharLiteral(&'a str),
-    #[regex(r#""([^"\\]|\\.)*""#)]
-    StringLiteral(&'a str),
+    #[regex(r#"'([^'\\]|\\['"\\nter0]|\\x[0-9a-fA-F]{2}|\\u\{[0-9a-fA-F]{1,6}\})'"#, callback = lex_str)]
+    CharLiteral(ParsedStrLiteral<'a>),
+    #[regex(r#""([^"\\]|\\.)*""#, callback = lex_str)]
+    StringLiteral(ParsedStrLiteral<'a>),
     #[regex(r#"[0-9][0-9_]*((\.[0-9][0-9_]*)([eE][+-]?[0-9][0-9_]*)?|([eE][+-]?[0-9][0-9_]*)?f)"#)]
     FloatLiteral(&'a str),
     #[regex(r#"[0-9][0-9_]*(\.[0-9][0-9_]*)?([eE][+-]?[0-9][0-9_]*)?g"#)]
     BigLiteral(&'a str),
-    #[regex(r#"[0-9][0-9_]*([eE][+-]?[0-9][0-9_]*)?[uib]?"#, lex_int)]
+    #[regex(r#"[0-9][0-9_]*([eE][+-]?[0-9][0-9_]*)?[uibc]?"#, lex_int)]
     IntLiteral(ParsedIntLiteral),
 
     // Ranges
@@ -292,6 +292,41 @@ fn lex_int<'a>(lex: &mut Lexer<'a, Token<'a>>) -> Option<ParsedIntLiteral> {
     ParsedIntLiteral::parse(slice)
 }
 
+fn str_suffix<'a>(lex: &mut Lexer<'a, Token<'a>>) -> Option<IntLiteralType> {
+    let rem = lex.remainder().as_bytes();
+
+    let suffix = match rem.first()? {
+        b'b' => IntLiteralType::Byte,
+        b'i' => IntLiteralType::Int,
+        b'u' => IntLiteralType::UInt,
+        b'c' => IntLiteralType::Char,
+        _ => return None,
+    };
+
+    if rem
+        .get(1)
+        .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+    {
+        return None;
+    }
+
+    lex.bump(1);
+    Some(suffix)
+}
+
+fn lex_str<'a>(lex: &mut Lexer<'a, Token<'a>>) -> ParsedStrLiteral<'a> {
+    let suffix = str_suffix(lex);
+
+    let text = lex.slice();
+    let text = if suffix.is_some() {
+        &text[..text.len() - 1]
+    } else {
+        text
+    };
+
+    ParsedStrLiteral { text, suffix }
+}
+
 impl FromStr for Token<'static> {
     type Err = ();
 
@@ -304,8 +339,8 @@ impl FromStr for Token<'static> {
 
             // Values
             "Identifier" => Ok(Token::Identifier("")),
-            "CharLiteral" => Ok(Token::CharLiteral("")),
-            "StringLiteral" => Ok(Token::StringLiteral("")),
+            "CharLiteral" => Ok(Token::CharLiteral(ParsedStrLiteral::default())),
+            "StringLiteral" => Ok(Token::StringLiteral(ParsedStrLiteral::default())),
             "FloatLiteral" => Ok(Token::FloatLiteral("")),
             "BigLiteral" => Ok(Token::BigLiteral("")),
             "IntLiteral" => Ok(Token::IntLiteral(ParsedIntLiteral::default())),

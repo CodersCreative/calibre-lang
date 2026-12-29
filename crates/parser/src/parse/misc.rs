@@ -32,7 +32,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
     #[inline(always)]
     fn parser(data: Self::Data) -> impl Parser<'a, I, Self, AstParserErr<'a>> {
         just(Token::Test)
-            .ignore_then(select! { Token::StringLiteral(x) => ParserText::decode_literal(x) })
+            .ignore_then(select! { Token::StringLiteral(x) => ParserText::decode_literal(x.text) })
             .then(data.scope.clone())
             .map(|(name, body)| AstTest {
                 identifier: ParserText::from(name.to_string()),
