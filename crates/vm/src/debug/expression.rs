@@ -8,7 +8,6 @@ use crate::{
     },
 };
 use calibre_parser::ast::{binary::BinaryOperator, comparison::ComparisonOperator};
-use ustr::Ustr;
 
 impl VM {
     pub fn evaluate_expr(&mut self, expr: &str) -> Result<RuntimeValue, String> {
@@ -384,6 +383,6 @@ impl ExprParser {
             return Ok(RuntimeValue::Char(ch));
         }
 
-        Ok(RuntimeValue::Str(Ustr::from(out.as_str())))
+        Ok(RuntimeValue::Str(out))
     }
 }

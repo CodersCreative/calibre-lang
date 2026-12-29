@@ -12,7 +12,6 @@ use crate::{
         context::{ContextReason, ContextState},
     },
 };
-use ustr::Ustr;
 
 pub struct ContextBackground;
 
@@ -153,9 +152,9 @@ impl NativeFunction for ContextErr {
         let ctx = resolve_context(env, pop_or_null(&mut args))?;
 
         Ok(match ctx.reason() {
-            Some(reason) => RuntimeValue::Option(Some(ValueSlot::new(RuntimeValue::Str(
-                Ustr::from(&reason.to_string()),
-            )))),
+            Some(reason) => {
+                RuntimeValue::Option(Some(ValueSlot::new(RuntimeValue::Str(reason.to_string()))))
+            }
             None => RuntimeValue::Option(None),
         })
     }

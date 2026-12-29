@@ -11,7 +11,6 @@ use calibre_backend::type_expr::{TypeExpr, TypeExprKind};
 use calibre_bytecode::{VMMemberInfo, VMTag, VMTypeInfo, VMTypeKind};
 use calibre_lir::{MirDataType, TypeKey};
 use std::hash::{Hash, Hasher};
-use ustr::Ustr;
 use wasm_sync::Mutex;
 
 #[derive(Debug)]
@@ -59,7 +58,7 @@ fn tag_value(env: &VM, tag: &VMTag) -> RuntimeValue {
     RuntimeValue::aggregate(
         env.internal_type_key("reflect::Tag"),
         vec![
-            ("name", RuntimeValue::Str(Ustr::from(tag.name.as_str()))),
+            ("name", RuntimeValue::Str(tag.name.clone())),
             ("args", RuntimeValue::from(tag.args.clone())),
         ],
     )
@@ -219,12 +218,9 @@ fn field_value(env: &VM, member: &VMMemberInfo) -> RuntimeValue {
     RuntimeValue::aggregate(
         env.internal_type_key("reflect::Field"),
         vec![
-            ("name", RuntimeValue::Str(Ustr::from(member.name.as_str()))),
+            ("name", RuntimeValue::Str(member.name.clone())),
             ("field_type", type_handle(env, env.member_type_info(member))),
-            (
-                "type_name",
-                RuntimeValue::Str(Ustr::from(member.type_name.as_str())),
-            ),
+            ("type_name", RuntimeValue::Str(member.type_name.clone())),
             (
                 "tags",
                 RuntimeValue::List(GcVec::new(
@@ -237,24 +233,24 @@ fn field_value(env: &VM, member: &VMMemberInfo) -> RuntimeValue {
 
 fn variant_value(env: &VM, member: &VMMemberInfo) -> RuntimeValue {
     let payload_type = if member.type_name.is_empty() {
-        "null"
+        String::from("null")
     } else {
-        member.type_name.as_str()
+        member.type_name.clone()
     };
 
     let payload_info = member
         .data_type
         .as_ref()
         .map(|ty| data_type_info(env, ty))
-        .or_else(|| parse_type_info(env, payload_type))
-        .unwrap_or_else(|| named_type_info(env, payload_type));
+        .or_else(|| parse_type_info(env, &payload_type))
+        .unwrap_or_else(|| named_type_info(env, &payload_type));
 
     RuntimeValue::aggregate(
         env.internal_type_key("reflect::Variant"),
         vec![
-            ("name", RuntimeValue::Str(Ustr::from(member.name.as_str()))),
+            ("name", RuntimeValue::Str(member.name.clone())),
             ("payload", type_handle(env, payload_info)),
-            ("payload_type", RuntimeValue::Str(Ustr::from(payload_type))),
+            ("payload_type", RuntimeValue::Str(payload_type)),
             (
                 "tags",
                 RuntimeValue::List(GcVec::new(
@@ -330,7 +326,7 @@ impl NativeFunction for TypeNameValue {
         expect_num_args(&args, &[1])?;
 
         let info = resolve_type(env, pop_or_null(&mut args))?;
-        Ok(RuntimeValue::Str(Ustr::from(info.name.as_str())))
+        Ok(RuntimeValue::Str(info.name))
     }
 }
 
@@ -346,7 +342,7 @@ impl NativeFunction for TypeKindValue {
 
         let info = resolve_type(env, pop_or_null(&mut args))?;
 
-        Ok(RuntimeValue::Str(Ustr::from(match info.kind {
+        Ok(RuntimeValue::Str(String::from(match info.kind {
             VMTypeKind::Struct => "struct",
             VMTypeKind::Enum => "enum",
             VMTypeKind::ErrorSet => "error",
@@ -527,7 +523,7 @@ impl NativeFunction for EnumVariantValue {
                 .registry
                 .registered_type(&key)
                 .and_then(|info| info.members.get(index).map(|member| member.name.clone()))
-                .map(|name| RuntimeValue::Str(Ustr::from(name.as_str())))
+                .map(RuntimeValue::Str)
                 .map(|name| RuntimeValue::Option(Some(ValueSlot::new(name))))
                 .unwrap_or(RuntimeValue::Option(None)),
             _ => RuntimeValue::Option(None),

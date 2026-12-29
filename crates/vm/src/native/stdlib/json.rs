@@ -11,7 +11,6 @@ use crate::{
 };
 use serde_json::Value as JsonValue;
 use std::hash::{Hash, Hasher};
-use ustr::Ustr;
 
 #[derive(Debug)]
 pub struct JsonHost {
@@ -54,7 +53,7 @@ impl NativeFunction for JsonParseValue {
                 RuntimeValue::json(value),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -81,10 +80,10 @@ impl NativeFunction for JsonStringifyValue {
 
         match text {
             Ok(text) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Str(
-                Ustr::from(&text),
+                text,
             ))))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -102,7 +101,7 @@ impl NativeFunction for JsonKindValue {
 
         let value = resolve_json(env, pop_or_null(&mut args))?;
 
-        Ok(RuntimeValue::Str(Ustr::from(match value {
+        Ok(RuntimeValue::Str(String::from(match value {
             JsonValue::Null => "null",
             JsonValue::Bool(_) => "bool",
             JsonValue::Number(_) => "number",
@@ -239,7 +238,7 @@ impl NativeFunction for JsonAsStringValue {
 
         Ok(match value {
             JsonValue::String(s) => {
-                RuntimeValue::Option(Some(ValueSlot::new(RuntimeValue::Str(Ustr::from(&s)))))
+                RuntimeValue::Option(Some(ValueSlot::new(RuntimeValue::Str(s))))
             }
             _ => RuntimeValue::Option(None),
         })
@@ -261,9 +260,7 @@ impl NativeFunction for JsonKeysValue {
         Ok(match value {
             JsonValue::Object(map) => {
                 RuntimeValue::Option(Some(ValueSlot::new(RuntimeValue::List(GcVec::new(
-                    map.keys()
-                        .map(|k| RuntimeValue::Str(Ustr::from(k)))
-                        .collect(),
+                    map.keys().map(|k| RuntimeValue::Str(k.clone())).collect(),
                 )))))
             }
             _ => RuntimeValue::Option(None),
@@ -288,7 +285,7 @@ impl NativeFunction for JsonValueFrom {
                 RuntimeValue::json(json),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }

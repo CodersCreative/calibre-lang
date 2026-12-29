@@ -48,19 +48,19 @@ impl From<char> for HashKey {
 
 impl From<Ustr> for HashKey {
     fn from(value: Ustr) -> Self {
-        Self::Str(value)
+        Self::Str(value.to_string())
     }
 }
 
 impl From<String> for HashKey {
     fn from(value: String) -> Self {
-        Self::Str(Ustr::from(&value))
+        Self::Str(value)
     }
 }
 
 impl From<&str> for HashKey {
     fn from(value: &str) -> Self {
-        Self::Str(Ustr::from(value))
+        Self::Str(String::from(value))
     }
 }
 
@@ -140,7 +140,7 @@ impl TryFrom<HashKey> for Ustr {
 
     fn try_from(value: HashKey) -> Result<Self, Self::Error> {
         match value {
-            HashKey::Str(s) => Ok(s),
+            HashKey::Str(s) => Ok(Ustr::from(&s)),
             _ => Err(RuntimeError::UnexpectedTypeInConversion {
                 value: Box::new(RuntimeValue::Null),
                 target_type: ParserInnerType::Str,
@@ -249,19 +249,19 @@ impl From<char> for RuntimeValue {
 
 impl From<String> for RuntimeValue {
     fn from(value: String) -> Self {
-        Self::Str(Ustr::from(&value))
+        Self::Str(value)
     }
 }
 
 impl From<Ustr> for RuntimeValue {
     fn from(value: Ustr) -> Self {
-        Self::Str(value)
+        Self::Str(value.to_string())
     }
 }
 
 impl From<&str> for RuntimeValue {
     fn from(value: &str) -> Self {
-        Self::Str(Ustr::from(value))
+        Self::Str(String::from(value))
     }
 }
 

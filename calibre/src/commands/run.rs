@@ -17,7 +17,6 @@ use smol::fs;
 use std::process::exit;
 use std::{error::Error, path::PathBuf};
 use tracing::instrument;
-use ustr::Ustr;
 use wasm_thread as thread;
 
 #[derive(Builder, Debug)]
@@ -274,12 +273,7 @@ impl RunSource {
         vm.set_native_library_bindings(native_library_bindings.clone());
         vm.set_source_file_override(&self.path);
 
-        vm.set_program_args(
-            self.program_args
-                .iter()
-                .map(|x| Ustr::from(x.as_str()))
-                .collect(),
-        );
+        vm.set_program_args(self.program_args.clone());
 
         if self.time {
             println!(

@@ -19,7 +19,6 @@ use std::{
     os::raw::{c_char, c_void},
     sync::Arc,
 };
-use ustr::Ustr;
 use wasm_sync::Mutex;
 
 impl ExternFunction {
@@ -473,10 +472,10 @@ impl ExternFunction {
                 MirDataType::Str => {
                     let res: *const c_char = cif.call(code, &libffi_args);
                     if res.is_null() {
-                        Ok(RuntimeValue::Str(Ustr::default()))
+                        Ok(RuntimeValue::Str(String::new()))
                     } else {
                         let c_str = CStr::from_ptr(res);
-                        Ok(RuntimeValue::Str(Ustr::from(&c_str.to_string_lossy())))
+                        Ok(RuntimeValue::Str(c_str.to_string_lossy().to_string()))
                     }
                 }
                 MirDataType::Ptr(_) => {

@@ -332,7 +332,7 @@ pub enum RuntimeValue {
     Ptr(u64),
     Range(isize, isize),
     Bool(bool),
-    Str(Ustr),
+    Str(String),
     Char(char),
     Aggregate(Option<TypeKey>, Gc<GcMap>),
     Enum(TypeKey, usize, Option<ValueSlot>),
@@ -443,7 +443,7 @@ impl RuntimeValue {
                 "float" => RuntimeValue::Float(0.0),
                 "int" => RuntimeValue::Int(0),
                 "uint" => RuntimeValue::UInt(0),
-                "str" => RuntimeValue::Str(Ustr::from("")),
+                "str" => RuntimeValue::Str(String::new()),
                 _ => RuntimeValue::Null,
             }),
             _ => None,
@@ -612,7 +612,7 @@ impl RuntimeValue {
             VMLiteral::Byte(x) => Self::Byte(x),
             VMLiteral::Float(x) => Self::Float(x),
             VMLiteral::Char(x) => Self::Char(x),
-            VMLiteral::String(x) => Self::Str(x),
+            VMLiteral::String(x) => Self::Str(x.to_string()),
             VMLiteral::Null => Self::Null,
             VMLiteral::Closure { label, captures: _ } => Self::Function {
                 name: label,
@@ -788,9 +788,7 @@ impl RuntimeValue {
     }
 
     pub fn err(message: impl ToString) -> RuntimeValue {
-        RuntimeValue::Result(Err(ValueSlot::new(RuntimeValue::Str(Ustr::from(
-            &message.to_string(),
-        )))))
+        RuntimeValue::Result(Err(ValueSlot::new(RuntimeValue::Str(message.to_string()))))
     }
 
     pub fn result(result: Result<RuntimeValue, String>) -> RuntimeValue {

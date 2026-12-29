@@ -14,7 +14,6 @@ use calibre_bytecode::{
 use calibre_lir::ast::BlockId;
 use calibre_parser::ast::nodes::binary::AsFailureMode;
 use tracing::instrument;
-use ustr::Ustr;
 
 impl VMEvaluation for VMAs {
     #[instrument(skip_all)]
@@ -43,9 +42,9 @@ impl VMEvaluation for VMAs {
             },
             AsFailureMode::Result => match conversion {
                 Ok(value) => RuntimeValue::Result(Ok(ValueSlot::new(value))),
-                Err(err) => RuntimeValue::Result(Err(ValueSlot::new(RuntimeValue::Str(
-                    Ustr::from(&err.to_string()),
-                )))),
+                Err(err) => {
+                    RuntimeValue::Result(Err(ValueSlot::new(RuntimeValue::Str(err.to_string()))))
+                }
             },
         };
 

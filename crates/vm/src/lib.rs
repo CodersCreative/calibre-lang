@@ -70,7 +70,7 @@ pub struct VM {
     pub variables: VariableStore,
     pub registry: Arc<VMRegistry>,
     pub mappings: Arc<Vec<VariableKey>>,
-    pub program_args: Arc<Vec<Ustr>>,
+    pub program_args: Arc<Vec<String>>,
     pub counter: u64,
     pub ptr_heap: FxHashMap<u64, RuntimeValue>,
     pub config: VMConfig,
@@ -89,8 +89,8 @@ pub struct VM {
     task_state: TaskState,
     pub suppress_output: bool,
     pub in_global: bool,
-    pub captured_output: Vec<Ustr>,
-    pub input_buffer: Vec<Ustr>,
+    pub captured_output: Vec<String>,
+    pub input_buffer: Vec<String>,
     pub big_consts: Consts,
     profiler: Option<CallTreeProfiler>,
     pub debugger: Option<Arc<debug::DebugSession>>,
@@ -308,11 +308,11 @@ impl VM {
         }
     }
 
-    pub fn set_program_args(&mut self, args: Vec<Ustr>) {
+    pub fn set_program_args(&mut self, args: Vec<String>) {
         self.program_args = Arc::new(args);
     }
 
-    pub fn program_args(&self) -> &[Ustr] {
+    pub fn program_args(&self) -> &[String] {
         self.program_args.as_ref()
     }
 
@@ -336,7 +336,7 @@ impl VM {
         self.task_state = state;
     }
 
-    pub fn take_captured_output(&mut self) -> Vec<Ustr> {
+    pub fn take_captured_output(&mut self) -> Vec<String> {
         std::mem::take(&mut self.captured_output)
     }
 

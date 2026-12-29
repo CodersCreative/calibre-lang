@@ -7,7 +7,6 @@ use crate::{
     },
     value::RuntimeValue,
 };
-use ustr::Ustr;
 extern crate errno;
 use errno::{Errno, errno, set_errno};
 
@@ -37,7 +36,7 @@ impl NativeFunction for GetCErrNoDescription {
         expect_num_args(&args, &[0])?;
 
         let e = errno();
-        Ok(RuntimeValue::Str(Ustr::from(&e.to_string())))
+        Ok(RuntimeValue::Str(e.to_string()))
     }
 }
 

@@ -4,7 +4,6 @@ use crate::{
     native::{NativeFunction, utils::expect_num_args},
     value::RuntimeValue,
 };
-use ustr::Ustr;
 
 pub struct TargetTriple;
 
@@ -35,6 +34,6 @@ impl NativeFunction for TargetTriple {
             .find_map(|line| line.strip_prefix("host: "))
             .ok_or_else(|| RuntimeError::Io("rustc output is missing the host triple".into()))?;
 
-        Ok(RuntimeValue::Str(Ustr::from(target)))
+        Ok(RuntimeValue::Str(String::from(target)))
     }
 }

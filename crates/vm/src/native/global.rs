@@ -16,7 +16,6 @@ use std::{
     process::exit,
     time::Duration,
 };
-use ustr::Ustr;
 use wasm_thread as thread;
 
 pub struct ConsoleOutput;
@@ -72,7 +71,7 @@ impl NativeFunction for ConsoleInput {
 
         if !env.input_buffer.is_empty() {
             let input = env.input_buffer.remove(0);
-            return Ok(RuntimeValue::Str(Ustr::from(&input)));
+            return Ok(RuntimeValue::Str(input));
         }
 
         let stdin = io::stdin();
@@ -80,8 +79,8 @@ impl NativeFunction for ConsoleInput {
         let mut line = String::new();
 
         match handle.read_line(&mut line) {
-            Ok(0) => Ok(RuntimeValue::Str(Ustr::default())),
-            Ok(_) => Ok(RuntimeValue::Str(Ustr::from(line.trim()))),
+            Ok(0) => Ok(RuntimeValue::Str(String::new())),
+            Ok(_) => Ok(RuntimeValue::Str(line)),
             Err(e) => Err(RuntimeError::Io(e.to_string())),
         }
     }
@@ -282,7 +281,7 @@ impl NativeFunction for Trim {
         expect_num_args(&args, &[1])?;
 
         match env.resolve_value(pop_or_null(&mut args))? {
-            RuntimeValue::Str(s) => Ok(RuntimeValue::Str(Ustr::from(s.trim()))),
+            RuntimeValue::Str(s) => Ok(RuntimeValue::Str(String::from(s.trim()))),
             other => Err(RuntimeError::UnexpectedTypeInConversion {
                 value: Box::new(other),
                 target_type: ParserInnerType::Str,

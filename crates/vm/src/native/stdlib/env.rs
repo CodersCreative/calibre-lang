@@ -30,7 +30,7 @@ impl NativeFunction for EnvGet {
         };
 
         Ok(RuntimeValue::Option(Some(ValueSlot::new(
-            RuntimeValue::Str(*value),
+            RuntimeValue::Str(value.clone()),
         ))))
     }
 }
@@ -48,7 +48,7 @@ impl NativeFunction for EnvGetAll {
         Ok(RuntimeValue::List(GcVec(Gc::new(
             env.program_args()
                 .iter()
-                .map(|x| ValueSlot::new(RuntimeValue::Str(*x)))
+                .map(|x| ValueSlot::new(RuntimeValue::Str(x.clone())))
                 .collect(),
         ))))
     }
@@ -68,7 +68,7 @@ impl NativeFunction for EnvVar {
 
         match std::env::var(name.as_str()) {
             Ok(value) => Ok(RuntimeValue::Option(Some(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&value)),
+                RuntimeValue::Str(value),
             )))),
             Err(std::env::VarError::NotPresent) => Ok(RuntimeValue::Option(None)),
             Err(err) => Err(RuntimeError::Io(err.to_string())),
@@ -126,14 +126,8 @@ impl NativeFunction for EnvVars {
                 RuntimeValue::Aggregate(
                     None,
                     Gc::new(GcMap(ObjectMap(vec![
-                        (
-                            Ustr::from("0"),
-                            ValueSlot::new(RuntimeValue::Str(Ustr::from(&k))),
-                        ),
-                        (
-                            Ustr::from("1"),
-                            ValueSlot::new(RuntimeValue::Str(Ustr::from(&v))),
-                        ),
+                        (Ustr::from("0"), ValueSlot::new(RuntimeValue::Str(k))),
+                        (Ustr::from("1"), ValueSlot::new(RuntimeValue::Str(v))),
                     ]))),
                 )
             })
@@ -208,7 +202,7 @@ impl NativeFunction for EnvLoadAll {
                 ))))
             }
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }

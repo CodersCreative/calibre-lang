@@ -23,9 +23,9 @@ pub enum HashKey {
     UInt(usize),
     Bool(bool),
     Char(char),
-    Str(Ustr),
+    Str(String),
     Float(u64),
-    Big(Ustr),
+    Big(String),
     Ptr(u64),
     Range(isize, isize),
     List(Vec<HashKey>),
@@ -120,7 +120,7 @@ impl TryFrom<RuntimeValue> for HashKey {
             RuntimeValue::Null => Ok(Self::Null),
             RuntimeValue::Int(x) => Ok(Self::Int(x)),
             RuntimeValue::Float(x) => Ok(Self::Float(x.to_bits())),
-            RuntimeValue::Big(x) => Ok(Self::Big(Ustr::from(&x.to_string()))),
+            RuntimeValue::Big(x) => Ok(Self::Big(x.to_string())),
             RuntimeValue::Function { name, captures } => {
                 let mut converted = Vec::new();
 

@@ -11,12 +11,10 @@ use calibre_vm::VM;
 #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
 use include_dir;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
-use tracing::{debug, instrument};
-use ustr::Ustr;
-
 #[cfg(all(feature = "cli", not(target_arch = "wasm32")))]
 use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use tracing::{debug, instrument};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CachedProgramBlob {
@@ -154,7 +152,7 @@ impl CalibreStandalone for CalibreEngine {
         vm.set_source_file_override(&path);
 
         vm.suppress_output = self.suppress_output;
-        vm.input_buffer = self.input_buffer.iter().map(|x| Ustr::from(x)).collect();
+        vm.input_buffer = self.input_buffer.clone();
 
         self.install_bindings(&mut vm);
 

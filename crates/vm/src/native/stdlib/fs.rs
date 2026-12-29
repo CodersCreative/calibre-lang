@@ -53,9 +53,8 @@ impl NativeFunction for FsPathAsStr {
 
         let path = resolve_host(env, pop_or_null(&mut args))?;
 
-        Ok(RuntimeValue::Str(Ustr::from(
-            &path
-                .lock()
+        Ok(RuntimeValue::Str(
+            path.lock()
                 .map_err(|e| RuntimeError::Io(e.to_string()))?
                 .as_any()
                 .downcast_ref::<PathBuf>()
@@ -63,8 +62,9 @@ impl NativeFunction for FsPathAsStr {
                     value: Box::new(RuntimeValue::Null),
                     target_type: ParserInnerType::Host,
                 })?
-                .to_string_lossy(),
-        )))
+                .to_string_lossy()
+                .to_string(),
+        ))
     }
 }
 
@@ -156,7 +156,7 @@ impl NativeFunction for FsPathCanonicalize {
                 RuntimeValue::Host(host_wrap(Mutex::new(canonical))),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -211,7 +211,7 @@ impl NativeFunction for FsPathFileName {
             .file_name()
         {
             Some(name) => Ok(RuntimeValue::Option(Some(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&name.to_string_lossy())),
+                RuntimeValue::Str(name.to_string_lossy().to_string()),
             )))),
             None => Ok(RuntimeValue::Option(None)),
         }
@@ -239,7 +239,7 @@ impl NativeFunction for FsPathExtension {
             .extension()
         {
             Some(ext) => Ok(RuntimeValue::Option(Some(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&ext.to_string_lossy())),
+                RuntimeValue::Str(ext.to_string_lossy().to_string()),
             )))),
             None => Ok(RuntimeValue::Option(None)),
         }
@@ -267,7 +267,7 @@ impl NativeFunction for FsPathStem {
             .file_stem()
         {
             Some(stem) => Ok(RuntimeValue::Option(Some(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&stem.to_string_lossy())),
+                RuntimeValue::Str(stem.to_string_lossy().to_string()),
             )))),
             None => Ok(RuntimeValue::Option(None)),
         }
@@ -384,7 +384,7 @@ impl NativeFunction for FsPathReadDir {
                         }
                         Err(err) => {
                             return Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                                RuntimeValue::Str(Ustr::from(&err.to_string())),
+                                RuntimeValue::Str(err.to_string()),
                             ))));
                         }
                     }
@@ -394,7 +394,7 @@ impl NativeFunction for FsPathReadDir {
                 ))))
             }
             Err(err) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&err.to_string())),
+                RuntimeValue::Str(err.to_string()),
             )))),
         }
     }
@@ -472,8 +472,8 @@ impl NativeFunction for FsDirEntryFileName {
 
         let entry = resolve_host(env, pop_or_null(&mut args))?;
 
-        Ok(RuntimeValue::Str(Ustr::from(
-            &entry
+        Ok(RuntimeValue::Str(
+            entry
                 .lock()
                 .map_err(|e| RuntimeError::Io(e.to_string()))?
                 .as_any()
@@ -484,8 +484,9 @@ impl NativeFunction for FsDirEntryFileName {
                 })?
                 .0
                 .file_name()
-                .to_string_lossy(),
-        )))
+                .to_string_lossy()
+                .to_string(),
+        ))
     }
 }
 
@@ -524,7 +525,7 @@ impl NativeFunction for FsDirEntryFileType {
                 ),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -555,7 +556,7 @@ impl NativeFunction for FsPathMetadata {
                 RuntimeValue::Host(host_wrap(Mutex::new(HostMetadata::from(meta)))),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -586,7 +587,7 @@ impl NativeFunction for FsDirEntryMetadata {
                 RuntimeValue::Host(host_wrap(Mutex::new(HostMetadata::from(meta)))),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -691,7 +692,7 @@ impl NativeFunction for FsMetadataModified {
                 ))))
             }
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -728,7 +729,7 @@ impl NativeFunction for FsMetadataCreated {
                 ))))
             }
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -765,7 +766,7 @@ impl NativeFunction for FsMetadataAccessed {
                 ))))
             }
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -841,7 +842,7 @@ impl NativeFunction for FsFileOpen {
             "a+" => options.read(true).write(true).create(true).append(true),
             _ => {
                 return Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                    RuntimeValue::Str(Ustr::from("invalid mode")),
+                    RuntimeValue::Str(String::from("invalid mode")),
                 ))));
             }
         };
@@ -860,7 +861,7 @@ impl NativeFunction for FsFileOpen {
                 RuntimeValue::Host(host_wrap(Mutex::new(HostFile::from(file)))),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -890,7 +891,7 @@ impl NativeFunction for FsFileClose {
             Ok(_) => (),
             Err(e) => {
                 return Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                    RuntimeValue::Str(Ustr::from(&e.to_string())),
+                    RuntimeValue::Str(e.to_string()),
                 ))));
             }
         }
@@ -922,7 +923,7 @@ impl NativeFunction for FsFileWrite {
         {
             Ok(_) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Null)))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -956,7 +957,7 @@ impl NativeFunction for FsFileWriteLine {
         ) {
             Ok(_) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Null)))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -986,10 +987,10 @@ impl NativeFunction for FsFileReadAll {
             .read_to_string(&mut content)
         {
             Ok(_) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Str(
-                Ustr::from(&content),
+                content,
             ))))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -1023,7 +1024,7 @@ impl NativeFunction for FsFileReadBytes {
                 )),
             )))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -1082,7 +1083,7 @@ impl NativeFunction for FsFileFlush {
         {
             Ok(_) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Null)))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -1105,7 +1106,7 @@ impl NativeFunction for FsDirCreate {
         match std::fs::create_dir(path.as_str()) {
             Ok(_) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Null)))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -1126,7 +1127,7 @@ impl NativeFunction for FsDirCreateAll {
         match std::fs::create_dir_all(path.as_str()) {
             Ok(_) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Null)))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -1147,7 +1148,7 @@ impl NativeFunction for FsDirRemove {
         match std::fs::remove_dir(path.as_str()) {
             Ok(_) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Null)))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }
@@ -1168,7 +1169,7 @@ impl NativeFunction for FsDirRemoveAll {
         match std::fs::remove_dir_all(path.as_str()) {
             Ok(_) => Ok(RuntimeValue::Result(Ok(ValueSlot::new(RuntimeValue::Null)))),
             Err(e) => Ok(RuntimeValue::Result(Err(ValueSlot::new(
-                RuntimeValue::Str(Ustr::from(&e.to_string())),
+                RuntimeValue::Str(e.to_string()),
             )))),
         }
     }

@@ -8,7 +8,6 @@ use crate::{
     value::{RuntimeValue, ValueSlot},
 };
 use regex::Regex;
-use ustr::Ustr;
 
 pub struct IsMatchFn;
 
@@ -45,7 +44,7 @@ impl NativeFunction for FindFn {
         let re = Regex::new(pattern.as_str()).map_err(|e| RuntimeError::Io(e.to_string()))?;
         let found = re
             .find(text.as_str())
-            .map(|m| RuntimeValue::Str(Ustr::from(m.as_str())));
+            .map(|m| RuntimeValue::Str(m.as_str().to_string()));
         Ok(RuntimeValue::Option(found.map(ValueSlot::new)))
     }
 }
@@ -66,6 +65,6 @@ impl NativeFunction for ReplaceFn {
 
         let re = Regex::new(pattern.as_str()).map_err(|e| RuntimeError::Io(e.to_string()))?;
         let out = re.replace_all(text.as_str(), replacement.as_str());
-        Ok(RuntimeValue::Str(Ustr::from(&out)))
+        Ok(RuntimeValue::Str(out.to_string()))
     }
 }

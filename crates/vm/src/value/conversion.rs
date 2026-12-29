@@ -6,7 +6,6 @@ use crate::{
 use astro_float::BigFloat;
 use calibre_bytecode::{VMMemberInfo, VMTypeInfo, VMTypeKind};
 use calibre_lir::MirDataType;
-use ustr::Ustr;
 
 impl RuntimeValue {
     pub fn convert(
@@ -19,7 +18,7 @@ impl RuntimeValue {
         }
 
         if matches!(data_type, MirDataType::Str) {
-            return Ok(RuntimeValue::Str(Ustr::from(&self.display(env))));
+            return Ok(RuntimeValue::Str(self.display(env)));
         }
 
         self = env.resolve_value(self)?;
@@ -56,9 +55,7 @@ impl RuntimeValue {
             (RuntimeValue::Big(x), MirDataType::Char) => Ok(RuntimeValue::Char(
                 (x.int().to_string()).parse::<u8>()? as char,
             )),
-            (RuntimeValue::Big(x), MirDataType::Str) => {
-                Ok(RuntimeValue::Str(Ustr::from(&x.to_string())))
-            }
+            (RuntimeValue::Big(x), MirDataType::Str) => Ok(RuntimeValue::Str(x.to_string())),
 
             (RuntimeValue::UInt(x), MirDataType::Int) => Ok(RuntimeValue::Int(x as isize)),
             (RuntimeValue::UInt(x), MirDataType::Bool) => Ok(RuntimeValue::Bool(x > 0)),
@@ -66,9 +63,7 @@ impl RuntimeValue {
             (RuntimeValue::UInt(x), MirDataType::Byte) => Ok(RuntimeValue::Byte(x as u8)),
             (RuntimeValue::UInt(x), MirDataType::Float) => Ok(RuntimeValue::Float(x as f64)),
             (RuntimeValue::UInt(x), MirDataType::Char) => Ok(RuntimeValue::Char((x as u8) as char)),
-            (RuntimeValue::UInt(x), MirDataType::Str) => {
-                Ok(RuntimeValue::Str(Ustr::from(&x.to_string())))
-            }
+            (RuntimeValue::UInt(x), MirDataType::Str) => Ok(RuntimeValue::Str(x.to_string())),
             (RuntimeValue::UInt(x), MirDataType::Big) => Ok(RuntimeValue::Big(BigFloat::from_u64(
                 x as u64,
                 BIG_PRECISION,
@@ -83,9 +78,7 @@ impl RuntimeValue {
             (RuntimeValue::Int(x), MirDataType::Char) => {
                 Ok(RuntimeValue::Char((x.cast_unsigned() as u8) as char))
             }
-            (RuntimeValue::Int(x), MirDataType::Str) => {
-                Ok(RuntimeValue::Str(Ustr::from(&x.to_string())))
-            }
+            (RuntimeValue::Int(x), MirDataType::Str) => Ok(RuntimeValue::Str(x.to_string())),
             (RuntimeValue::Int(x), MirDataType::Big) => Ok(RuntimeValue::Big(BigFloat::from_i64(
                 x as i64,
                 BIG_PRECISION,
@@ -98,9 +91,7 @@ impl RuntimeValue {
             (RuntimeValue::Float(x), MirDataType::Char) => {
                 Ok(RuntimeValue::Char((x as u8) as char))
             }
-            (RuntimeValue::Float(x), MirDataType::Str) => {
-                Ok(RuntimeValue::Str(Ustr::from(&x.to_string())))
-            }
+            (RuntimeValue::Float(x), MirDataType::Str) => Ok(RuntimeValue::Str(x.to_string())),
             (RuntimeValue::Float(x), MirDataType::Big) => {
                 Ok(RuntimeValue::Big(BigFloat::from_f64(x, BIG_PRECISION)))
             }
@@ -133,11 +124,13 @@ impl RuntimeValue {
             (RuntimeValue::Bool(x), MirDataType::Float) => {
                 Ok(RuntimeValue::Float(if x { 1.0 } else { 0.0 }))
             }
-            (RuntimeValue::Bool(x), MirDataType::Str) => Ok(RuntimeValue::Str(Ustr::from(if x {
-                "true"
-            } else {
-                "false"
-            }))),
+            (RuntimeValue::Bool(x), MirDataType::Str) => {
+                Ok(RuntimeValue::Str(String::from(if x {
+                    "true"
+                } else {
+                    "false"
+                })))
+            }
             (RuntimeValue::Char(x), MirDataType::Char) => Ok(RuntimeValue::Char(x)),
             (RuntimeValue::Char(x), MirDataType::Bool) => Ok(RuntimeValue::Bool((x as u16) > 0)),
             (RuntimeValue::Char(x), MirDataType::UInt) => Ok(RuntimeValue::UInt(x as usize)),
@@ -150,9 +143,7 @@ impl RuntimeValue {
                 x as u16,
                 BIG_PRECISION,
             ))),
-            (RuntimeValue::Char(x), MirDataType::Str) => {
-                Ok(RuntimeValue::Str(Ustr::from(&x.to_string())))
-            }
+            (RuntimeValue::Char(x), MirDataType::Str) => Ok(RuntimeValue::Str(x.to_string())),
             (RuntimeValue::Str(x), MirDataType::Str) => Ok(RuntimeValue::Str(x)),
             (RuntimeValue::Str(x), MirDataType::Float) => {
                 Ok(RuntimeValue::Float(x.trim().parse()?))
@@ -169,9 +160,7 @@ impl RuntimeValue {
             (RuntimeValue::Byte(x), MirDataType::Big) => {
                 Ok(RuntimeValue::Big(BigFloat::from_u8(x, BIG_PRECISION)))
             }
-            (RuntimeValue::Byte(x), MirDataType::Str) => {
-                Ok(RuntimeValue::Str(Ustr::from(&x.to_string())))
-            }
+            (RuntimeValue::Byte(x), MirDataType::Str) => Ok(RuntimeValue::Str(x.to_string())),
             (RuntimeValue::Str(x), MirDataType::Char) => {
                 let ch = x.chars().next().ok_or_else(|| {
                     RuntimeError::CantConvert(Box::new(RuntimeValue::Str(x)), MirDataType::Char)
@@ -182,7 +171,7 @@ impl RuntimeValue {
             (RuntimeValue::Str(x), MirDataType::List(t)) if **t == MirDataType::Str => {
                 Ok(RuntimeValue::List(GcVec::new(
                     x.chars()
-                        .map(|x| RuntimeValue::Str(Ustr::from(&x.to_string())))
+                        .map(|x| RuntimeValue::Str(x.to_string()))
                         .collect::<Vec<RuntimeValue>>(),
                 )))
             }
@@ -269,7 +258,7 @@ impl RuntimeValue {
                     t.clone(),
                 ))
             }
-            (x, MirDataType::Str) => Ok(RuntimeValue::Str(Ustr::from(&x.display(env)))),
+            (x, MirDataType::Str) => Ok(RuntimeValue::Str(x.display(env))),
             (x, t) => Err(RuntimeError::CantConvert(Box::new(x), t.clone())),
         }
     }

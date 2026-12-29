@@ -9,7 +9,6 @@ use crate::{
 };
 use blake3::Hasher as Blake3;
 use sha2::{Digest, Sha256, Sha512};
-use ustr::Ustr;
 
 pub struct Sha256Fn;
 
@@ -26,7 +25,7 @@ impl NativeFunction for Sha256Fn {
         let mut hasher = Sha256::new();
         hasher.update(s.as_bytes());
         let out = hasher.finalize();
-        Ok(RuntimeValue::Str(Ustr::from(&hex::encode(out))))
+        Ok(RuntimeValue::Str(hex::encode(out)))
     }
 }
 
@@ -45,7 +44,7 @@ impl NativeFunction for Sha512Fn {
         let mut hasher = Sha512::new();
         hasher.update(s.as_bytes());
         let out = hasher.finalize();
-        Ok(RuntimeValue::Str(Ustr::from(&hex::encode(out))))
+        Ok(RuntimeValue::Str(hex::encode(out)))
     }
 }
 
@@ -64,6 +63,6 @@ impl NativeFunction for Blake3Fn {
         let mut hasher = Blake3::new();
         hasher.update(s.as_bytes());
         let out = hasher.finalize();
-        Ok(RuntimeValue::Str(Ustr::from(&out.to_hex())))
+        Ok(RuntimeValue::Str(out.to_hex().to_string()))
     }
 }

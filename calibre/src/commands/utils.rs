@@ -222,7 +222,7 @@ pub fn run_named_function_once(
     mappings: Vec<VariableKey>,
     key: &VariableKey,
     suppress_output: bool,
-) -> Result<(Duration, Vec<Ustr>), (String, Vec<Ustr>)> {
+) -> Result<(Duration, Vec<String>), (String, Vec<String>)> {
     let mut vm = calibre_vm::VM::new(registry, mappings, vm_config.clone());
     vm.suppress_output = suppress_output;
     let Some(func) = vm.registry.functions.get(key).cloned() else {

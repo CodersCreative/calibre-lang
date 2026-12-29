@@ -18,7 +18,6 @@ use std::{
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
-use ustr::Ustr;
 
 pub fn now_unix_ms() -> u64 {
     SystemTime::now()
@@ -79,7 +78,7 @@ pub fn resolve_bool(env: &VM, value: RuntimeValue) -> Result<bool, RuntimeError>
 }
 
 #[inline]
-pub fn resolve_str(env: &VM, value: RuntimeValue) -> Result<Ustr, RuntimeError> {
+pub fn resolve_str(env: &VM, value: RuntimeValue) -> Result<String, RuntimeError> {
     let value = env.resolve_value(value)?;
     if let RuntimeValue::Str(s) = value {
         Ok(s)

@@ -3,7 +3,6 @@ use crate::{
     value::{GcVec, RuntimeValue},
 };
 use serde_json::Value as JsonValue;
-use ustr::Ustr;
 
 pub(crate) fn json_dynamic(json: &JsonValue) -> Result<RuntimeValue, RuntimeError> {
     Ok(match json {
@@ -20,7 +19,7 @@ pub(crate) fn json_dynamic(json: &JsonValue) -> Result<RuntimeValue, RuntimeErro
                 return Err(RuntimeError::Json(format!("unsupported json number {n}")));
             }
         }
-        JsonValue::String(s) => RuntimeValue::Str(Ustr::from(s.as_str())),
+        JsonValue::String(s) => RuntimeValue::Str(s.clone()),
         JsonValue::Array(items) => RuntimeValue::List(GcVec::new(
             items
                 .iter()

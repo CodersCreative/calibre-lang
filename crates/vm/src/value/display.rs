@@ -3,7 +3,7 @@ use super::*;
 impl RuntimeValue {
     pub fn display(&self, vm: &VM) -> String {
         match self {
-            Self::Str(x) => format!("{}", x),
+            Self::Str(x) => x.clone(),
             Self::Char(x) => format!("{}", x),
             Self::Big(x) => format!("{}", x),
             Self::Float(x) => format!("{}", x),

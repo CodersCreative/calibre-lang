@@ -295,13 +295,13 @@ pub fn comparison(
             Ok(RuntimeValue::Bool(comparison_value_handle(op, x, y)))
         }
         (RuntimeValue::Char(x), RuntimeValue::Str(y), op) => Ok(RuntimeValue::Bool(
-            comparison_value_handle(op, Ustr::from(&String::from(x)), y),
+            comparison_value_handle(op, String::from(x), y),
         )),
         (RuntimeValue::Str(x), RuntimeValue::Str(y), op) => {
             Ok(RuntimeValue::Bool(comparison_value_handle(op, x, y)))
         }
         (RuntimeValue::Str(x), RuntimeValue::Char(y), op) => Ok(RuntimeValue::Bool(
-            comparison_value_handle(op, x, Ustr::from(&String::from(y))),
+            comparison_value_handle(op, x, String::from(y)),
         )),
         (left, right, ComparisonOperator::Equal) => Ok(RuntimeValue::Bool(matches!(
             eq_value(&left, &right),
@@ -510,14 +510,14 @@ impl RuntimeValue {
                 let mut s = String::with_capacity(x.len_utf8() + rhs_str.len());
                 s.push(x);
                 s.push_str(&rhs_str);
-                Ok(Self::Str(Ustr::from(&s)))
+                Ok(Self::Str(s))
             }
             Self::Str(x) => {
                 let rhs_str = rhs.display(vm);
                 let mut value = String::with_capacity(x.len() + rhs_str.len());
                 value.push_str(x.as_str());
                 value.push_str(&rhs_str);
-                Ok(Self::Str(Ustr::from(&value)))
+                Ok(Self::Str(value))
             }
             lhs => match rhs {
                 Self::Char(x) => {
@@ -525,14 +525,14 @@ impl RuntimeValue {
                     let mut s = String::with_capacity(lhs_str.len() + x.len_utf8());
                     s.push_str(&lhs_str);
                     s.push(x);
-                    Ok(Self::Str(Ustr::from(&s)))
+                    Ok(Self::Str(s))
                 }
                 Self::Str(x) => {
                     let lhs_str = lhs.display(vm);
                     let mut value = String::with_capacity(lhs_str.len() + x.len());
                     value.push_str(&lhs_str);
                     value.push_str(x.as_str());
-                    Ok(Self::Str(Ustr::from(&value)))
+                    Ok(Self::Str(value))
                 }
                 _ => Err((lhs, rhs)),
             },

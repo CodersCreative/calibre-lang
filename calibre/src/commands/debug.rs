@@ -99,13 +99,7 @@ impl Debug {
         );
 
         vm.set_source_file_override(&path);
-
-        vm.set_program_args(
-            self.program_args
-                .iter()
-                .map(|x| Ustr::from(x.as_str()))
-                .collect(),
-        );
+        vm.set_program_args(self.program_args.clone());
 
         vm.suppress_output = true;
         vm.debugger = Some(session);

@@ -20,7 +20,6 @@ use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use ustr::Ustr;
 use wasm_sync::Mutex;
 
 fn port_redirects() -> &'static Mutex<FxHashMap<String, isize>> {
@@ -296,9 +295,7 @@ impl NativeFunction for TcpReadExact {
                 }
             }
 
-            Ok(RuntimeValue::Str(Ustr::from(
-                String::from_utf8_lossy(&buf).as_ref(),
-            )))
+            Ok(RuntimeValue::Str(String::from_utf8_lossy(&buf).to_string()))
         })
     }
 }
@@ -641,7 +638,7 @@ impl NativeFunction for TcpRead {
                 .map_err(|e| format!("failed to read from tcp stream: {e}"))
                 .map(|n| {
                     buf.truncate(n);
-                    RuntimeValue::Str(Ustr::from(String::from_utf8_lossy(&buf).as_ref()))
+                    RuntimeValue::Str(String::from_utf8_lossy(&buf).to_string())
                 })
         })
     }
@@ -676,9 +673,7 @@ impl NativeFunction for TcpReadLine {
                 }
             }
 
-            Ok(RuntimeValue::Str(Ustr::from(
-                String::from_utf8_lossy(&out).as_ref(),
-            )))
+            Ok(RuntimeValue::Str(String::from_utf8_lossy(&out).to_string()))
         })
     }
 }

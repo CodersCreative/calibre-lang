@@ -8,19 +8,18 @@ use calibre_parser::ast::{ObjectMap, types::ParserInnerType};
 use dumpster::sync::Gc;
 use std::io::Write;
 use std::process::{Command, Stdio};
-use ustr::Ustr;
 
 #[derive(Debug, Clone)]
 struct RawExecOptions {
-    command: Ustr,
-    args: Vec<Ustr>,
-    cwd: Option<Ustr>,
+    command: String,
+    args: Vec<String>,
+    cwd: Option<String>,
     shell: bool,
-    stdin: Option<Ustr>,
+    stdin: Option<String>,
     check: bool,
 }
 
-fn to_str_list(env: &VM, value: RuntimeValue) -> Result<Vec<Ustr>, RuntimeError> {
+fn to_str_list(env: &VM, value: RuntimeValue) -> Result<Vec<String>, RuntimeError> {
     let RuntimeValue::List(values) = value else {
         return Err(RuntimeError::InvalidFunctionCall);
     };
@@ -63,7 +62,7 @@ fn resolve_field(env: &VM, map: &GcMap, key: &str) -> Result<Option<RuntimeValue
 }
 
 #[inline]
-fn string_field(env: &VM, map: &GcMap, key: &str) -> Result<Ustr, RuntimeError> {
+fn string_field(env: &VM, map: &GcMap, key: &str) -> Result<String, RuntimeError> {
     let Some(value) = resolve_field(env, map, key)? else {
         return Err(RuntimeError::InvalidFunctionCall);
     };
@@ -76,11 +75,11 @@ fn string_field(env: &VM, map: &GcMap, key: &str) -> Result<Ustr, RuntimeError> 
     }
 }
 
-fn parse_optional_string(value: RuntimeValue) -> Result<Option<Ustr>, RuntimeError> {
+fn parse_optional_string(value: RuntimeValue) -> Result<Option<String>, RuntimeError> {
     match value {
         RuntimeValue::Option(None) => Ok(None),
         RuntimeValue::Option(Some(v)) => match &*v.get() {
-            RuntimeValue::Str(v) => Ok(Some(*v)),
+            RuntimeValue::Str(v) => Ok(Some(v.clone())),
             other => Err(RuntimeError::UnexpectedTypeInConversion {
                 value: Box::new(other.clone()),
                 target_type: ParserInnerType::Str,
@@ -146,7 +145,7 @@ fn parse_options(env: &VM, options: RuntimeValue) -> Result<RawExecOptions, Runt
     })
 }
 
-fn format_command_line(command: &Ustr, args: &[Ustr]) -> String {
+fn format_command_line(command: &String, args: &[String]) -> String {
     if args.is_empty() {
         command.to_string()
     } else {
@@ -161,7 +160,7 @@ fn format_command_line(command: &Ustr, args: &[Ustr]) -> String {
 }
 
 // TODO Create macros for this honestly...
-fn process_result(command: Ustr, status: isize, stdout: Ustr, stderr: Ustr) -> RuntimeValue {
+fn process_result(command: String, status: isize, stdout: String, stderr: String) -> RuntimeValue {
     RuntimeValue::Aggregate(
         // Some(Ustr::from("ProcessResult")),
         None,
@@ -193,7 +192,7 @@ fn execute_raw(options: RawExecOptions) -> Result<RuntimeValue, String> {
             cmd
         }
     } else {
-        let mut cmd = Command::new(options.command);
+        let mut cmd = Command::new(&options.command);
         cmd.args(options.args.iter());
         cmd
     };
@@ -239,12 +238,7 @@ fn execute_raw(options: RawExecOptions) -> Result<RuntimeValue, String> {
         return Err(summary);
     }
 
-    Ok(process_result(
-        Ustr::from(&line),
-        status,
-        Ustr::from(&stdout),
-        Ustr::from(&stderr),
-    ))
+    Ok(process_result(line, status, stdout, stderr))
 }
 
 pub struct ProcessRawExec;
@@ -272,9 +266,7 @@ impl NativeFunction for ProcessRawExec {
 
         let result = match execute_raw(options) {
             Ok(value) => RuntimeValue::Result(Ok(ValueSlot::new(value))),
-            Err(err) => {
-                RuntimeValue::Result(Err(ValueSlot::new(RuntimeValue::Str(Ustr::from(&err)))))
-            }
+            Err(err) => RuntimeValue::Result(Err(ValueSlot::new(RuntimeValue::Str(err)))),
         };
 
         Ok(result)

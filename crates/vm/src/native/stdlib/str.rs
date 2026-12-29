@@ -7,7 +7,6 @@ use crate::{
     },
     value::{GcVec, RuntimeValue},
 };
-use ustr::Ustr;
 
 pub struct CharLowercase;
 
@@ -56,11 +55,11 @@ impl NativeFunction for StrSplit {
 
         let parts = if delim.is_empty() {
             text.chars()
-                .map(|c| RuntimeValue::Str(Ustr::from(&c.to_string())))
+                .map(|c| RuntimeValue::Str(c.to_string()))
                 .collect::<Vec<_>>()
         } else {
             text.split(delim.as_str())
-                .map(|s| RuntimeValue::Str(Ustr::from(s)))
+                .map(|s| RuntimeValue::Str(s.to_string()))
                 .collect::<Vec<_>>()
         };
 
@@ -161,9 +160,7 @@ impl NativeFunction for StrPercentDecode {
             i += 1;
         }
 
-        Ok(RuntimeValue::Str(Ustr::from(
-            String::from_utf8_lossy(&out).as_ref(),
-        )))
+        Ok(RuntimeValue::Str(String::from_utf8_lossy(&out).to_string()))
     }
 }
 
@@ -206,9 +203,7 @@ impl NativeFunction for StrFromBytes {
         };
 
         match String::from_utf8(data) {
-            Ok(s) => Ok(RuntimeValue::result(Ok(RuntimeValue::Str(Ustr::from(
-                s.as_str(),
-            ))))),
+            Ok(s) => Ok(RuntimeValue::result(Ok(RuntimeValue::Str(s)))),
             Err(_) => Ok(RuntimeValue::result(Err(
                 "invalid utf-8 byte sequence".to_string()
             ))),

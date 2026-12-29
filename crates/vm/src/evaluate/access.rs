@@ -128,9 +128,7 @@ impl RuntimeValue {
                         resolve_slice_range(chars.len(), *start, *end)
                             .and_then(|(s, e)| chars.get(s..e))
                             .map(|x| {
-                                ValueSlot::new(RuntimeValue::Str(Ustr::from(
-                                    &x.iter().collect::<String>(),
-                                )))
+                                ValueSlot::new(RuntimeValue::Str(x.iter().collect::<String>()))
                             })
                     }
                     other => {
@@ -189,7 +187,7 @@ impl VMEvaluation for VMLoadMember {
                         x.read_line(&mut txt)
                             .ok()
                             .filter(|n| *n > 0)
-                            .map(|_| ValueSlot::new(RuntimeValue::Str(Ustr::from(&txt))))
+                            .map(|_| ValueSlot::new(RuntimeValue::Str(txt)))
                     }))
                 }
                 "done" => RuntimeValue::Bool(false),

@@ -47,11 +47,9 @@ impl RuntimeValue {
             SqliteValue::Real(value) => {
                 RuntimeValue::enum_value(key, VARIANT_FLOAT, Some(RuntimeValue::Float(value)))
             }
-            SqliteValue::Text(value) => RuntimeValue::enum_value(
-                key,
-                VARIANT_STR,
-                Some(RuntimeValue::Str(Ustr::from(&value))),
-            ),
+            SqliteValue::Text(value) => {
+                RuntimeValue::enum_value(key, VARIANT_STR, Some(RuntimeValue::Str(value)))
+            }
             SqliteValue::Blob(value) => RuntimeValue::enum_value(
                 key,
                 VARIANT_BYTES,
@@ -200,7 +198,7 @@ fn sql_row_object(
 
     for index in 0..len {
         let name = match names[index].clone() {
-            RuntimeValue::Str(name) => name,
+            RuntimeValue::Str(name) => Ustr::from(&name),
             _ => Ustr::from(&format!("column_{index}")),
         };
 
@@ -234,11 +232,8 @@ fn sql_column(name: String, type_name: String) -> RuntimeValue {
     RuntimeValue::Aggregate(
         None,
         Gc::new(GcMap::new(ObjectMap(vec![
-            (Ustr::from("name"), RuntimeValue::Str(Ustr::from(&name))),
-            (
-                Ustr::from("type_name"),
-                RuntimeValue::Str(Ustr::from(&type_name)),
-            ),
+            (Ustr::from("name"), RuntimeValue::Str(name)),
+            (Ustr::from("type_name"), RuntimeValue::Str(type_name)),
         ]))),
     )
 }

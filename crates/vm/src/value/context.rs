@@ -14,7 +14,6 @@ use std::{
     },
     time::Duration,
 };
-use ustr::Ustr;
 use wasm_sync::Mutex;
 use wasm_thread as thread;
 
@@ -103,7 +102,7 @@ impl ContextState {
         }
 
         if let Ok(mut queue) = self.done.queue.lock() {
-            queue.push_back(RuntimeValue::Str(Ustr::from(&reason.to_string())));
+            queue.push_back(RuntimeValue::Str(reason.to_string()));
         }
 
         self.done.closed.store(true, Ordering::Release);
