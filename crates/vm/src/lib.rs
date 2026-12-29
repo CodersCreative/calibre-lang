@@ -3,6 +3,7 @@ use crate::{
     error::RuntimeError,
     native::NativeFunction,
     profiler::CallTreeProfiler,
+    race::{RaceActor, RaceContext, RaceScopeGuard},
     value::{
         Captures, GcMap, MAX_REF_DEPTH, RuntimeValue, SlotOrRuntimeValue, SlotOrRuntimeValueMut,
         ValueSlot,
@@ -26,9 +27,6 @@ use tracing::instrument;
 use ustr::Ustr;
 use wasm_sync::Mutex;
 
-static NULL_RUNTIME_VALUE: RuntimeValue = RuntimeValue::Null;
-static EMPTY_FRAME: OnceLock<VMFrame> = OnceLock::new();
-static EMPTY_CAPTURES: OnceLock<Gc<Captures>> = OnceLock::new();
 pub mod config;
 pub mod debug;
 pub mod error;
@@ -40,6 +38,10 @@ pub mod scheduler;
 pub mod value;
 pub mod variables;
 mod vm_lookup;
+
+static NULL_RUNTIME_VALUE: RuntimeValue = RuntimeValue::Null;
+static EMPTY_FRAME: OnceLock<VMFrame> = OnceLock::new();
+static EMPTY_CAPTURES: OnceLock<Gc<Captures>> = OnceLock::new();
 
 #[derive(Debug, Clone, Default)]
 pub struct VMFrame {
@@ -73,6 +75,8 @@ pub struct VM {
     pub counter: u64,
     pub ptr_heap: FxHashMap<u64, RuntimeValue>,
     pub config: VMConfig,
+    race: Option<Arc<RaceContext>>,
+    race_actor: Option<RaceActor>,
     source_file_override: Option<Ustr>,
     native_library_bindings: FxHashMap<String, Option<String>>,
     reg_arena: Vec<RuntimeValue>,
@@ -104,6 +108,8 @@ impl Clone for VM {
             counter: self.counter,
             ptr_heap: self.ptr_heap.clone(),
             config: self.config.clone(),
+            race: self.race.clone(),
+            race_actor: self.race_actor.clone(),
             source_file_override: self.source_file_override,
             native_library_bindings: self.native_library_bindings.clone(),
             reg_arena: self.reg_arena.clone(),
@@ -157,6 +163,8 @@ impl From<VMRegistry> for VM {
             Arc::new(Vec::new()),
             VMConfig::default(),
             false,
+            None,
+            None,
         )
     }
 }
@@ -167,7 +175,16 @@ impl VM {
         mappings: Arc<Vec<VariableKey>>,
         config: VMConfig,
         install_builtins: bool,
+        race: Option<Arc<RaceContext>>,
+        race_actor: Option<RaceActor>,
     ) -> Self {
+        let race = race.or_else(|| config.race.then(RaceContext::new));
+
+        let race_actor = race
+            .as_ref()
+            .and(race_actor)
+            .or_else(|| race.as_ref().map(|context| context.new_actor("main")));
+
         let profiler = if config.profiling {
             let profiler = CallTreeProfiler::default();
             Some(profiler)
@@ -185,6 +202,8 @@ impl VM {
             counter: 0,
             ptr_heap: FxHashMap::default(),
             config,
+            race,
+            race_actor,
             source_file_override: None,
             native_library_bindings: FxHashMap::default(),
             reg_arena: Vec::new(),
@@ -248,7 +267,14 @@ impl VM {
     }
 
     pub fn new(registry: VMRegistry, mappings: Vec<VariableKey>, config: VMConfig) -> Self {
-        Self::from_shared_parts(Arc::new(registry), Arc::new(mappings), config, true)
+        Self::from_shared_parts(
+            Arc::new(registry),
+            Arc::new(mappings),
+            config,
+            true,
+            None,
+            None,
+        )
     }
 
     pub fn new_shared(
@@ -256,7 +282,17 @@ impl VM {
         mappings: Arc<Vec<VariableKey>>,
         config: VMConfig,
     ) -> Self {
-        Self::from_shared_parts(registry, mappings, config, true)
+        Self::from_shared_parts(registry, mappings, config, true, None, None)
+    }
+
+    pub(crate) fn new_shared_with_race(
+        registry: Arc<VMRegistry>,
+        mappings: Arc<Vec<VariableKey>>,
+        config: VMConfig,
+        race: Option<Arc<RaceContext>>,
+        race_actor: Option<RaceActor>,
+    ) -> Self {
+        Self::from_shared_parts(registry, mappings, config, true, race, race_actor)
     }
 
     pub fn get_current_task_id(&self) -> u64 {
@@ -265,6 +301,21 @@ impl VM {
 
     pub fn set_current_task_id(&mut self, task_id: u64) {
         self.current_task_id = task_id;
+    }
+
+    pub(crate) fn ensure_race_actor(&mut self) {
+        if self.race.is_some()
+            && self.race_actor.is_none()
+            && let Some(context) = &self.race
+        {
+            self.race_actor = Some(context.new_actor("main"));
+        }
+    }
+
+    pub(crate) fn race_scope(&self) -> Option<RaceScopeGuard> {
+        let context = self.race.clone()?;
+        let actor = self.race_actor.clone()?;
+        Some(RaceScopeGuard::new(&context, &actor))
     }
 
     pub fn export_folded_stacks(&self) -> Option<String> {
@@ -296,8 +347,25 @@ impl VM {
             *captures = Gc::new(Captures(resolved));
         }
 
+        self.ensure_race_actor();
+
+        let race_actor =
+            if let (Some(context), Some(parent)) = (self.race.as_ref(), self.race_actor.as_ref()) {
+                let mut child = context.new_actor("task");
+                child.label = format!("task-{}", child.id);
+                context.fork(parent, &child);
+
+                if let Some(task) = &task {
+                    task.set_race_actor(child.clone());
+                }
+
+                Some(child)
+            } else {
+                None
+            };
+
         if let Some(scheduler) = &self.scheduler {
-            scheduler.spawn(self, func, wait_group, task);
+            scheduler.spawn(self, func, wait_group, task, race_actor);
         }
     }
 

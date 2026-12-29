@@ -383,6 +383,9 @@ impl VM {
         prev: Option<BlockId>,
         source_file: Option<ustr::Ustr>,
     ) -> Result<TerminateValue, RuntimeError> {
+        self.ensure_race_actor();
+        let _race_scope = self.race_scope();
+
         self.run_block_with_budget(block, prev, 0, None, source_file)
     }
 

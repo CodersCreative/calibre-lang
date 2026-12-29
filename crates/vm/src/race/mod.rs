@@ -4,14 +4,22 @@ mod clock;
 mod report;
 mod state;
 
-use crate::race::state::{RaceAccessKind, RaceActor, RaceObjectKey, RaceState};
+use state::RaceState;
+pub(crate) use state::{RaceAccessKind, RaceActor, RaceObjectKey};
 use std::{
     cell::RefCell,
+    fmt::Debug,
     sync::{Arc, Mutex},
 };
 
 pub(crate) struct RaceContext {
     state: Mutex<RaceState>,
+}
+
+impl Debug for RaceContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RaceContext").finish_non_exhaustive()
+    }
 }
 
 impl RaceContext {
@@ -112,14 +120,16 @@ impl Drop for RaceScopeGuard {
     }
 }
 
-pub(crate) fn scope(context: &Arc<RaceContext>, actor: &RaceActor) -> RaceScopeGuard {
-    let active = ActiveRace {
-        context: Arc::clone(context),
-        actor: actor.clone(),
-    };
+impl RaceScopeGuard {
+    pub(crate) fn new(context: &Arc<RaceContext>, actor: &RaceActor) -> Self {
+        let active = ActiveRace {
+            context: Arc::clone(context),
+            actor: actor.clone(),
+        };
 
-    let previous = ACTIVE_RACE.with(|cell| cell.replace(Some(active)));
-    RaceScopeGuard { previous }
+        let previous = ACTIVE_RACE.with(|cell| cell.replace(Some(active)));
+        RaceScopeGuard { previous }
+    }
 }
 
 pub(crate) fn current() -> Option<(Arc<RaceContext>, RaceActor)> {

@@ -209,6 +209,9 @@ impl VM {
         state: &mut TaskState,
         get_result: bool,
     ) -> Result<Option<RuntimeValue>, RuntimeError> {
+        self.ensure_race_actor();
+        let _race_scope = self.race_scope();
+
         trace!("running function with budget");
         let caller_frame = self.frames.len().saturating_sub(1);
 

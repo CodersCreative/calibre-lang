@@ -1,4 +1,4 @@
-use crate::{error::RuntimeError, value::RuntimeValue};
+use crate::{error::RuntimeError, race::RaceActor, value::RuntimeValue};
 use dumpster::{TraceWith, Visitor, sync::Gc};
 use std::{
     cell::UnsafeCell,
@@ -120,6 +120,7 @@ impl WaitGroupInner {
 pub struct TaskInner {
     pub wait_group: Arc<WaitGroupInner>,
     pub result: Mutex<Option<RuntimeValue>>,
+    pub(crate) race_actor: Mutex<Option<RaceActor>>,
 }
 
 impl Default for TaskInner {
@@ -130,11 +131,18 @@ impl Default for TaskInner {
         Self {
             wait_group,
             result: Mutex::new(None),
+            race_actor: Mutex::new(None),
         }
     }
 }
 
 impl TaskInner {
+    pub(crate) fn set_race_actor(&self, actor: RaceActor) {
+        if let Ok(mut guard) = self.race_actor.lock() {
+            *guard = Some(actor);
+        }
+    }
+
     pub fn set_result(&self, value: RuntimeValue) {
         if let Ok(mut guard) = self.result.lock() {
             *guard = Some(value);

@@ -2,6 +2,7 @@ use crate::{
     VM, VMFrame,
     config::VMConfig,
     evaluate::calling::FunctionArgs,
+    race::RaceActor,
     value::{
         RuntimeValue,
         spawn::{TaskInner, WaitGroupInner},
@@ -88,12 +89,13 @@ impl SchedulerHandle {
         SchedulerHandle { inner }
     }
 
-    pub fn spawn(
+    pub(crate) fn spawn(
         &self,
         base_vm: &VM,
         func: RuntimeValue,
         wait_group: Option<Arc<WaitGroupInner>>,
         task_inner: Option<Arc<TaskInner>>,
+        race_actor: Option<RaceActor>,
     ) {
         if self.inner.shutdown.load(Ordering::Acquire) {
             return;
@@ -156,12 +158,16 @@ impl SchedulerHandle {
             pooled_vm.next_frame_id = 1;
             pooled_vm.reg_top = 0;
             pooled_vm.reg_arena.clear();
+            pooled_vm.race = base_vm.race.clone();
+            pooled_vm.race_actor = race_actor.clone();
             pooled_vm
         } else {
-            VM::new_shared(
+            VM::new_shared_with_race(
                 base_vm.registry.clone(),
                 base_vm.mappings.clone(),
                 base_vm.config.clone(),
+                base_vm.race.clone(),
+                race_actor.clone(),
             )
         };
 
@@ -291,6 +297,9 @@ fn run_task_slice(
     quantum: usize,
     _scheduler: &Arc<SchedulerInner>,
 ) -> Option<TaskStatus> {
+    task.vm.ensure_race_actor();
+    let _race_scope = task.vm.race_scope();
+
     let status = match &task.func {
         RuntimeValue::Function { name, captures } => {
             let Ok(func) = task.vm.resolve_function_by_name(name) else {

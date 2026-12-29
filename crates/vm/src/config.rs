@@ -9,4 +9,5 @@ pub struct VMConfig {
     pub profiling: bool,
     pub profiling_output: Option<PathBuf>,
     pub backtrace: bool,
+    pub race: bool,
 }

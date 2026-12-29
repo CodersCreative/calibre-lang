@@ -124,6 +124,7 @@ impl From<VmConfigToml> for VMConfig {
             profiling: value.profiling.unwrap_or(false),
             profiling_output: value.profiling_output.map(|s| s.into()),
             backtrace: value.backtrace.unwrap_or(false),
+            race: false,
         }
     }
 }
