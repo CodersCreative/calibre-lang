@@ -4,7 +4,7 @@ use crate::{
 };
 use calibre_lir::{Key, ast::LirClone};
 use calibre_lir::{
-    MirDataType,
+    MirDataType, VariableKey,
     ast::{LirDrop, LirLoad, LirMove, LirSpawn},
 };
 use cranelift::codegen::ir::{InstBuilder, MachMemFlags};
@@ -77,6 +77,14 @@ impl CraneliftTranslation for LirLoad {
 
             Ok(CompiledValue::new(value, ty))
         } else if let Some((data_type, data_id)) = translator.globals.get(&self.value) {
+            if let Some(index) = translator.task_local_index(&self.value) {
+                let index_value = translator.int_const(index);
+                let value = translator.runtime_call("calibre_task_local_get", &[index_value])?;
+                let value = translator.convert_from_i64(value, data_type);
+
+                return Ok(CompiledValue::new(value, data_type.clone()));
+            }
+
             let global_handle = translator
                 .module
                 .declare_data_in_func(*data_id, translator.builder.func);
@@ -181,7 +189,28 @@ impl CraneliftTranslation for LirSpawn {
     ) -> Result<CompiledValue, Box<dyn Error>> {
         let closure = self.value.translate(translator, None)?;
         let closure = translator.convert_to_i64(closure)?;
-        let waitgroup = translator.runtime_call("calibre_spawn_task", &[closure])?;
+
+        let init = if translator.registry.task_locals.is_empty() {
+            translator.int_const(0)
+        } else {
+            let init_key = VariableKey::from("calibre_init_task_locals");
+
+            match translator.function_ids.get(&init_key).copied() {
+                Some(entry_id) => {
+                    let func_ref = translator
+                        .module
+                        .declare_func_in_func(entry_id, translator.builder.func);
+
+                    translator
+                        .builder
+                        .ins()
+                        .func_addr(translator.types.ptr(), func_ref)
+                }
+                None => translator.int_const(0),
+            }
+        };
+
+        let waitgroup = translator.runtime_call("calibre_spawn_task", &[closure, init])?;
 
         Ok(CompiledValue::new(waitgroup, MirDataType::Host))
     }

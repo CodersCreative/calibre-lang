@@ -131,6 +131,14 @@ impl<'a, M: Module> FunctionTranslator<'a, M> {
         Ok(())
     }
 
+    pub fn task_local_index(&self, key: &VariableKey) -> Option<i64> {
+        self.registry
+            .task_locals
+            .iter()
+            .position(|task_local| task_local == key)
+            .map(|index| index as i64)
+    }
+
     pub(crate) fn register_types(&mut self) -> Result<(), Box<dyn Error>> {
         #[allow(clippy::type_complexity)]
         let mut types: Vec<(TypeKey, LirTypeKind, Vec<(Ustr, String, String)>)> = self

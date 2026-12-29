@@ -3,6 +3,8 @@ use crate::native::r#async::{waitgroup_host_done, waitgroup_host_set_result, wai
 use crate::values::aggregate::GcAggregate;
 use crate::values::closure::calibre_fn_entry;
 use crate::values::host::GcHost;
+use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
@@ -31,6 +33,11 @@ struct TaskArgs {
     env: usize,
     args: usize,
     waitgroup: usize,
+    init: usize,
+}
+
+may::coroutine_local! {
+    static TASK_LOCAL_VALUES: RefCell<FxHashMap<u64, i64>> = RefCell::new(FxHashMap::default())
 }
 
 static PENDING: AtomicUsize = AtomicUsize::new(0);
@@ -50,6 +57,13 @@ fn note_task_finished() {
 
 fn run_task(task: TaskArgs) {
     let result = std::panic::catch_unwind(|| {
+        if task.init != 0 {
+            let init: extern "C" fn(i64, i64) -> i64 =
+                unsafe { std::mem::transmute(task.init as *const ()) };
+
+            let _ = init(0, task.args as i64);
+        }
+
         let f: extern "C" fn(i64, i64) -> i64 =
             unsafe { std::mem::transmute(task.entry as *const ()) };
 
@@ -251,7 +265,7 @@ mod imp {
     }
 }
 
-fn spawn(closure: *mut GcAggregate, waitgroup: *mut GcHost) -> bool {
+fn spawn(closure: *mut GcAggregate, waitgroup: *mut GcHost, init: usize) -> bool {
     let entry = calibre_fn_entry(closure).cast_unsigned() as usize;
 
     if entry == 0 {
@@ -263,6 +277,7 @@ fn spawn(closure: *mut GcAggregate, waitgroup: *mut GcHost) -> bool {
         env: closure as usize,
         args: empty_args_aggregate(),
         waitgroup: waitgroup as usize,
+        init,
     })
 }
 
@@ -313,14 +328,26 @@ pub extern "C" fn calibre_scheduler_configure(max_per_thread: u64, stack_size_by
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn calibre_spawn_task(closure: *mut GcAggregate) -> i64 {
+pub extern "C" fn calibre_spawn_task(closure: *mut GcAggregate, init: usize) -> i64 {
     let wg = waitgroup_new_host();
 
-    if !spawn(closure, wg) {
+    if !spawn(closure, wg, init) {
         waitgroup_host_done(wg);
     }
 
     wg as i64
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_task_local_get(index: i64) -> i64 {
+    TASK_LOCAL_VALUES.with(|values| values.borrow().get(&(index as u64)).copied().unwrap_or(0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calibre_task_local_set(index: i64, value: i64) {
+    TASK_LOCAL_VALUES.with(|values| {
+        values.borrow_mut().insert(index as u64, value);
+    });
 }
 
 #[unsafe(no_mangle)]

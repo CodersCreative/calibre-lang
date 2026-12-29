@@ -464,6 +464,14 @@ impl CraneliftTranslation for LirRefLoad {
             let value = translator.builder.use_var(*var);
             Ok(CompiledValue::new(value, data_type.clone()))
         } else if let Some((data_type, data_id)) = translator.globals.get(&self.value) {
+            if let Some(index) = translator.task_local_index(&self.value) {
+                let index_value = translator.int_const(index);
+                let value = translator.runtime_call("calibre_task_local_get", &[index_value])?;
+                let value = translator.convert_from_i64(value, data_type);
+
+                return Ok(CompiledValue::new(value, data_type.clone()));
+            }
+
             let global_handle = translator
                 .module
                 .declare_data_in_func(*data_id, translator.builder.func);

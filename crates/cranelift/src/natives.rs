@@ -2847,9 +2847,31 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
             (
                 "calibre_spawn_task",
                 RuntimeFunction {
-                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
                     returns: Some(types::I64),
                     typed_return: Some(MirDataType::Host),
+                },
+            ),
+            (
+                "calibre_task_local_get",
+                RuntimeFunction {
+                    params: vec![(types::I64, ArgumentKind::Direct)],
+                    returns: Some(types::I64),
+                    typed_return: Some(MirDataType::Int),
+                },
+            ),
+            (
+                "calibre_task_local_set",
+                RuntimeFunction {
+                    params: vec![
+                        (types::I64, ArgumentKind::Direct),
+                        (types::I64, ArgumentKind::Direct),
+                    ],
+                    returns: None,
+                    typed_return: None,
                 },
             ),
             (

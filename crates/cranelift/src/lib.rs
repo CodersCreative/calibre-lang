@@ -111,6 +111,128 @@ fn create_target_isa() -> Result<Arc<dyn isa::TargetIsa>, Box<dyn Error>> {
 }
 
 impl CompilerData {
+    fn build_init_function(&self, name: &str, keys: &[VariableKey]) -> Option<LirFunction> {
+        let globals: Vec<_> = keys
+            .iter()
+            .filter_map(|key| self.registry.globals.get_key_value(key))
+            .collect();
+
+        if globals.is_empty() {
+            return None;
+        }
+
+        let mut blocks = Vec::new();
+        let mut id_maps = Vec::new();
+        let mut first_ids = Vec::new();
+        let mut next_block_id = 0;
+
+        for (_, global) in &globals {
+            let mut id_map = FxHashMap::default();
+            let mut first_id = None;
+
+            for block in global.blocks.iter().flatten() {
+                let new_id = BlockId(next_block_id);
+                next_block_id += 1;
+
+                if first_id.is_none() {
+                    first_id = Some(new_id);
+                }
+
+                id_map.insert(block.id, new_id);
+            }
+
+            id_maps.push(id_map);
+            first_ids.push(first_id);
+        }
+
+        for (index, ((key, global), id_map)) in
+            globals.iter().copied().zip(id_maps.iter()).enumerate()
+        {
+            let continuation = first_ids[index + 1..]
+                .iter()
+                .flatten()
+                .next()
+                .map(|target| LirTerminator::Jump {
+                    span: Span::default(),
+                    target: *target,
+                })
+                .unwrap_or(LirTerminator::Return {
+                    span: Span::default(),
+                    value: None,
+                });
+
+            for block in global.blocks.iter().flatten() {
+                let mut block = block.clone();
+                block.id = id_map[&block.id];
+
+                block.instructions = block
+                    .instructions
+                    .into_iter()
+                    .map(|instr| match instr.node_type {
+                        LirNodeType::Declare(decl) if decl.dest == *key => LirNode::new(
+                            instr.span,
+                            LirNodeType::Assign(LirAssign {
+                                dest: LirLValue::Var(decl.dest.clone()),
+                                value: decl.value.clone(),
+                            }),
+                        ),
+                        _ => instr,
+                    })
+                    .collect();
+
+                if let Some(terminator) = &mut block.terminator {
+                    match terminator {
+                        LirTerminator::Jump { target, .. } => {
+                            if let Some(&mapped) = id_map.get(target) {
+                                *target = mapped;
+                            }
+                        }
+                        LirTerminator::Branch {
+                            then_block,
+                            else_block,
+                            ..
+                        } => {
+                            if let Some(&mapped) = id_map.get(then_block) {
+                                *then_block = mapped;
+                            }
+
+                            if let Some(else_block) = else_block
+                                && let Some(&mapped) = id_map.get(else_block)
+                            {
+                                *else_block = mapped;
+                            }
+                        }
+                        LirTerminator::Return { .. } => {}
+                    }
+                }
+
+                if block
+                    .terminator
+                    .as_ref()
+                    .is_none_or(|t| matches!(t, LirTerminator::Return { .. }))
+                {
+                    block.terminator = Some(continuation.clone());
+                }
+
+                blocks.push(Some(block));
+            }
+        }
+
+        Some(LirFunction {
+            name: VariableKey::from(name),
+            params: Box::default(),
+            captures: Box::default(),
+            return_type: MirDataType::Null,
+            blocks: blocks.into_boxed_slice(),
+            pure: false,
+            memo: false,
+            referenced_params: 0,
+            captured_params: 0,
+            memo_params: 0,
+            source_file: None,
+        })
+    }
+
     fn compile<M: Module>(
         &mut self,
         module: &mut M,
@@ -301,6 +423,13 @@ impl CompilerData {
             };
 
             self.registry.functions.insert(name, func);
+        }
+
+        if let Some(func) = self.build_init_function(
+            "calibre_init_task_locals",
+            &self.registry.task_locals.clone(),
+        ) {
+            self.registry.functions.insert(func.name.clone(), func);
         }
 
         let mut data_names = FxHashSet::default();

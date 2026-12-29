@@ -1226,6 +1226,14 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             ptr: scheduler::calibre_spawn_task as *const u8,
         },
         RuntimeSymbol {
+            name: "calibre_task_local_get",
+            ptr: scheduler::calibre_task_local_get as *const u8,
+        },
+        RuntimeSymbol {
+            name: "calibre_task_local_set",
+            ptr: scheduler::calibre_task_local_set as *const u8,
+        },
+        RuntimeSymbol {
             name: "calibre_scheduler_drain",
             ptr: scheduler::calibre_scheduler_drain as *const u8,
         },

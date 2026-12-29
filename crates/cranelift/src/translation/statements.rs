@@ -27,6 +27,15 @@ impl CraneliftTranslation for LirDeclare {
             translator.unwrap_ref_value(value, &self.data_type)?
         };
 
+        if let Some(index) = translator.task_local_index(&self.dest) {
+            let index_value = translator.int_const(index);
+            let payload = translator.convert_to_i64(value.clone())?;
+
+            translator.runtime_call_void("calibre_task_local_set", &[index_value, payload])?;
+
+            return Ok(CompiledValue::new(value.value, value.data_type.clone()));
+        }
+
         if let Some((data_type, data_id)) = translator.globals.get(&self.dest).cloned() {
             let global = translator
                 .module
@@ -185,6 +194,21 @@ impl CraneliftTranslation for LirAssign {
                     Ok(CompiledValue::new(old, data_type))
                 } else if let Some((data_type, data_id)) = translator.globals.get(&key).cloned() {
                     let value = self.value.translate(translator, Some(data_type.clone()))?;
+
+                    if let Some(index) = translator.task_local_index(&key) {
+                        let index_value = translator.int_const(index);
+
+                        let old =
+                            translator.runtime_call("calibre_task_local_get", &[index_value])?;
+                        let old = translator.convert_from_i64(old, &data_type);
+
+                        let value = translator.convert_to_i64(value)?;
+
+                        translator
+                            .runtime_call_void("calibre_task_local_set", &[index_value, value])?;
+
+                        return Ok(CompiledValue::new(old, data_type));
+                    }
 
                     let global = translator
                         .module
