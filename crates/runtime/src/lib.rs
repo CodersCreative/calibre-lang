@@ -235,6 +235,7 @@ pub fn get_runtime_symbols() -> &'static [RuntimeSymbol] {
             name: "calibre_ffi_call",
             ptr: values::ffi::calibre_ffi_call as *const u8,
         },
+        #[cfg(all(feature = "ffi", not(target_arch = "wasm32")))]
         RuntimeSymbol {
             name: "calibre_ffi_call_ptr",
             ptr: values::ffi::calibre_ffi_call_ptr as *const u8,

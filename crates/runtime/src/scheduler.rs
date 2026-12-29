@@ -36,8 +36,14 @@ struct TaskArgs {
     init: usize,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 may::coroutine_local! {
     static TASK_LOCAL_VALUES: RefCell<FxHashMap<u64, i64>> = RefCell::new(FxHashMap::default())
+}
+
+#[cfg(target_arch = "wasm32")]
+std::thread_local! {
+    static TASK_LOCAL_VALUES: RefCell<FxHashMap<u64, i64>> = RefCell::new(FxHashMap::default());
 }
 
 static PENDING: AtomicUsize = AtomicUsize::new(0);
@@ -69,6 +75,8 @@ fn run_task(task: TaskArgs) {
 
         f(task.env as i64, task.args as i64)
     });
+
+    TASK_LOCAL_VALUES.with(|values| values.borrow_mut().clear());
 
     match result {
         Ok(payload) => {
