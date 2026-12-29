@@ -28,7 +28,7 @@ The project is actively evolving, but it already supports a broad set of languag
 ```cal
 let x := 10;
 let mut y := 20;
-let (mut a, mut b) := 1, 2;
+let (mut a, mut b) := (1, 2);
 ```
 
 ### Functions
@@ -36,7 +36,8 @@ let (mut a, mut b) := 1, 2;
 - Functions in calibre are first-class values and can even have param types and return types inferred if enough information is provided
 
 ```cal
-const add := fn (a b : int) -> int => a + b;
+const add := fn (a b : int) -> int =>
+  return a + b;
 
 const main := fn => {
   let result := add(2, 3);
