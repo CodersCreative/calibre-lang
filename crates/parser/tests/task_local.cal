@@ -1,0 +1,9 @@
+@task_local {
+	let mut COUNTER : uint = 0;
+	let mut OTHER : uint = 1;
+};
+
+@task_local
+let mut THIRD : uint = 2;
+
+const main := fn => {};

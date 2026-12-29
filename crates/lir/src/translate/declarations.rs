@@ -157,6 +157,13 @@ impl LirLowering for MirScopeDecl {
                     let identifier = identifier.clone();
                     let mutable = var_type == &VarType::Mutable;
 
+                    let task_local = env
+                        .env
+                        .symbols
+                        .variables
+                        .get(&identifier)
+                        .is_some_and(|variable| variable.task_local);
+
                     let mut sub_lowerer =
                         LirEnvironment::new_with_hoist(env.env, env.counter, false);
 
@@ -165,6 +172,14 @@ impl LirLowering for MirScopeDecl {
                     env.counter = sub_lowerer.counter;
 
                     env.registry.append(sub_lowerer.registry);
+
+                    if !env.registry.global_order.contains(&identifier) {
+                        env.registry.global_order.push(identifier.clone());
+                    }
+
+                    if task_local && !env.registry.task_locals.contains(&identifier) {
+                        env.registry.task_locals.push(identifier.clone());
+                    }
 
                     env.registry.globals.insert(
                         identifier.clone(),
@@ -237,6 +252,7 @@ impl LirLowering for MirFunction {
                         .map(|v| v.data_type.clone())
                         .unwrap_or_else(|| MirDataType::Dynamic),
                     mutable: variable.is_some_and(|v| v.var_type == VarType::Mutable),
+                    task_local: variable.is_some_and(|v| v.task_local),
                 }
             })
             .collect();
@@ -262,7 +278,7 @@ impl LirLowering for MirFunction {
                         instructions: vec![LirNode {
                             span: _span,
                             node_type: LirNodeType::Declare(LirDeclare {
-                                dest: key,
+                                dest: key.clone(),
                                 value: Box::new(LirNodeType::null()),
                                 data_type,
                                 is_referenced: mutable,
@@ -275,6 +291,10 @@ impl LirLowering for MirFunction {
                     source_file: env.source_file(self.scope_id),
                 },
             );
+
+            if !env.registry.global_order.contains(&key) {
+                env.registry.global_order.push(key);
+            }
         }
 
         let internal_name = env.next_function_label();

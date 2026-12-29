@@ -45,6 +45,7 @@ impl VMLowering for LirClosure {
                 .map(|capture| VMFunctionCapture {
                     name: capture.name,
                     mutable: capture.mutable,
+                    task_local: capture.task_local,
                 })
                 .collect(),
         });

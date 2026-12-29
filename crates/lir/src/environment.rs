@@ -158,11 +158,17 @@ pub struct LirRegistry {
     #[serde(default)]
     pub native_aliases: UstrMap<Ustr>,
     pub scope_to_file: FxHashMap<ScopeId, Ustr>,
+    #[serde(default)]
+    pub global_order: Vec<VariableKey>,
+    #[serde(default)]
+    pub task_locals: Vec<VariableKey>,
 }
 
 impl LirRegistry {
     pub fn append(&mut self, other: LirRegistry) {
         self.functions.extend(other.functions);
+        self.global_order.extend(other.global_order);
+        self.task_locals.extend(other.task_locals);
     }
 
     pub fn enums(&self) -> impl Iterator<Item = &TypeKey> {
@@ -359,6 +365,8 @@ impl<'a> LirEnvironment<'a> {
                 natives: env.symbols.native_mappings.clone(),
                 native_aliases: env.symbols.native_aliases.clone(),
                 scope_to_file,
+                global_order: Vec::new(),
+                task_locals: Vec::new(),
             },
             blocks: vec![LirBlock {
                 id: entry_id,

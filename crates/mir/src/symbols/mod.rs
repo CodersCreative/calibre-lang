@@ -248,6 +248,8 @@ pub struct MiddleVariable {
     pub location: Option<Location>,
     pub key: VariableKey,
     pub scope: ScopeId,
+    #[serde(default)]
+    pub task_local: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

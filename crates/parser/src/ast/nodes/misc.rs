@@ -46,7 +46,7 @@ pub struct StandaloneTag {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AstTag {
-    pub node: Box<AstNode>,
+    pub nodes: Vec<AstNode>,
     pub tag: ParserText,
     pub arguments: Vec<AstNode>,
 }

@@ -155,9 +155,21 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                     .or_not()
                     .map(|x| x.unwrap_or_default()),
             )
-            .then(data.node.clone().padded_by(potential_new_line()))
-            .map(|((tag, args), node)| AstTag {
-                node: Box::new(node),
+            .then(choice((
+                data.node
+                    .clone()
+                    .padded_by(potential_new_line())
+                    .repeated()
+                    .collect::<Vec<_>>()
+                    .padded_by(potential_new_line())
+                    .delimited_by(just(Token::LeftBracket), just(Token::RightBracket)),
+                data.node
+                    .clone()
+                    .padded_by(potential_new_line())
+                    .map(|x| vec![x]),
+            )))
+            .map(|((tag, args), nodes)| AstTag {
+                nodes,
                 tag,
                 arguments: args,
             })

@@ -157,8 +157,8 @@ impl TaskInner {
             *guard = Some(value);
         }
 
-        RaceObjectKey::from_ptr(RaceObjectKind::Task, self).publish();
         RaceObjectKey::from_ptr(RaceObjectKind::Task, self).access(RaceAccessKind::Write);
+        RaceObjectKey::from_ptr(RaceObjectKind::Task, self).publish();
     }
 
     pub fn wait(&self) -> Result<RuntimeValue, RuntimeError> {

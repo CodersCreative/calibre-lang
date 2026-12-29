@@ -356,7 +356,7 @@ impl AstFormatting for AstExtern {
             txt = format!(
                 "{}(\n{}\n{})",
                 txt,
-                formatter.fmt_txt_with_tab(&params.join(",\n"), 1, true),
+                formatter.fmt_txt_with_tab(params.join(",\n"), 1, true),
                 formatter.tab.get_tab_from_amt(0)
             );
         }
@@ -501,7 +501,7 @@ impl AstFormatting for AstCall {
                 txt = format!(
                     "{}\n{}\n{})",
                     txt,
-                    formatter.fmt_txt_with_tab(&arg_txt.join(",\n"), 1, true),
+                    formatter.fmt_txt_with_tab(arg_txt.join(",\n"), 1, true),
                     formatter.tab.get_tab_from_amt(0)
                 );
             }

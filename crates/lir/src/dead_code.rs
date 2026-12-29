@@ -75,6 +75,12 @@ impl LirRegistry {
         self.globals
             .retain(|name, _| reachable_globals.contains(name));
 
+        self.global_order
+            .retain(|name| reachable_globals.contains(name));
+
+        self.task_locals
+            .retain(|name| reachable_globals.contains(name));
+
         self.types.retain(|name, _| reachable_types.contains(name));
 
         self

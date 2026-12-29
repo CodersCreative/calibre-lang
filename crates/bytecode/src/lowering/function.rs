@@ -130,6 +130,7 @@ impl FunctionLowering {
                 .map(|capture| VMFunctionCapture {
                     name: capture.name.clone(),
                     mutable: capture.mutable,
+                    task_local: capture.task_local,
                 })
                 .collect::<Vec<_>>()
                 .into_boxed_slice(),
@@ -185,6 +186,13 @@ impl FunctionLowering {
             .map(|capture| capture.name.clone())
             .collect();
 
+        let task_local_names: FxHashSet<VariableKey> = func
+            .captures
+            .iter()
+            .filter(|capture| capture.task_local)
+            .map(|capture| capture.name.clone())
+            .collect();
+
         let param_regs: Vec<Reg> = (0..func.params.len() as Reg).collect();
         let mut reg_count = param_regs.len() as Reg;
 
@@ -215,6 +223,8 @@ impl FunctionLowering {
             }
         }
 
+        referenced_variables.retain(|name| !task_local_names.contains(name));
+
         let mut var_map: FxHashMap<VariableKey, Reg> = FxHashMap::default();
         if !is_global {
             for (index, param) in func.params.iter().enumerate() {
@@ -238,6 +248,7 @@ impl FunctionLowering {
 
                     if let Some(key) = key
                         && !var_map.contains_key(&key)
+                        && !task_local_names.contains(&key)
                     {
                         var_map.insert(key, reg_count);
                         reg_count += 1;
@@ -246,6 +257,10 @@ impl FunctionLowering {
             }
 
             for capture in &func.captures {
+                if capture.task_local {
+                    continue;
+                }
+
                 if !var_map.contains_key(&capture.name) {
                     var_map.insert(capture.name.clone(), reg_count);
                     reg_count += 1;

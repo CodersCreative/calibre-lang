@@ -127,6 +127,10 @@ pub struct VMRegistry {
     pub native_aliases: UstrMap<Ustr>,
     #[serde(default)]
     pub scope_to_file: FxHashMap<NodeId, Ustr>,
+    #[serde(default)]
+    pub global_order: Vec<VariableKey>,
+    #[serde(default)]
+    pub task_locals: Vec<VariableKey>,
 }
 
 impl VMRegistry {
@@ -204,6 +208,8 @@ impl From<LirRegistry> for VMRegistry {
             natives: value.natives,
             native_aliases: value.native_aliases,
             scope_to_file: value.scope_to_file,
+            global_order: value.global_order,
+            task_locals: value.task_locals,
         }
     }
 }
@@ -268,6 +274,8 @@ impl From<LirFunctionParam> for VMFunctionParam {
 pub struct VMFunctionCapture {
     pub name: VariableKey,
     pub mutable: bool,
+    #[serde(default)]
+    pub task_local: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

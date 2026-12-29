@@ -22,8 +22,12 @@ impl MiddleEnvironment {
 
     fn predeclare_node(&mut self, scope: ScopeId, node: &mut AstNode) -> Result<(), MiddleErr> {
         match &mut node.node_type {
-            AstNodeType::Tag(AstTag { node: inner, .. }) => {
-                self.predeclare_node(scope, inner.as_mut())
+            AstNodeType::Tag(AstTag { nodes: inner, .. }) => {
+                for node in inner {
+                    self.predeclare_node(scope, node)?;
+                }
+
+                Ok(())
             }
             AstNodeType::TypeDeclaration(AstType {
                 identifier:

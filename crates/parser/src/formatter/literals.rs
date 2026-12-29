@@ -160,7 +160,7 @@ impl AstFormatting for AstStruct {
                     entries.push(entry);
                 }
 
-                let txt = formatter.fmt_txt_with_tab(&entries.join("\n"), 1, true);
+                let txt = formatter.fmt_txt_with_tab(entries.join("\n"), 1, true);
 
                 Some(format!(
                     "{}{{\n{}\n}}",
@@ -201,7 +201,7 @@ impl AstFormatting for AstStruct {
                         Some(x) => format!("{x} "),
                         _ => String::from("."),
                     },
-                    formatter.fmt_txt_with_tab(&entries.join("\n"), 1, true)
+                    formatter.fmt_txt_with_tab(entries.join("\n"), 1, true)
                 ))
             }
         }
@@ -226,7 +226,7 @@ impl AstFormatting for AstEnum {
     fn wide_format(&self, formatter: &mut Formatter) -> Option<String> {
         if let Some(identifier) = &self.identifier {
             let txt =
-                formatter.fmt_txt_with_tab(&format!("{}\n.{}", identifier, self.value), 1, false);
+                formatter.fmt_txt_with_tab(format!("{}\n.{}", identifier, self.value), 1, false);
 
             Some(match &self.data {
                 Some(data) => {

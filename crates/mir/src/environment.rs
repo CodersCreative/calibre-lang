@@ -272,6 +272,7 @@ impl MiddleEnvironment {
                 location: self.context.current_location.clone(),
                 key: key.clone(),
                 scope,
+                task_local: false,
             },
         );
 

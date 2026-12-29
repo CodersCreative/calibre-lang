@@ -75,6 +75,8 @@ pub struct LirCapture {
     pub name: VariableKey,
     pub data_type: MirDataType,
     pub mutable: bool,
+    #[serde(default)]
+    pub task_local: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Builder, Serialize, Deserialize)]

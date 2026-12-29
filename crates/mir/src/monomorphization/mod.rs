@@ -177,7 +177,7 @@ pub fn monomorphized_type_key(
 fn is_function_impl_member(node: &AstNode) -> bool {
     match &node.node_type {
         AstNodeType::VariableDeclaration(AstDeclaration { value, .. }) => value.is_callable(),
-        AstNodeType::Tag(tag) => is_function_impl_member(&tag.node),
+        AstNodeType::Tag(tag) => tag.nodes.iter().any(is_function_impl_member),
         _ => false,
     }
 }

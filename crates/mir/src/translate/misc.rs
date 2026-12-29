@@ -1,7 +1,7 @@
 use std::collections::hash_map::Entry;
 
 use crate::{
-    ast::{MiddleNode, MiddleNodeType, types::MirDataType},
+    ast::{MiddleNode, MiddleNodeType, MirScopeDecl, types::MirDataType},
     environment::MiddleEnvironment,
     errors::MiddleErr,
     scoping::ScopeId,
@@ -62,10 +62,57 @@ impl MirLowering for AstTag {
             .cloned()
             && let Ok(handler_fn) = handler.handler.lock()
         {
-            handler_fn(env, scope, *self.node, data_type, self.arguments)
+            let mut nodes = self
+                .nodes
+                .into_iter()
+                .map(|x| handler_fn(env, scope, x, data_type.clone(), self.arguments.clone()))
+                .collect::<Result<Box<[_]>, MiddleErr>>()?;
+
+            match nodes.len() {
+                0 => Ok(MiddleNode::new(MiddleNodeType::EmptyLine, span)),
+                1 => Ok(std::mem::replace(
+                    &mut nodes[0],
+                    MiddleNode::new(MiddleNodeType::EmptyLine, span),
+                )),
+                _ => Ok(MiddleNode::new(
+                    MiddleNodeType::ScopeDeclaration(MirScopeDecl {
+                        label: None,
+                        body: nodes,
+                        scope_id: scope,
+                        create_new_scope: false,
+                        is_temp: false,
+                        function_body: false,
+                    }),
+                    span,
+                )),
+            }
         } else {
             env.context.push_error(MiddleErr::InvalidTag(self.tag.text));
-            self.node.lower(env, scope, span, data_type)
+
+            let mut nodes = self
+                .nodes
+                .into_iter()
+                .map(|x| x.lower_or_empty(env, scope, span, data_type.clone()))
+                .collect::<Box<[_]>>();
+
+            match nodes.len() {
+                0 => Ok(MiddleNode::new(MiddleNodeType::EmptyLine, span)),
+                1 => Ok(std::mem::replace(
+                    &mut nodes[0],
+                    MiddleNode::new(MiddleNodeType::EmptyLine, span),
+                )),
+                _ => Ok(MiddleNode::new(
+                    MiddleNodeType::ScopeDeclaration(MirScopeDecl {
+                        label: None,
+                        body: nodes,
+                        scope_id: scope,
+                        create_new_scope: false,
+                        is_temp: false,
+                        function_body: false,
+                    }),
+                    span,
+                )),
+            }
         }
     }
 
@@ -75,7 +122,11 @@ impl MirLowering for AstTag {
         scope: ScopeId,
         span: Span,
     ) -> Option<MirDataType> {
-        self.node.type_of(env, scope, span)
+        if self.nodes.len() == 1 {
+            self.nodes[0].type_of(env, scope, span)
+        } else {
+            None
+        }
     }
 }
 

@@ -7,6 +7,7 @@ use crate::{
 };
 use calibre_bytecode::{EdgeCopy, VMBlock, VMFunction, VMFunctionCapture, VMGlobal};
 use calibre_lir::{MirDataType, VariableKey, ast::BlockId};
+use rustc_hash::FxHashSet;
 use std::{path::PathBuf, sync::Arc};
 use tracing::{debug, instrument};
 
@@ -303,15 +304,57 @@ impl VM {
         let registry = Arc::clone(&self.registry);
         self.in_global = true;
 
-        for (name, global) in registry.globals.iter() {
-            if !self.registry.functions.contains_key(name) && !self.variables.contains_key(name) {
-                self.run_global(global)?;
+        let mut seen = FxHashSet::default();
+        let mut names = Vec::new();
+
+        for name in registry.global_order.iter().chain(registry.globals.keys()) {
+            if seen.insert(name.clone()) {
+                names.push(name.clone());
+            }
+        }
+
+        let mut result = Ok(());
+
+        for name in names {
+            if let Some(global) = registry.globals.get(&name)
+                && !self.registry.functions.contains_key(&name)
+                && !self.variables.contains_key(&name)
+                && let Err(err) = self.run_global(global)
+            {
+                result = Err(err);
+                break;
             }
         }
 
         self.in_global = false;
+        result
+    }
 
-        Ok(())
+    pub(crate) fn initialize_task_locals(&mut self) -> Result<(), RuntimeError> {
+        if self.registry.task_locals.is_empty() {
+            return Ok(());
+        }
+
+        let registry = Arc::clone(&self.registry);
+        self.in_global = true;
+
+        let mut result = Ok(());
+
+        for name in &registry.task_locals {
+            if self.variables.contains_key(name) {
+                continue;
+            }
+
+            if let Some(global) = registry.globals.get(name)
+                && let Err(err) = self.run_global(global)
+            {
+                result = Err(err);
+                break;
+            }
+        }
+
+        self.in_global = false;
+        result
     }
 
     #[instrument(skip_all, fields(entry = ?global.entry))]

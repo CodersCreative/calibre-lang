@@ -20,6 +20,8 @@ pub enum MiddleErr {
     ExpectedOperation(String),
     #[error("Invalid tag : {0}.")]
     InvalidTag(String),
+    #[error("@task_local only accepts variable declarations")]
+    InvalidTaskLocal,
     #[error("Expected only functions.")]
     ExpectedFunctions,
     #[error("Index out of bounds for list, {0}.")]
@@ -344,6 +346,7 @@ impl calibre_parser::CalibreError for MiddleErr {
             Self::ArrayIndexOutOfBounds { .. } => "M152",
             Self::InvalidArrayLength { .. } => "M153",
             Self::InvalidEmbed(_) => "M154",
+            Self::InvalidTaskLocal => "M155",
         }
     }
 
@@ -358,6 +361,9 @@ impl calibre_parser::CalibreError for MiddleErr {
                 "ensure the operation `{op}` is valid in this context"
             )),
             Self::InvalidTag(tag) => Some(format!("use a valid tag instead of `{tag}`")),
+            Self::InvalidTaskLocal => {
+                Some("@task_local only accepts variable declarations".to_string())
+            }
             Self::ExpectedFunctions => {
                 Some("only function declarations are valid in this section".to_string())
             }

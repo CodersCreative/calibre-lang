@@ -361,7 +361,7 @@ impl AstNode {
             AstNodeType::FunctionDeclaration(_)
             | AstNodeType::FnMatchDeclaration(_)
             | AstNodeType::ExternFunctionDeclaration(_) => true,
-            AstNodeType::Tag(tag) => tag.node.is_callable(),
+            AstNodeType::Tag(tag) if tag.nodes.len() == 1 => tag.nodes[0].is_callable(),
             _ => false,
         }
     }
@@ -999,11 +999,11 @@ impl Substitutable for AstNodeType {
                 update: update.map(|x| Box::new(x.substitute(subst))),
             }),
             Self::Tag(AstTag {
-                node,
+                nodes,
                 tag,
                 arguments,
             }) => Self::Tag(AstTag {
-                node: Box::new(node.substitute(subst)),
+                nodes: nodes.into_iter().map(|x| x.substitute(subst)).collect(),
                 tag,
                 arguments: arguments.into_iter().map(|x| x.substitute(subst)).collect(),
             }),

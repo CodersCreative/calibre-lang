@@ -101,7 +101,12 @@ impl CalibreLanguageServer {
 
             while let AstNodeType::Tag(tag) = &current.node_type {
                 tags.push(tag);
-                current = &*tag.node;
+
+                if tag.nodes.len() != 1 {
+                    break;
+                }
+
+                current = &tag.nodes[0];
             }
 
             for tag in &tags {

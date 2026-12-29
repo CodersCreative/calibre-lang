@@ -8,6 +8,7 @@ use crate::{
         spawn::{TaskInner, WaitGroupInner},
     },
 };
+use rustc_hash::FxHashSet;
 use std::{
     collections::VecDeque,
     sync::{
@@ -48,6 +49,7 @@ struct Task {
     func: RuntimeValue,
     wait_group: Option<Arc<WaitGroupInner>>,
     task_inner: Option<Arc<TaskInner>>,
+    task_locals_initialized: bool,
 }
 
 impl SchedulerHandle {
@@ -160,6 +162,7 @@ impl SchedulerHandle {
             pooled_vm.reg_arena.clear();
             pooled_vm.race = base_vm.race.clone();
             pooled_vm.race_actor = race_actor.clone();
+            pooled_vm.variables = Default::default();
             pooled_vm
         } else {
             VM::new_shared_with_race(
@@ -179,6 +182,20 @@ impl SchedulerHandle {
             vm.ptr_heap = base_vm.ptr_heap.clone();
         }
 
+        if !vm.registry.task_locals.is_empty() {
+            let task_local_names: FxHashSet<_> = vm.registry.task_locals.iter().cloned().collect();
+
+            for name in vm.registry.globals.keys().cloned().collect::<Box<[_]>>() {
+                if task_local_names.contains(&name) {
+                    continue;
+                }
+
+                if let Some(value) = base_vm.variables.get(&name) {
+                    vm.variables.insert(name.clone(), value.clone());
+                }
+            }
+        }
+
         worker.tasks.fetch_add(1, Ordering::AcqRel);
 
         if let Ok(mut queue) = worker.queue.lock() {
@@ -187,6 +204,7 @@ impl SchedulerHandle {
                 func,
                 wait_group,
                 task_inner,
+                task_locals_initialized: false,
             });
         }
 
@@ -299,6 +317,16 @@ fn run_task_slice(
 ) -> Option<TaskStatus> {
     task.vm.ensure_race_actor();
     let _race_scope = task.vm.race_scope();
+
+    if !task.task_locals_initialized {
+        match task.vm.initialize_task_locals() {
+            Ok(()) => task.task_locals_initialized = true,
+            Err(err) => {
+                eprintln!("async task error: {err}");
+                return Some(TaskStatus::Finished);
+            }
+        }
+    }
 
     let status = match &task.func {
         RuntimeValue::Function { name, captures } => {

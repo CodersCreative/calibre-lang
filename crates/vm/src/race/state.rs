@@ -242,7 +242,7 @@ impl RaceState {
         }
 
         let path = file.unwrap_or_else(|| PathBuf::from("<unknown>"));
-        
+
         let (line, column) = self
             .sources
             .get(&path)

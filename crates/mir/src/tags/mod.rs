@@ -7,7 +7,7 @@ use crate::{
     translate::MirLowering,
 };
 use calibre_parser::ast::nodes::{
-    AstNode, AstNodeType,
+    AstNode, AstNodeType, VarType,
     functions::{AstCall, CallArg},
     types::Overload,
 };
@@ -709,6 +709,54 @@ impl MiddleEnvironment {
             Ustr::from("current_context"),
             TagHandler {
                 handler: current_context_handler,
+            },
+        );
+
+        let task_local_handler: TagHandlerFn = Arc::new(Mutex::new(
+            |env: &mut MiddleEnvironment,
+             scope: ScopeId,
+             mut node: AstNode,
+             data_type: Option<MirDataType>,
+             args: Vec<AstNode>| {
+                let node_span = node.span;
+
+                if !args.is_empty() {
+                    return Err(env
+                        .context
+                        .err_at_span(node_span, MiddleErr::InvalidTaskLocal));
+                }
+
+                if let AstNodeType::VariableDeclaration(decl) = &mut node.node_type {
+                    let function_like = matches!(
+                        &decl.value.node_type,
+                        AstNodeType::FunctionDeclaration(_) | AstNodeType::FnMatchDeclaration(_)
+                    );
+
+                    if decl.var_type == VarType::Constant && !function_like {
+                        decl.var_type = VarType::Immutable;
+                    }
+                } else {
+                    return Err(env
+                        .context
+                        .err_at_span(node_span, MiddleErr::InvalidTaskLocal));
+                }
+
+                let middle = node.lower(env, scope, node_span, data_type)?;
+
+                if let MiddleNodeType::VariableDeclaration(decl) = &middle.node_type
+                    && let Some(variable) = env.symbols.variables.get_mut(&decl.identifier)
+                {
+                    variable.task_local = true;
+                }
+
+                Ok(middle)
+            },
+        ));
+
+        self.tagging.tag_handlers.insert(
+            Ustr::from("task_local"),
+            TagHandler {
+                handler: task_local_handler,
             },
         );
 

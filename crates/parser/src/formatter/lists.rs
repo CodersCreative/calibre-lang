@@ -75,7 +75,7 @@ impl AstFormatting for AstList {
         Some(format!(
             "{}\n{}\n]",
             prefix,
-            formatter.fmt_txt_with_tab(&items.join(",\n"), 1, true)
+            formatter.fmt_txt_with_tab(items.join(",\n"), 1, true)
         ))
     }
 }

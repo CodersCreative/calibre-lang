@@ -369,7 +369,17 @@ impl AstFormatting for AstNode {
             // Misc
             AstNodeType::ImportStatement(x) => x.format(formatter),
             AstNodeType::TestDeclaration(x) => x.format(formatter),
-            AstNodeType::Tag(x) => x.format(formatter),
+            AstNodeType::Tag(x) => {
+                let span = formatter.scope_span.replace(self.span);
+                let floor = formatter.comment_floor.replace(self.span.from);
+
+                let out = x.format(formatter);
+
+                formatter.scope_span = span;
+                formatter.comment_floor = floor;
+
+                out
+            }
             AstNodeType::ParenExpression(x) => x.format(formatter),
         }
     }
@@ -660,9 +670,14 @@ impl Formatter {
         lines
     }
 
-    pub fn fmt_txt_with_tab(&mut self, txt: &str, tab_amt: usize, starting_tab: bool) -> String {
+    pub fn fmt_txt_with_tab(
+        &mut self,
+        txt: impl AsRef<str>,
+        tab_amt: usize,
+        starting_tab: bool,
+    ) -> String {
         let tab = self.tab.get_tab_from_amt(tab_amt);
-        let txt = txt.replace('\n', &format!("\n{}", tab));
+        let txt = txt.as_ref().replace('\n', &format!("\n{}", tab));
         format!("{}{}", if starting_tab { &tab } else { "" }, txt)
     }
 
@@ -950,7 +965,7 @@ impl Formatter {
 
         for node in conditionals {
             let temp = handle_comment!(self.get_potential_comment(&node.span), node.format(self));
-            txt.push_str(&self.fmt_txt_with_tab(&format!("if {} ", temp), 0, false));
+            txt.push_str(&self.fmt_txt_with_tab(format!("if {} ", temp), 0, false));
         }
         txt.trim_end().to_string()
     }

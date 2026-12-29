@@ -457,11 +457,11 @@ pub trait NodeVisitor {
                 values,
             }),
             AstNodeType::Tag(AstTag {
-                node,
+                nodes,
                 tag,
                 arguments,
             }) => AstNodeType::Tag(AstTag {
-                node: Box::new(self.visit(*node)),
+                nodes: nodes.into_iter().map(|x| self.visit(x)).collect(),
                 tag,
                 arguments: arguments.into_iter().map(|n| self.visit(n)).collect(),
             }),

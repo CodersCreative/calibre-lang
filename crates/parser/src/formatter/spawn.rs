@@ -24,7 +24,7 @@ impl AstFormatting for AstSpawn {
             format!(
                 "{} {{\n{}\n}}",
                 preformat.prefix,
-                formatter.fmt_txt_with_tab(&preformat.items.join(",\n"), 1, true)
+                formatter.fmt_txt_with_tab(preformat.items.join(",\n"), 1, true)
             )
         } else {
             format!("{} {{{}}}", preformat.prefix, preformat.items.join(", "))
@@ -42,7 +42,7 @@ impl AstFormatting for AstSpawn {
             format!(
                 "{} {{\n{}\n}}",
                 preformat.prefix,
-                formatter.fmt_txt_with_tab(&preformat.items.join(",\n"), 1, true)
+                formatter.fmt_txt_with_tab(preformat.items.join(",\n"), 1, true)
             )
         })
     }
@@ -90,7 +90,7 @@ impl AstFormatting for AstSelect {
         if arms.iter().any(|arm| arm.contains('\n')) {
             return format!(
                 "select {{\n{}\n}}",
-                formatter.fmt_txt_with_tab(&arms.join(",\n"), 1, true)
+                formatter.fmt_txt_with_tab(arms.join(",\n"), 1, true)
             );
         }
 

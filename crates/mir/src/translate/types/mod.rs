@@ -37,7 +37,7 @@ pub mod errors;
 fn function_from_member(node: &AstNode) -> Option<&AstFunction> {
     match &node.node_type {
         AstNodeType::FunctionDeclaration(function) => Some(function),
-        AstNodeType::Tag(AstTag { node, .. }) => function_from_member(node),
+        AstNodeType::Tag(AstTag { nodes, .. }) => nodes.iter().find_map(function_from_member),
         AstNodeType::VariableDeclaration(AstDeclaration { value, .. }) => {
             function_from_member(value)
         }
@@ -536,18 +536,27 @@ impl ProcessedVariable {
                 }))
             }
             AstNodeType::Tag(AstTag {
-                node,
+                mut nodes,
                 tag,
                 arguments,
             }) => {
+                if nodes.len() != 1 {
+                    return Err(MiddleErr::At(
+                        span,
+                        Box::new(MiddleErr::InternalExpectedVariableInImpl),
+                    ));
+                }
+
+                let node = nodes.swap_remove(0);
+
                 if let Some(inner) =
-                    Self::process(env, scope, resolved_target, generic_params, impl_key, *node)?
+                    Self::process(env, scope, resolved_target, generic_params, impl_key, node)?
                 {
                     Ok(Some(ProcessedVariable {
                         node: AstNode::new(
                             Span::default(),
                             AstNodeType::Tag(AstTag {
-                                node: Box::new(inner.node),
+                                nodes: vec![inner.node],
                                 tag,
                                 arguments,
                             }),

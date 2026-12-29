@@ -84,7 +84,7 @@ impl AstFormatting for AstImport {
 
         format!(
             "import (\n{}\n) from {}",
-            formatter.fmt_txt_with_tab(&value_lines.join(",\n"), 1, true),
+            formatter.fmt_txt_with_tab(value_lines.join(",\n"), 1, true),
             get_module(&self.module)
         )
     }
@@ -125,9 +125,75 @@ impl AstFormatting for AstTag {
                 self.arguments
                     .iter()
                     .map(|arg| arg.format(formatter))
-                    .collect::<Vec<_>>()
+                    .collect::<Box<[_]>>()
                     .join(", ")
             )
+        };
+
+        if self.nodes.is_empty() {
+            return match formatter.drain_scope_trailing_comments() {
+                Some(comment) => format!(
+                    "@{}{} {{\n{}\n}}",
+                    self.tag,
+                    args,
+                    formatter.fmt_txt_with_tab(comment, 1, true)
+                ),
+                None => format!("@{}{} {{}}", self.tag, args),
+            };
+        }
+
+        let braced = if self.nodes.len() == 1 {
+            let node = &self.nodes[0];
+
+            let prefix_end = self
+                .arguments
+                .last()
+                .map(|arg| arg.span.to)
+                .unwrap_or(self.tag.span.to);
+
+            formatter
+                .source
+                .get(prefix_end..node.span.from)
+                .is_some_and(|range| range.contains(&'{'))
+        } else {
+            true
+        };
+
+        if braced {
+            let mut txt = format!("@{}{} {{\n", self.tag, args);
+
+            if let Some(first) = self.nodes.first()
+                && let Some(comment) = formatter.take_leading_scope_comments(&first.span)
+            {
+                txt.push_str(&format!("{}\n", comment));
+            }
+
+            for line in formatter.get_scope_lines(&self.nodes) {
+                txt.push_str(&line);
+            }
+
+            if let Some(comment) = formatter.drain_scope_trailing_comments() {
+                txt.push_str(&format!("{}\n", comment));
+            }
+
+            txt = formatter
+                .fmt_txt_with_tab(&txt, 1, false)
+                .trim_end()
+                .to_string();
+
+            txt.push('\n');
+            txt.push('}');
+
+            return txt;
+        }
+
+        let node = &self.nodes[0];
+        let leading = formatter.get_potential_comment(&node.span);
+        let body = node.format(formatter);
+
+        let body = match leading {
+            Some(comment) => format!("{}\n{}", comment, body),
+            None => body,
         };
 
         let separator = if INLINE_TAGS.contains(&self.tag.text.as_str()) {
@@ -136,12 +202,6 @@ impl AstFormatting for AstTag {
             "\n"
         };
 
-        format!(
-            "@{}{}{}{}",
-            self.tag,
-            args,
-            separator,
-            self.node.format(formatter)
-        )
+        format!("@{}{}{}{}", self.tag, args, separator, body)
     }
 }

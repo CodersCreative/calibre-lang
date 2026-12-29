@@ -226,7 +226,10 @@ impl VM {
                 continue;
             }
 
-            let value = if capture.mutable {
+            let task_local = capture.task_local || self.registry.task_locals.contains(name);
+            let value = if task_local {
+                RuntimeValue::Ref(name.clone())
+            } else if capture.mutable {
                 match self.resolve_binding(name) {
                     Some(Binding::FrameVar { frame, reg }) => self
                         .frame_slot_pos(frame, reg)

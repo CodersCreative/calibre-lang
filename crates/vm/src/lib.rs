@@ -338,9 +338,12 @@ impl VM {
                 .as_ref()
                 .iter()
                 .map(|(key, value)| {
-                    let resolved = self
-                        .resolve_value_from_ref(value)
-                        .unwrap_or_else(|_| RuntimeValue::Null);
+                    let resolved = if self.registry.task_locals.contains(key) {
+                        RuntimeValue::Ref(key.clone())
+                    } else {
+                        self.resolve_value_from_ref(value)
+                            .unwrap_or_else(|_| RuntimeValue::Null)
+                    };
                     (key.clone(), resolved)
                 })
                 .collect();
