@@ -213,7 +213,7 @@ impl RuntimeValue {
             (RuntimeValue::List(data), MirDataType::List(t)) => {
                 let mut lst = Vec::new();
 
-                for d in data.0.iter() {
+                for d in data.iter() {
                     lst.push(RuntimeValue::from(d.clone()).convert(env, t)?);
                 }
 
@@ -378,8 +378,8 @@ impl RuntimeValue {
 
                 (names, payload)
             }
-            RuntimeValue::Aggregate(_, map) if map.0.0.len() == 1 => {
-                let (name, slot) = map.0.0.first().expect("len checked");
+            RuntimeValue::Aggregate(_, map) if map.len() == 1 => {
+                let (name, slot) = map.0.first().expect("len checked");
                 let mut names = vec![name.to_string()];
 
                 if let Some(source_info) = &source_info
@@ -442,7 +442,7 @@ impl RuntimeValue {
         };
 
         let Some((dimension, rest)) = dimensions.split_first() else {
-            let mut out = Vec::with_capacity(items.0.len());
+            let mut out = Vec::with_capacity(items.len());
 
             for item in items.iter() {
                 out.push(item.get().clone().convert(env, element)?);

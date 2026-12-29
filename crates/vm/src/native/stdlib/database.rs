@@ -136,7 +136,6 @@ fn resolve_params(env: &VM, value: RuntimeValue) -> Result<Vec<SqliteValue>, Run
     };
 
     params
-        .0
         .iter()
         .map(|x| RuntimeValue::from(x).to_sqlite(env))
         .collect::<Result<_, RuntimeError>>()
@@ -152,7 +151,7 @@ fn resolve_sql_value(
     }
 
     if let Ok(RuntimeValue::List(list)) = env.resolve_value(params.clone()) {
-        for param in list.0.iter() {
+        for param in list.iter() {
             if let Some(key) = RuntimeValue::from(param).get_enum_type_key(env) {
                 return Ok(key);
             }
@@ -180,7 +179,7 @@ fn sql_cell_value(env: &VM, value: RuntimeValue) -> Result<RuntimeValue, Runtime
 
 fn sql_list_values(env: &VM, value: RuntimeValue) -> Result<Vec<RuntimeValue>, RuntimeError> {
     match env.resolve_value(value)? {
-        RuntimeValue::List(list) => Ok(list.0.iter().map(RuntimeValue::from).collect()),
+        RuntimeValue::List(list) => Ok(list.iter().map(RuntimeValue::from).collect()),
         _ => Ok(Vec::new()),
     }
 }

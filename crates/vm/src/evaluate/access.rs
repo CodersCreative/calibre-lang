@@ -70,11 +70,11 @@ impl RuntimeValue {
 
         let val: Option<ValueSlot> = match self {
             RuntimeValue::List(list) => {
-                let items = &list.0;
+                let items = list;
                 match index {
                     RuntimeValue::Range(start, end) => {
                         resolve_slice_range(items.len(), *start, *end).map(|(s, e)| {
-                            ValueSlot::new(RuntimeValue::List(GcVec(Gc::new(
+                            ValueSlot::new(RuntimeValue::List(GcVec::from(Gc::new(
                                 items.iter().skip(s).take(e - s).cloned().collect(),
                             ))))
                         })
@@ -196,18 +196,15 @@ impl VMEvaluation for VMLoadMember {
                 }
             },
             RuntimeValue::Aggregate(None, map) => {
-                if let Some(idx) =
-                    tuple_index.and_then(|i| normalize_index(map.as_ref().0.0.len(), i))
+                if let Some(idx) = tuple_index.and_then(|i| normalize_index(map.as_ref().len(), i))
                 {
                     map.as_ref()
-                        .0
                         .0
                         .get(idx)
                         .map(|(_, v)| RuntimeValue::GcRef(v.clone()))
                         .ok_or_else(|| missing(RuntimeValue::Aggregate(None, map)))?
                 } else if let Some((_, value)) = map
                     .as_ref()
-                    .0
                     .0
                     .iter()
                     .find(|(field, _)| field.as_str() == member.as_str())
@@ -219,8 +216,8 @@ impl VMEvaluation for VMLoadMember {
             }
             RuntimeValue::Aggregate(Some(type_name), map) => {
                 if let Some(idx) = vm.resolve_aggregate_member_slot(&type_name, &map, member) {
-                    RuntimeValue::GcRef(map.0.0[idx].1.clone())
-                } else if let Some((_, wrapped)) = map.0.0.iter().find(|(field, _)| field == "0") {
+                    RuntimeValue::GcRef(map.0[idx].1.clone())
+                } else if let Some((_, wrapped)) = map.iter().find(|(field, _)| field == "0") {
                     if tuple_index.is_some() {
                         RuntimeValue::GcRef(wrapped.clone())
                     } else {
@@ -253,7 +250,7 @@ impl VMEvaluation for VMLoadMember {
                                 missing(RuntimeValue::Aggregate(Some(type_name), map.clone()))
                             })?;
 
-                        RuntimeValue::GcRef(inner_map.0.0[idx].1.clone())
+                        RuntimeValue::GcRef(inner_map.0[idx].1.clone())
                     }
                 } else {
                     return Err(missing(RuntimeValue::Aggregate(

@@ -934,12 +934,12 @@ impl VM {
                 }
             }
             RuntimeValue::List(list) => {
-                for item in list.0.iter() {
+                for item in list.iter() {
                     self.drop_runtime_value_inner_ref(&item.get(), seen);
                 }
             }
             RuntimeValue::Aggregate(_, data) => {
-                for (_, value) in data.as_ref().0.0.iter() {
+                for (_, value) in data.as_ref().iter() {
                     self.drop_runtime_value_inner_ref(&value.get(), seen);
                 }
             }

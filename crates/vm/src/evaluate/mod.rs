@@ -135,7 +135,6 @@ impl VM {
             MirDataType::List(inner) => {
                 if let RuntimeValue::List(items) = value {
                     items
-                        .0
                         .iter()
                         .all(|item| self.runtime_matches_type(&item.get(), inner))
                 } else {
@@ -147,8 +146,8 @@ impl VM {
                 dimensions,
             } => match (value, dimensions.split_first()) {
                 (RuntimeValue::List(items), Some((len, rest))) => {
-                    items.0.len() == len.get_int().unwrap_or(usize::MAX)
-                        && items.0.iter().all(|item| {
+                    items.len() == len.get_int().unwrap_or(usize::MAX)
+                        && items.iter().all(|item| {
                             let inner = if rest.is_empty() {
                                 (**element).clone()
                             } else {
@@ -165,7 +164,7 @@ impl VM {
             },
             MirDataType::Tuple(types) => {
                 if let RuntimeValue::Aggregate(None, fields) = value {
-                    if fields.as_ref().0.len() != types.len() {
+                    if fields.as_ref().len() != types.len() {
                         return false;
                     }
                     types.iter().enumerate().all(|(i, t)| {

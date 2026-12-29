@@ -45,7 +45,7 @@ impl RuntimeValue {
             Self::List(x) => {
                 format!(
                     "[{}]",
-                    x.0.iter()
+                    x.iter()
                         .map(|x| x.get().display(vm))
                         .collect::<Vec<_>>()
                         .join(", ")
@@ -79,7 +79,7 @@ impl RuntimeValue {
                         .to_string();
                     txt.push_str(" {\n");
 
-                    let fields = &data.as_ref().0.0;
+                    let fields = &data.as_ref().0;
                     for (idx, (field_name, field_value)) in fields.iter().enumerate() {
                         txt.push('\t');
                         txt.push_str(field_name);
@@ -153,7 +153,7 @@ impl Display for RuntimeValue {
                     let name = x.as_ref().map(|k| k.name().as_str()).unwrap_or("tuple");
                     let mut txt = format!("{}{{\n", name);
 
-                    for val in data.as_ref().0.iter() {
+                    for val in data.as_ref().iter() {
                         txt.push_str(&format!(
                             "\t{} : {},\n",
                             val.0,
@@ -172,7 +172,7 @@ impl Display for RuntimeValue {
                 write!(
                     f,
                     "[{}]",
-                    x.0.iter()
+                    x.iter()
                         .map(|x| x.get().to_string())
                         .collect::<Vec<_>>()
                         .join(", ")

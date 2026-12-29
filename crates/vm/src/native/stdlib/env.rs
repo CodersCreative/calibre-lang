@@ -45,7 +45,7 @@ impl NativeFunction for EnvGetAll {
     fn run(&self, env: &mut VM, args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
         expect_num_args(&args, &[0])?;
 
-        Ok(RuntimeValue::List(GcVec(Gc::new(
+        Ok(RuntimeValue::List(GcVec::from(Gc::new(
             env.program_args()
                 .iter()
                 .map(|x| ValueSlot::new(RuntimeValue::Str(x.clone())))
@@ -125,7 +125,7 @@ impl NativeFunction for EnvVars {
             .map(|(k, v)| {
                 RuntimeValue::Aggregate(
                     None,
-                    Gc::new(GcMap(ObjectMap(vec![
+                    Gc::new(GcMap::from(ObjectMap(vec![
                         (Ustr::from("0"), ValueSlot::new(RuntimeValue::Str(k))),
                         (Ustr::from("1"), ValueSlot::new(RuntimeValue::Str(v))),
                     ]))),

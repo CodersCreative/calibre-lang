@@ -21,19 +21,23 @@ use wasm_sync::Mutex;
 fn tuple_pair(value: RuntimeValue) -> Result<(RuntimeValue, RuntimeValue), RuntimeError> {
     match value {
         RuntimeValue::Aggregate(_, map) => {
-            let left = map.as_ref().0.get("0").cloned().ok_or(
-                RuntimeError::UnexpectedTypeInConversion {
-                    value: Box::new(RuntimeValue::Null),
-                    target_type: ParserInnerType::Str,
-                },
-            )?;
+            let left =
+                map.as_ref()
+                    .get("0")
+                    .cloned()
+                    .ok_or(RuntimeError::UnexpectedTypeInConversion {
+                        value: Box::new(RuntimeValue::Null),
+                        target_type: ParserInnerType::Str,
+                    })?;
 
-            let right = map.as_ref().0.get("1").cloned().ok_or(
-                RuntimeError::UnexpectedTypeInConversion {
-                    value: Box::new(RuntimeValue::Null),
-                    target_type: ParserInnerType::Str,
-                },
-            )?;
+            let right =
+                map.as_ref()
+                    .get("1")
+                    .cloned()
+                    .ok_or(RuntimeError::UnexpectedTypeInConversion {
+                        value: Box::new(RuntimeValue::Null),
+                        target_type: ParserInnerType::Str,
+                    })?;
 
             Ok((RuntimeValue::from(left), RuntimeValue::from(right)))
         }
@@ -68,7 +72,7 @@ impl NativeFunction for HashMapNew {
             });
         };
 
-        for item in list.0.iter() {
+        for item in list.iter() {
             let (key, value) = tuple_pair(RuntimeValue::from(item.clone()))?;
 
             let key = resolve_hash_key(env, key)?;
@@ -325,7 +329,6 @@ impl NativeFunction for HashSetNew {
 
         #[allow(clippy::mutable_key_type)]
         let set: FxHashSet<HashKey> = list
-            .0
             .iter()
             .map(|item| resolve_hash_key_ref(env, &item.get()))
             .collect::<Result<FxHashSet<_>, RuntimeError>>()?;

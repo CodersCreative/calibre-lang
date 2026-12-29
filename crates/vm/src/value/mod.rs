@@ -233,11 +233,21 @@ unsafe impl<V: Visitor> TraceWith<V> for ValueSlot {
 }
 
 #[derive(Debug, Clone)]
-pub struct GcVec(pub Gc<VecDeque<ValueSlot>>);
+pub struct GcVec(Gc<VecDeque<ValueSlot>>);
 
 impl GcVec {
     pub fn new(values: Vec<RuntimeValue>) -> Self {
         Self(Gc::new(values.into_iter().map(ValueSlot::new).collect()))
+    }
+
+    fn race_key(&self) -> RaceObjectKey {
+        RaceObjectKey::from_ptr(RaceObjectKind::List, Gc::as_ptr(&self.0))
+    }
+
+    fn record(&self, kind: RaceAccessKind) {
+        if let Some((context, actor)) = race::current() {
+            context.access(self.race_key(), kind, &actor);
+        }
     }
 
     pub fn get_bytes(&self) -> Result<Vec<u8>, String> {
@@ -261,12 +271,14 @@ impl Deref for GcVec {
     type Target = VecDeque<ValueSlot>;
 
     fn deref(&self) -> &Self::Target {
+        self.record(RaceAccessKind::Read);
         self.0.deref()
     }
 }
 
 impl DerefMut for GcVec {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.record(RaceAccessKind::Write);
         Gc::make_mut(&mut self.0)
     }
 }
@@ -283,8 +295,14 @@ impl From<VecDeque<ValueSlot>> for GcVec {
     }
 }
 
+impl From<Gc<VecDeque<ValueSlot>>> for GcVec {
+    fn from(value: Gc<VecDeque<ValueSlot>>) -> Self {
+        Self(value)
+    }
+}
+
 #[derive(Debug, Clone)]
-pub struct GcMap(pub ObjectMap<ValueSlot>);
+pub struct GcMap(ObjectMap<ValueSlot>);
 
 impl GcMap {
     pub fn new(map: ObjectMap<RuntimeValue>) -> Self {
@@ -294,6 +312,16 @@ impl GcMap {
                 .map(|(key, value)| (key, ValueSlot::new(value)))
                 .collect(),
         ))
+    }
+
+    fn race_key(&self) -> RaceObjectKey {
+        RaceObjectKey::from_ptr(RaceObjectKind::Map, self as *const GcMap)
+    }
+
+    fn record(&self, kind: RaceAccessKind) {
+        if let Some((context, actor)) = race::current() {
+            context.access(self.race_key(), kind, &actor);
+        }
     }
 }
 
@@ -310,12 +338,14 @@ impl Deref for GcMap {
     type Target = ObjectMap<ValueSlot>;
 
     fn deref(&self) -> &Self::Target {
+        self.record(RaceAccessKind::Read);
         &self.0
     }
 }
 
 impl DerefMut for GcMap {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.record(RaceAccessKind::Write);
         &mut self.0
     }
 }
@@ -391,7 +421,7 @@ impl DerefMut for Captures {
 
 unsafe impl<V: Visitor> TraceWith<V> for Captures {
     fn accept(&self, visitor: &mut V) -> Result<(), ()> {
-        for (_, value) in self.0.iter() {
+        for (_, value) in self.iter() {
             value.accept(visitor)?;
         }
 
@@ -774,9 +804,9 @@ impl RuntimeValue {
             RuntimeValue::Char(c) => JsonValue::String(c.to_string()),
             RuntimeValue::Str(s) => JsonValue::String(s.to_string()),
             RuntimeValue::List(list) => {
-                let mut items = Vec::with_capacity(list.0.len());
+                let mut items = Vec::with_capacity(list.len());
 
-                for slot in list.0.iter() {
+                for slot in list.iter() {
                     items.push(slot.to_json(env)?);
                 }
 
@@ -827,7 +857,7 @@ impl RuntimeValue {
                 JsonValue::Object(obj)
             }
             RuntimeValue::Aggregate(type_key, map) => {
-                if let [(name, slot)] = map.0.0.as_slice()
+                if let [(name, slot)] = map.0.as_slice()
                     && name.as_str() == "inner"
                 {
                     let inner = env.resolve_value(slot.get().clone())?;
@@ -842,7 +872,7 @@ impl RuntimeValue {
 
                 let mut obj = serde_json::Map::new();
 
-                for (name, slot) in map.0.0.iter() {
+                for (name, slot) in map.iter() {
                     let json_name = info
                         .as_ref()
                         .and_then(|info| info.members.iter().find(|m| m.name == name.as_str()))

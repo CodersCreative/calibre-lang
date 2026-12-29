@@ -224,7 +224,7 @@ impl ExternFunction {
                         (RuntimeValue::List(list), MirDataType::Ptr(_)) => {
                             arg_types.push(Type::pointer());
                             let mut bytes = Vec::new();
-                            for item in list.0.iter() {
+                            for item in list.iter() {
                                 match env.resolve_value_from_ref(&item.get()).unwrap_or_default() {
                                     RuntimeValue::UInt(x) => bytes.push(x as u8),
                                     RuntimeValue::Int(x) => bytes.push(x.cast_unsigned() as u8),

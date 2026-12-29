@@ -136,18 +136,18 @@ impl TryFrom<RuntimeValue> for HashKey {
             RuntimeValue::Char(x) => Ok(Self::Char(x)),
             RuntimeValue::Str(x) => Ok(Self::Str(x)),
             RuntimeValue::List(lst) => {
-                let mut out = Vec::with_capacity(lst.0.len());
+                let mut out = Vec::with_capacity(lst.len());
 
-                for v in lst.0.iter() {
+                for v in lst.iter() {
                     out.push(HashKey::try_from(RuntimeValue::from(v.clone()))?);
                 }
 
                 Ok(Self::List(out))
             }
             RuntimeValue::Aggregate(name, map) => {
-                let mut entries = Vec::with_capacity(map.as_ref().0.0.len());
+                let mut entries = Vec::with_capacity(map.as_ref().len());
 
-                for (k, v) in map.as_ref().0.0.iter() {
+                for (k, v) in map.as_ref().iter() {
                     let key = Ustr::from(k.as_str());
                     let hk = HashKey::try_from(RuntimeValue::from(v.clone()))?;
                     entries.push((key, hk));
@@ -266,7 +266,7 @@ impl DerefMut for HashMapStore {
 
 unsafe impl<V: Visitor> TraceWith<V> for HashMapStore {
     fn accept(&self, visitor: &mut V) -> Result<(), ()> {
-        for (key, value) in self.0.iter() {
+        for (key, value) in self.iter() {
             key.accept(visitor)?;
             value.accept(visitor)?;
         }
@@ -294,7 +294,7 @@ impl DerefMut for HashSetStore {
 
 unsafe impl<V: Visitor> TraceWith<V> for HashSetStore {
     fn accept(&self, visitor: &mut V) -> Result<(), ()> {
-        for key in self.0.iter() {
+        for key in self.iter() {
             key.accept(visitor)?;
         }
 

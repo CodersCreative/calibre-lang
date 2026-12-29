@@ -107,13 +107,13 @@ impl ExternFunction {
     pub(crate) fn pack_struct_arg(env: &mut VM, value: RuntimeValue) -> Option<(Vec<u8>, Type)> {
         match value {
             RuntimeValue::Aggregate(_, data) => {
-                let field_count = data.as_ref().0.0.len();
+                let field_count = data.as_ref().len();
                 let mut bytes = Vec::with_capacity(field_count.saturating_mul(8));
                 let mut fields = Vec::with_capacity(field_count);
                 let mut offset = 0usize;
                 let mut max_align = 1usize;
 
-                for (_, field) in data.as_ref().0.0.iter() {
+                for (_, field) in data.as_ref().iter() {
                     let resolved = env.resolve_value_from_ref(&field.get()).unwrap_or_default();
 
                     let (field_bytes, field_ty, size, align) =
@@ -172,9 +172,9 @@ impl ExternFunction {
 
         match value {
             RuntimeValue::Aggregate(_, data) => {
-                let field_count = data.as_ref().0.0.len();
+                let field_count = data.as_ref().len();
                 let mut bytes = Vec::with_capacity(field_count.saturating_mul(8));
-                for (_, field) in data.as_ref().0.0.iter() {
+                for (_, field) in data.as_ref().iter() {
                     if !push_number(&mut bytes, &field.get()) {
                         return None;
                     }

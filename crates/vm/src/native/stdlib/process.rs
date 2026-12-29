@@ -24,8 +24,8 @@ fn to_str_list(env: &VM, value: RuntimeValue) -> Result<Vec<String>, RuntimeErro
         return Err(RuntimeError::InvalidFunctionCall);
     };
 
-    let mut out = Vec::with_capacity(values.0.len());
-    for value in values.0.iter() {
+    let mut out = Vec::with_capacity(values.len());
+    for value in values.iter() {
         let value = env
             .resolve_value_ref(&value.get())
             .map(RuntimeValue::from)?;
@@ -45,9 +45,7 @@ fn to_str_list(env: &VM, value: RuntimeValue) -> Result<Vec<String>, RuntimeErro
 }
 
 fn field(map: &GcMap, key: &str) -> Option<RuntimeValue> {
-    map.0
-        .get(key)
-        .map(|value| RuntimeValue::from(value.clone()))
+    map.get(key).map(|value| RuntimeValue::from(value.clone()))
 }
 
 #[inline]
@@ -253,7 +251,7 @@ impl NativeFunction for ProcessRawExec {
         for arg in args {
             let value = env.resolve_value_ref(&arg).map(RuntimeValue::from)?;
             if let RuntimeValue::Aggregate(_, map) = &value
-                && map.as_ref().0.get("command").is_some()
+                && map.as_ref().get("command").is_some()
             {
                 parsed = Some(parse_options(env, value)?);
                 break;

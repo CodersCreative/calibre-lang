@@ -98,8 +98,8 @@ impl VMEvaluation for VMRange {
                 RuntimeValue::Float(v) => Ok(v as isize),
                 RuntimeValue::Bool(v) => Ok(v as isize),
                 RuntimeValue::Char(v) => Ok(v as isize),
-                RuntimeValue::List(v) => Ok(v.0.len() as isize),
-                RuntimeValue::Aggregate(_, v) => Ok(v.as_ref().0.0.len() as isize),
+                RuntimeValue::List(v) => Ok(v.len() as isize),
+                RuntimeValue::Aggregate(_, v) => Ok(v.as_ref().len() as isize),
                 RuntimeValue::Str(v) => Ok(v.len() as isize),
                 RuntimeValue::Range(from, to) => Ok((to - from).unsigned_abs() as isize),
                 other => Err(RuntimeError::ExpectedNumericFound {

@@ -79,7 +79,7 @@ impl DeepClone for RuntimeValue {
                 value.get_mut_unsafe().clone().deep_clone(vm),
             ))),
             RuntimeValue::MutexGuard(value) => value.get_clone().deep_clone(vm),
-            RuntimeValue::List(values) => RuntimeValue::List(GcVec(Gc::new(
+            RuntimeValue::List(values) => RuntimeValue::List(GcVec::from(Gc::new(
                 values.iter().map(|x| x.clone().deep_clone(vm)).collect(),
             ))),
             RuntimeValue::Result(value) => RuntimeValue::Result(match value {
