@@ -4,6 +4,7 @@ use crate::{
     VM,
     error::RuntimeError,
     native::{NativeFunction, stdlib::json::JsonHost},
+    race::{self, RaceAccessKind, RaceActor, RaceContext, RaceObjectKey, RaceObjectKind},
     value::{
         hashable::{HashKey, RuntimeHashMap, RuntimeHashSet},
         spawn::{ChannelInner, CondInner, MutexGuardInner, MutexInner, TaskInner, WaitGroupInner},
@@ -53,6 +54,65 @@ pub const BIG_ROUNDING: RoundingMode = RoundingMode::ToEven;
 #[derive(Debug, Clone)]
 pub struct ValueSlot(Gc<Mutex<RuntimeValue>>);
 
+struct SlotRace {
+    context: Arc<RaceContext>,
+    actor: RaceActor,
+    key: RaceObjectKey,
+}
+
+// Basically just a MutexGuard but more functionality to allow me
+// to use it when dealing with my race condition detector.
+pub struct SlotGuard<'a> {
+    guard: MutexGuard<'a, RuntimeValue>,
+    race: Option<SlotRace>,
+}
+
+impl SlotGuard<'_> {
+    fn record(&self, kind: RaceAccessKind) {
+        if let Some(race) = &self.race {
+            race.context.access(race.key, kind, &race.actor);
+        }
+    }
+}
+
+impl Deref for SlotGuard<'_> {
+    type Target = RuntimeValue;
+
+    fn deref(&self) -> &Self::Target {
+        self.record(RaceAccessKind::Read);
+        &self.guard
+    }
+}
+
+impl DerefMut for SlotGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.record(RaceAccessKind::Write);
+        &mut self.guard
+    }
+}
+
+impl Display for SlotGuard<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.record(RaceAccessKind::Read);
+        write!(f, "{}", self.guard)
+    }
+}
+
+impl Debug for SlotGuard<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.record(RaceAccessKind::Read);
+        write!(f, "{:?}", self.guard)
+    }
+}
+
+impl Drop for SlotGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(race) = &self.race {
+            race.context.unlock(race.key, &race.actor);
+        }
+    }
+}
+
 pub trait DeepClone {
     fn deep_clone(self, env: &mut VM) -> Self;
 }
@@ -64,8 +124,21 @@ impl ValueSlot {
     }
 
     #[inline]
-    pub fn get(&self) -> MutexGuard<'_, RuntimeValue> {
-        self.0.lock().expect("Value was poisoned")
+    pub fn get(&self) -> SlotGuard<'_> {
+        let guard = self.0.lock().expect("Value was poisoned");
+
+        let race = race::current().map(|(context, actor)| {
+            let key = RaceObjectKey::from_ptr(RaceObjectKind::ValueSlot, Gc::as_ptr(&self.0));
+            context.lock(key, &actor);
+
+            SlotRace {
+                context,
+                actor,
+                key,
+            }
+        });
+
+        SlotGuard { guard, race }
     }
 
     #[inline]

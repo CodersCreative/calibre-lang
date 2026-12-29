@@ -5,7 +5,7 @@ mod report;
 mod state;
 
 use state::RaceState;
-pub(crate) use state::{RaceAccessKind, RaceActor, RaceObjectKey};
+pub(crate) use state::{RaceAccessKind, RaceActor, RaceObjectKey, RaceObjectKind};
 use std::{
     cell::RefCell,
     fmt::Debug,
