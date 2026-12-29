@@ -1,4 +1,8 @@
-use crate::{error::RuntimeError, race::RaceActor, value::RuntimeValue};
+use crate::{
+    error::RuntimeError,
+    race::{self, RaceAccessKind, RaceActor, RaceObjectKey, RaceObjectKind},
+    value::RuntimeValue,
+};
 use dumpster::{TraceWith, Visitor, sync::Gc};
 use std::{
     cell::UnsafeCell,
@@ -42,6 +46,8 @@ impl WaitGroupInner {
     pub fn done(&self) {
         let remaining = self.count.fetch_sub(1, Ordering::AcqRel) - 1;
         if remaining <= 0 {
+            RaceObjectKey::from_ptr(RaceObjectKind::WaitGroup, self).publish();
+            RaceObjectKey::from_ptr(RaceObjectKind::WaitGroup, self).access(RaceAccessKind::Write);
             self.cvar.notify_all();
         }
     }
@@ -102,6 +108,9 @@ impl WaitGroupInner {
             }
         }
 
+        RaceObjectKey::from_ptr(RaceObjectKind::WaitGroup, self).wait_all();
+        RaceObjectKey::from_ptr(RaceObjectKind::WaitGroup, self).access(RaceAccessKind::Read);
+
         drop(guard);
 
         if let Ok(joined) = self.joined.lock() {
@@ -147,6 +156,9 @@ impl TaskInner {
         if let Ok(mut guard) = self.result.lock() {
             *guard = Some(value);
         }
+
+        RaceObjectKey::from_ptr(RaceObjectKind::Task, self).publish();
+        RaceObjectKey::from_ptr(RaceObjectKind::Task, self).access(RaceAccessKind::Write);
     }
 
     pub fn wait(&self) -> Result<RuntimeValue, RuntimeError> {
@@ -161,11 +173,22 @@ impl TaskInner {
             return Ok(None);
         }
 
-        if let Ok(guard) = self.result.lock() {
-            return Ok(guard.clone());
+        let result = if let Ok(guard) = self.result.lock() {
+            guard.clone()
+        } else {
+            None
+        };
+
+        RaceObjectKey::from_ptr(RaceObjectKind::Task, self).wait_all();
+        RaceObjectKey::from_ptr(RaceObjectKind::Task, self).access(RaceAccessKind::Read);
+
+        if let (Some((context, actor)), Ok(child)) = (race::current(), self.race_actor.lock())
+            && let Some(child) = child.as_ref()
+        {
+            context.join(child, &actor);
         }
 
-        Ok(None)
+        Ok(result)
     }
 }
 
@@ -218,6 +241,7 @@ impl CondState {
                 .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
             {
+                RaceObjectKey::from_ptr(RaceObjectKind::Cond, self).lock();
                 return;
             }
 
@@ -228,7 +252,9 @@ impl CondState {
                         Err(_) => return,
                     };
                 }
+
                 self.locked.store(true, Ordering::Release);
+                RaceObjectKey::from_ptr(RaceObjectKind::Cond, self).lock();
                 return;
             }
         }
@@ -236,11 +262,17 @@ impl CondState {
 
     pub fn release(&self) {
         self.locked.store(false, Ordering::Release);
+        RaceObjectKey::from_ptr(RaceObjectKind::Cond, self).unlock();
         self.lock_cvar.notify_one();
     }
 
     pub fn try_acquire(&self) -> bool {
-        self.lock_mutex.try_lock().is_ok() && !self.locked.swap(true, Ordering::AcqRel)
+        if !(self.lock_mutex.try_lock().is_ok() && !self.locked.swap(true, Ordering::AcqRel)) {
+            return false;
+        }
+
+        RaceObjectKey::from_ptr(RaceObjectKind::Cond, self).lock();
+        true
     }
 
     pub fn is_locked(&self) -> bool {
@@ -267,15 +299,19 @@ impl CondState {
         }
 
         self.acquire();
+        RaceObjectKey::from_ptr(RaceObjectKind::Cond, self).access(RaceAccessKind::Read);
     }
 
     pub fn signal(&self) {
         self.pending.fetch_add(1, Ordering::AcqRel);
+        RaceObjectKey::from_ptr(RaceObjectKind::Cond, self).access(RaceAccessKind::Write);
         self.cvar.notify_one();
     }
 
     pub fn broadcast(&self) {
         self.epoch.fetch_add(1, Ordering::AcqRel);
+        RaceObjectKey::from_ptr(RaceObjectKind::Cond, self).publish();
+        RaceObjectKey::from_ptr(RaceObjectKind::Cond, self).access(RaceAccessKind::Write);
         self.cvar.notify_all();
     }
 }
@@ -353,6 +389,7 @@ impl MutexInner {
             }
 
             this.locked.store(true, Ordering::Release);
+            RaceObjectKey::from_ptr(RaceObjectKind::Mutex, this).lock();
         }
 
         MutexGuardInner {
@@ -373,11 +410,13 @@ impl MutexInner {
             }
 
             this.locked.store(true, Ordering::Release);
+            RaceObjectKey::from_ptr(RaceObjectKind::Mutex, this).lock();
         }
     }
 
     pub fn release(&self) {
         self.locked.store(false, Ordering::Release);
+        RaceObjectKey::from_ptr(RaceObjectKind::Mutex, self).unlock();
         self.cvar.notify_one();
     }
 
@@ -386,7 +425,12 @@ impl MutexInner {
             return false;
         }
 
-        !self.locked.swap(true, Ordering::AcqRel)
+        if self.locked.swap(true, Ordering::AcqRel) {
+            return false;
+        }
+
+        RaceObjectKey::from_ptr(RaceObjectKind::Mutex, self).lock();
+        true
     }
 
     pub fn is_locked(&self) -> bool {
@@ -400,22 +444,37 @@ impl MutexInner {
             return None;
         }
 
+        RaceObjectKey::from_ptr(RaceObjectKind::Mutex, self).lock();
         let value = self.get_clone();
         self.locked.store(false, Ordering::Release);
+        RaceObjectKey::from_ptr(RaceObjectKind::Mutex, self).unlock();
 
         Some(value)
     }
 
     fn unlock(&self) {
         self.locked.store(false, Ordering::Release);
+        RaceObjectKey::from_ptr(RaceObjectKind::Mutex, self).unlock();
         self.cvar.notify_one();
     }
 
     pub fn get_clone(&self) -> RuntimeValue {
+        RaceObjectKey::from_ptr(
+            RaceObjectKind::MutexPayload,
+            self.value.get() as *const RuntimeValue,
+        )
+        .access(RaceAccessKind::Read);
+
         unsafe { (*self.value.get()).clone() }
     }
 
     pub fn replace(&self, value: RuntimeValue) {
+        RaceObjectKey::from_ptr(
+            RaceObjectKind::MutexPayload,
+            self.value.get() as *const RuntimeValue,
+        )
+        .access(RaceAccessKind::Write);
+
         unsafe {
             let ptr = self.value.get();
             std::ptr::replace(ptr, value);
@@ -423,10 +482,22 @@ impl MutexInner {
     }
 
     pub fn get_mut_unsafe(&self) -> &'static mut RuntimeValue {
+        RaceObjectKey::from_ptr(
+            RaceObjectKind::MutexPayload,
+            self.value.get() as *const RuntimeValue,
+        )
+        .access(RaceAccessKind::Write);
+
         unsafe { &mut *self.value.get() }
     }
 
     fn set_value(&self, value: RuntimeValue) -> RuntimeValue {
+        RaceObjectKey::from_ptr(
+            RaceObjectKind::MutexPayload,
+            self.value.get() as *const RuntimeValue,
+        )
+        .access(RaceAccessKind::Write);
+
         unsafe {
             let ptr = self.value.get();
             std::ptr::replace(ptr, value)

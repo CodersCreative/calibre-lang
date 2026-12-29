@@ -1,4 +1,4 @@
-use crate::race::{clock::VectorClock, report::RaceReport};
+use crate::race::{self, clock::VectorClock, report::RaceReport};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{collections::VecDeque, fmt};
 
@@ -47,6 +47,36 @@ impl RaceObjectKey {
 
     pub(crate) fn from_ptr<T>(kind: RaceObjectKind, ptr: *const T) -> Self {
         Self::new(kind, ptr as usize)
+    }
+
+    pub(crate) fn access(self, access: RaceAccessKind) {
+        if let Some((context, actor)) = race::current() {
+            context.access(self, access, &actor);
+        }
+    }
+
+    pub(crate) fn lock(self) {
+        if let Some((context, actor)) = race::current() {
+            context.lock(self, &actor);
+        }
+    }
+
+    pub(crate) fn unlock(self) {
+        if let Some((context, actor)) = race::current() {
+            context.unlock(self, &actor);
+        }
+    }
+
+    pub(crate) fn publish(self) {
+        if let Some((context, actor)) = race::current() {
+            context.publish(self, &actor);
+        }
+    }
+
+    pub(crate) fn wait_all(self) {
+        if let Some((context, actor)) = race::current() {
+            context.wait_all(self, &actor);
+        }
     }
 }
 

@@ -8,6 +8,7 @@ use crate::{
             resolve_list, resolve_mutex, resolve_waitgroup,
         },
     },
+    race::{self, RaceAccessKind, RaceObjectKey, RaceObjectKind},
     value::{
         RuntimeValue, ValueSlot,
         spawn::{ChannelInner, CondState, MutexInner, WaitGroupInner},
@@ -19,6 +20,43 @@ use std::{
     sync::{Arc, Condvar, Mutex, atomic::Ordering},
     time::Duration,
 };
+
+fn channel_key(ch: &Gc<ChannelInner>) -> RaceObjectKey {
+    RaceObjectKey::from_ptr(RaceObjectKind::Channel, Gc::as_ptr(ch))
+}
+
+fn race_channel_send(ch: &Gc<ChannelInner>) {
+    if let Some((context, actor)) = race::current() {
+        let key = channel_key(ch);
+
+        context.channel_send(key, &actor);
+        context.access(key, RaceAccessKind::Write, &actor);
+    }
+}
+
+fn race_channel_recv(ch: &Gc<ChannelInner>) {
+    if let Some((context, actor)) = race::current() {
+        let key = channel_key(ch);
+
+        context.channel_recv(key, &actor);
+        context.access(key, RaceAccessKind::Write, &actor);
+    }
+}
+
+fn race_channel_close(ch: &Gc<ChannelInner>) {
+    if let Some((context, actor)) = race::current() {
+        let key = channel_key(ch);
+
+        context.channel_close(key, &actor);
+        context.access(key, RaceAccessKind::Write, &actor);
+    }
+}
+
+fn race_channel_read(ch: &Gc<ChannelInner>) {
+    if let Some((context, actor)) = race::current() {
+        context.access(channel_key(ch), RaceAccessKind::Read, &actor);
+    }
+}
 
 static SELECT_LOCK: Mutex<()> = Mutex::new(());
 static SELECT_CVAR: Condvar = Condvar::new();
@@ -126,6 +164,7 @@ impl NativeFunction for ChannelSend {
         }
 
         queue.push_back(value);
+        race_channel_send(&ch);
         ch.cvar.notify_one();
         notify_select_waiters();
 
@@ -154,10 +193,12 @@ impl NativeFunction for ChannelGet {
 
         loop {
             if let Some(value) = guard.pop_front() {
+                race_channel_recv(&ch);
                 return Ok(RuntimeValue::Option(Some(ValueSlot::new(value))));
             }
 
             if ch.closed.load(Ordering::Acquire) {
+                race_channel_recv(&ch);
                 return Ok(RuntimeValue::Option(None));
             }
 
@@ -166,6 +207,7 @@ impl NativeFunction for ChannelGet {
                 .wait_timeout(guard, Duration::from_millis(timeout.cast_unsigned() as u64))
             {
                 if result.1.timed_out() {
+                    race_channel_recv(&ch);
                     return Ok(RuntimeValue::Option(None));
                 }
 
@@ -190,6 +232,7 @@ impl NativeFunction for ChannelClose {
         let ch = resolve_channel(env, pop_or_null(&mut args))?;
 
         ch.closed.store(true, Ordering::Release);
+        race_channel_close(&ch);
         ch.cvar.notify_all();
         notify_select_waiters();
         Ok(RuntimeValue::Null)
@@ -213,6 +256,7 @@ impl NativeFunction for ChannelClosed {
         }
 
         let empty = ch.queue.lock().is_ok_and(|x| x.is_empty());
+        race_channel_read(&ch);
 
         Ok(RuntimeValue::Bool(empty))
     }

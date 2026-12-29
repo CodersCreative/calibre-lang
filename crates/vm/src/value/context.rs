@@ -1,5 +1,6 @@
 use crate::{
     native::utils::now_unix_ms,
+    race::{self, RaceAccessKind, RaceObjectKey, RaceObjectKind},
     value::{RuntimeValue, host_wrap, spawn::ChannelInner},
 };
 use dumpster::sync::Gc;
@@ -108,6 +109,16 @@ impl ContextState {
         self.done.closed.store(true, Ordering::Release);
         self.done.cvar.notify_all();
 
+        if let Some((context, actor)) = race::current() {
+            let done_key = RaceObjectKey::from_ptr(RaceObjectKind::Channel, Gc::as_ptr(&self.done));
+
+            context.channel_send(done_key, &actor);
+            context.channel_close(done_key, &actor);
+            context.access(done_key, RaceAccessKind::Write, &actor);
+
+            RaceObjectKey::from_ptr(RaceObjectKind::Context, self).access(RaceAccessKind::Write);
+        }
+
         let children = self
             .children
             .lock()
@@ -130,12 +141,16 @@ impl ContextState {
     }
 
     pub fn set_value(&self, key: String, value: RuntimeValue) {
+        RaceObjectKey::from_ptr(RaceObjectKind::Context, self).access(RaceAccessKind::Write);
+
         if let Ok(mut values) = self.values.lock() {
             values.insert(key, value);
         }
     }
 
     pub fn value(&self, key: &str) -> Option<RuntimeValue> {
+        RaceObjectKey::from_ptr(RaceObjectKind::Context, self).access(RaceAccessKind::Read);
+
         if let Ok(values) = self.values.lock()
             && let Some(value) = values.get(key)
         {
