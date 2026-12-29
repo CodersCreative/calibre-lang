@@ -32,7 +32,6 @@ calibre-runtime = { path="./crates/runtime" }
 calibre-frontend = { path="./crates/frontend" }
 calibre-backend = { path="./crates/backend" }
 calibre-std = { path="./crates/std" }
-calibre-fmt = { path = "./fmt" }
 
 # Other common packages
 fastrand = "2"

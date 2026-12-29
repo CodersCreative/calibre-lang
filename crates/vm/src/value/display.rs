@@ -11,7 +11,7 @@ impl RuntimeValue {
             Self::Byte(x) => format!("{}", x),
             Self::Ptr(x) => format!("{:x}", x),
             Self::Int(x) => format!("{}", x),
-            Self::Ref(_) | Self::RegRef { .. } => match vm.resolve_value_ref(self) {
+            Self::Ref(_) => match vm.resolve_value_ref(self) {
                 Ok(SlotOrRuntimeValue::Owned(x)) => x.display(vm),
                 Ok(SlotOrRuntimeValue::Value(x)) => x.display(vm),
                 Ok(SlotOrRuntimeValue::Slot(x)) => x.get().display(vm),
@@ -131,7 +131,6 @@ impl Display for RuntimeValue {
             Self::Enum(x, y, _) => write!(f, "{}[{}]", x.name(), y),
             Self::Range(from, to) => write!(f, "{}..{}", from, to),
             Self::Ref(x) => write!(f, "ref -> {}", x),
-            Self::RegRef { frame, reg } => write!(f, "regref -> {}:{}", frame, reg),
             Self::GcRef(x) => write!(f, "{}", x.get()),
             Self::Bool(x) => write!(f, "{}", if *x { "true" } else { "false" }),
             Self::Aggregate(x, data) => {

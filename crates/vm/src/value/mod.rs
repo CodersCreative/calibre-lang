@@ -10,7 +10,7 @@ use crate::{
     },
 };
 use astro_float::{BigFloat, Consts, RoundingMode};
-use calibre_bytecode::{Reg, VMLiteral, VMMemberInfo, VMTypeInfo, VMTypeKind};
+use calibre_bytecode::{VMLiteral, VMMemberInfo, VMTypeInfo, VMTypeKind};
 use calibre_lir::{TypeImplKey, TypeKey, VariableKey, ast::BlockId};
 use calibre_parser::ast::{
     ObjectMap,
@@ -76,6 +76,57 @@ impl ValueSlot {
     #[inline]
     pub fn is_dead(&self) -> bool {
         Gc::is_dead(&self.0)
+    }
+
+    #[inline]
+    pub(crate) fn ptr_eq(&self, other: &Self) -> bool {
+        Gc::ptr_eq(&self.0, &other.0)
+    }
+
+    pub(crate) fn chain_contains(&self, target: &Self) -> bool {
+        let mut current = self.clone();
+
+        for _ in 0..MAX_REF_DEPTH {
+            let next = {
+                let inner = current.get();
+                match &*inner {
+                    RuntimeValue::GcRef(next) => next.clone(),
+                    _ => return false,
+                }
+            };
+
+            if next.ptr_eq(target) {
+                return true;
+            }
+
+            current = next;
+        }
+
+        false
+    }
+
+    pub(crate) fn get_innermost(&self) -> RuntimeValue {
+        let mut current = self.clone();
+
+        for _ in 0..MAX_REF_DEPTH {
+            let step = {
+                let inner = current.get();
+                match &*inner {
+                    RuntimeValue::GcRef(next) => {
+                        if next.ptr_eq(&current) {
+                            return RuntimeValue::Null;
+                        }
+
+                        next.clone()
+                    }
+                    _ => return (*inner).clone(),
+                }
+            };
+
+            current = step;
+        }
+
+        RuntimeValue::Null
     }
 
     pub fn to_json(&self, env: &VM) -> Result<JsonValue, RuntimeError> {
@@ -286,6 +337,8 @@ where
     Gc::new(Mutex::new(boxed))
 }
 
+pub(crate) const MAX_REF_DEPTH: usize = 64;
+
 #[derive(Clone, Debug)]
 pub enum SlotOrRuntimeValue<'a> {
     Slot(ValueSlot),
@@ -338,10 +391,6 @@ pub enum RuntimeValue {
     Enum(TypeKey, usize, Option<ValueSlot>),
     Ref(VariableKey),
     GcRef(ValueSlot),
-    RegRef {
-        frame: u64,
-        reg: Reg,
-    },
     List(GcVec),
     Option(Option<ValueSlot>),
     Result(Result<ValueSlot, ValueSlot>),
@@ -510,10 +559,7 @@ impl RuntimeValue {
     pub fn is_ref_like(&self) -> bool {
         matches!(
             self,
-            RuntimeValue::Ref(_)
-                | RuntimeValue::RegRef { .. }
-                | RuntimeValue::MutexGuard(_)
-                | RuntimeValue::GcRef(_)
+            RuntimeValue::Ref(_) | RuntimeValue::MutexGuard(_) | RuntimeValue::GcRef(_)
         )
     }
 

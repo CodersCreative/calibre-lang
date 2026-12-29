@@ -210,9 +210,8 @@ impl VM {
 
     #[instrument(skip_all)]
     pub(crate) fn capture_values(
-        &self,
+        &mut self,
         captures: &[VMFunctionCapture],
-        seen: &mut FxHashSet<VariableKey>,
     ) -> Vec<(VariableKey, RuntimeValue)> {
         if captures.is_empty() {
             return Vec::new();
@@ -229,15 +228,15 @@ impl VM {
 
             let value = if capture.mutable {
                 match self.resolve_binding(name) {
-                    Some(Binding::FrameVar { frame, reg }) => {
-                        self.pin_frame(frame);
-                        RuntimeValue::RegRef { frame, reg }
-                    }
+                    Some(Binding::FrameVar { frame, reg }) => self
+                        .frame_slot_pos(frame, reg)
+                        .map(|pos| RuntimeValue::GcRef(self.ensure_slot_backed(pos)))
+                        .unwrap_or(RuntimeValue::Null),
                     Some(Binding::Var(key)) => RuntimeValue::Ref(key),
-                    _ => self.capture_value(name, seen),
+                    _ => self.capture_value(name),
                 }
             } else {
-                self.capture_value(name, seen)
+                self.capture_value(name)
             };
 
             out.push((name.clone(), value));
@@ -247,25 +246,9 @@ impl VM {
     }
 
     pub(crate) fn make_runtime_function(&self, func: &VMFunction) -> RuntimeValue {
-        let mut seen = FxHashSet::default();
-        self.make_runtime_function_inner(func, &mut seen)
-    }
-
-    pub(crate) fn make_runtime_function_inner(
-        &self,
-        func: &VMFunction,
-        seen: &mut FxHashSet<VariableKey>,
-    ) -> RuntimeValue {
-        if !seen.insert(func.name.clone()) || func.captures.is_empty() {
-            return RuntimeValue::Function {
-                name: func.name.clone(),
-                captures: Gc::new(Captures(Vec::new())),
-            };
-        }
-
         RuntimeValue::Function {
             name: func.name.clone(),
-            captures: Gc::new(Captures(self.capture_values(&func.captures, seen))),
+            captures: Gc::new(Captures(Vec::new())),
         }
     }
 

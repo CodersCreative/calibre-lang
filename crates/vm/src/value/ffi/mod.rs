@@ -22,7 +22,6 @@ pub struct ExternFunction {
 
 // TODO Rework ffi handling
 #[derive(Debug)]
-#[allow(unused)]
 pub(crate) enum FfiArg {
     U8(u8),
     I8(i8),

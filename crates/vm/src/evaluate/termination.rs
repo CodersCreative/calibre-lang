@@ -33,7 +33,7 @@ impl VMEvaluation for VMBranch {
         _ip: u32,
         _prev_block: Option<BlockId>,
     ) -> Result<TerminateValue, RuntimeError> {
-        let is_true = match vm.get_reg_value(self.cond).clone() {
+        let is_true = match vm.resolve_value_from_ref(vm.get_reg_value(self.cond))? {
             RuntimeValue::Bool(x) => x,
             other => {
                 return Err(RuntimeError::ExpectedBoolFound {

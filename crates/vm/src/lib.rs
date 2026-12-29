@@ -4,7 +4,8 @@ use crate::{
     native::NativeFunction,
     profiler::CallTreeProfiler,
     value::{
-        Captures, GcMap, RuntimeValue, SlotOrRuntimeValue, SlotOrRuntimeValueMut,
+        Captures, GcMap, MAX_REF_DEPTH, RuntimeValue, SlotOrRuntimeValue, SlotOrRuntimeValueMut,
+        ValueSlot,
         hashable::HashKey,
         spawn::{TaskInner, WaitGroupInner},
     },
@@ -16,12 +17,9 @@ use calibre_lir::{VariableKey, ast::BlockId};
 use calibre_parser::ast::types::{ParserDataType, ParserInnerType};
 use dumpster::sync::Gc;
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::{
-    cell::RefCell,
-    sync::{
-        OnceLock,
-        atomic::{AtomicBool, Ordering},
-    },
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicBool, Ordering},
 };
 use std::{fmt::Debug, path::Path, sync::Arc};
 use tracing::instrument;
@@ -80,8 +78,6 @@ pub struct VM {
     reg_top: usize,
     pub frames: Vec<VMFrame>,
     frame_pool: Vec<VMFrame>,
-    frame_locations: FxHashMap<u64, (usize, usize)>,
-    pinned_frames: RefCell<FxHashSet<u64>>,
     next_frame_id: u64,
     caches: VMCaches,
     gc: VMGC,
@@ -113,8 +109,6 @@ impl Clone for VM {
             reg_top: self.reg_top,
             frames: self.frames.clone(),
             frame_pool: self.frame_pool.clone(),
-            frame_locations: self.frame_locations.clone(),
-            pinned_frames: RefCell::new(self.pinned_frames.borrow().clone()),
             next_frame_id: self.next_frame_id,
             caches: self.caches.clone(),
             gc: self.gc.clone(),
@@ -196,8 +190,6 @@ impl VM {
             reg_top: 0,
             frames: vec![VMFrame::default()],
             frame_pool: Vec::with_capacity(256),
-            frame_locations: FxHashMap::default(),
-            pinned_frames: RefCell::new(FxHashSet::default()),
             next_frame_id: 1,
             caches: VMCaches {
                 ..VMCaches::default()
@@ -368,7 +360,6 @@ impl VM {
 
         let id = self.next_frame_id;
         self.next_frame_id = self.next_frame_id.wrapping_add(1);
-        self.frame_locations.insert(id, (start, reg_count));
 
         if let Some(mut frame) = self.frame_pool.pop() {
             frame.id = id;
@@ -400,21 +391,26 @@ impl VM {
                 debug_loc: None,
             });
         }
+
+        let mut_slots = self.frames.last().map(|frame| Arc::clone(&frame.mut_slots));
+
+        if let Some(mut_slots) = mut_slots {
+            for reg in mut_slots.iter() {
+                self.ensure_slot_backed(start + *reg as usize);
+            }
+        }
     }
 
     fn pop_frame(&mut self) {
         if let Some(mut frame) = self.frames.pop() {
-            if !self.pinned_frames.borrow().contains(&frame.id) {
-                let start = frame.reg_start;
-                let end = self.reg_top.min(self.reg_arena.len()).max(start);
+            let start = frame.reg_start;
+            let end = self.reg_top.min(self.reg_arena.len()).max(start);
 
-                for slot in &mut self.reg_arena[start..end] {
-                    *slot = RuntimeValue::Null;
-                }
-
-                self.reg_top = start;
-                self.frame_locations.remove(&frame.id);
+            for slot in &mut self.reg_arena[start..end] {
+                *slot = RuntimeValue::Null;
             }
+
+            self.reg_top = start;
 
             if let Some(profiler) = &self.profiler
                 && let Some(call_id) = frame.profiler_call_id
@@ -428,17 +424,26 @@ impl VM {
     }
 
     #[inline]
-    fn resolve_frame_slot(&self, frame: u64, reg: Reg) -> Option<usize> {
-        let &(start, count) = self.frame_locations.get(&frame)?;
+    pub(crate) fn frame_slot_pos(&self, frame: u64, reg: Reg) -> Option<usize> {
+        let frame = self.frames.iter().find(|f| f.id == frame)?;
         let idx = reg as usize;
-        (idx < count).then_some(start + idx)
+        (idx < frame.reg_count).then_some(frame.reg_start + idx)
     }
 
     #[inline]
-    pub(crate) fn pin_frame(&self, frame: u64) {
-        if let Ok(mut pinned) = self.pinned_frames.try_borrow_mut() {
-            pinned.insert(frame);
+    pub(crate) fn ensure_slot_backed(&mut self, pos: usize) -> ValueSlot {
+        if pos >= self.reg_arena.len() {
+            self.reg_arena.resize(pos + 1, RuntimeValue::Null);
         }
+
+        if let RuntimeValue::GcRef(slot) = &self.reg_arena[pos] {
+            return slot.clone();
+        }
+
+        let current = std::mem::replace(&mut self.reg_arena[pos], RuntimeValue::Null);
+        let slot = ValueSlot::new(current);
+        self.reg_arena[pos] = RuntimeValue::GcRef(slot.clone());
+        slot
     }
 
     fn current_frame_mut(&mut self) -> &mut VMFrame {
@@ -462,7 +467,6 @@ impl VM {
 
     #[inline(always)]
     #[instrument(skip_all)]
-    #[allow(unused)]
     pub(crate) fn take_reg_value(&mut self, reg: Reg) -> RuntimeValue {
         let frame = self.current_frame_mut();
         let idx = reg as usize;
@@ -517,7 +521,6 @@ impl VM {
     }
 
     #[inline(always)]
-    #[allow(unused)]
     pub(crate) fn take_reg_value_in_frame(&mut self, frame_idx: usize, reg: Reg) -> RuntimeValue {
         if let Some(frame) = self.frames.get(frame_idx)
             && (reg as usize) < frame.reg_count
@@ -567,7 +570,25 @@ impl VM {
 
         let pos = start + idx;
 
-        std::mem::replace(&mut self.reg_arena[pos], value)
+        match &mut self.reg_arena[pos] {
+            RuntimeValue::GcRef(slot) => {
+                let value = match &value {
+                    RuntimeValue::GcRef(other)
+                        if other.chain_contains(slot) && !other.ptr_eq(slot) =>
+                    {
+                        other.get_innermost()
+                    }
+                    _ => value,
+                };
+
+                if matches!(&value, RuntimeValue::GcRef(other) if slot.ptr_eq(other)) {
+                    slot.get().clone()
+                } else {
+                    slot.replace(value)
+                }
+            }
+            cell => std::mem::replace(cell, value),
+        }
     }
 
     #[inline]
@@ -596,12 +617,17 @@ impl VM {
     // Create a version of this that returns a &mut RuntimeValue
     #[inline]
     pub(crate) fn resolve_value(&self, value: RuntimeValue) -> Result<RuntimeValue, RuntimeError> {
-        match value {
-            value if value.is_ref_like() => {
-                self.resolve_value(self.resolve_value_ref(&value).map(RuntimeValue::from)?)
+        let mut value = value;
+
+        for _ in 0..MAX_REF_DEPTH {
+            if !value.is_ref_like() {
+                return Ok(value);
             }
-            other => Ok(other),
+
+            value = self.resolve_value_ref(&value).map(RuntimeValue::from)?;
         }
+
+        Err(RuntimeError::DanglingRef(String::from("<ref-depth-limit>")))
     }
 
     #[inline]
@@ -627,12 +653,6 @@ impl VM {
                     Err(RuntimeError::DanglingRef(name.to_string()))
                 }
             }
-            RuntimeValue::RegRef { frame, reg } => self
-                .resolve_frame_slot(*frame, *reg)
-                .map(|pos| self.reg_arena[pos].clone())
-                .ok_or_else(|| {
-                    RuntimeError::DanglingRef(format!("regref-dead({}:{})", frame, reg))
-                }),
             RuntimeValue::MutexGuard(guard) => Ok(guard.get_clone()),
             RuntimeValue::GcRef(x) => Ok(x.get().clone()),
             other => Ok(other.clone()),
@@ -658,9 +678,8 @@ impl VM {
     ) -> Result<SlotOrRuntimeValue<'a>, RuntimeError> {
         let mut owned: Option<SlotOrRuntimeValue<'a>> = None;
         let mut seen_refs = FxHashSet::default();
-        let mut seen_reg_refs: FxHashSet<(u64, u16)> = FxHashSet::default();
 
-        for _ in 0..64 {
+        for _ in 0..MAX_REF_DEPTH {
             let (current, from_owned) = match &owned {
                 Some(v) => (v.clone(), true),
                 None => (SlotOrRuntimeValue::Value(value), false),
@@ -686,23 +705,6 @@ impl VM {
 
                     owned = Some(v);
                 }
-                SlotOrRuntimeValue::Value(RuntimeValue::RegRef { frame, reg }) => {
-                    if !seen_reg_refs.insert((*frame, *reg)) {
-                        return Err(RuntimeError::DanglingRef(format!(
-                            "regref-cycle({}:{})",
-                            frame, reg
-                        )));
-                    }
-
-                    let Some(pos) = self.resolve_frame_slot(*frame, *reg) else {
-                        return Err(RuntimeError::DanglingRef(format!(
-                            "regref-dead({}:{})",
-                            frame, reg
-                        )));
-                    };
-
-                    owned = Some(SlotOrRuntimeValue::Value(&self.reg_arena[pos]));
-                }
                 SlotOrRuntimeValue::Value(RuntimeValue::MutexGuard(guard)) => {
                     // This can be VERY VERY BAD and cause a race condition
                     owned = Some(SlotOrRuntimeValue::Value(guard.get_mut_unsafe()));
@@ -710,13 +712,26 @@ impl VM {
                 SlotOrRuntimeValue::Value(RuntimeValue::GcRef(x)) => {
                     owned = Some(SlotOrRuntimeValue::Slot(x.clone()));
                 }
+                SlotOrRuntimeValue::Owned(v) if v.is_ref_like() => {
+                    owned = Some(SlotOrRuntimeValue::Owned(self.resolve_value_shallow(&v)?));
+                }
                 _ => {
+                    if let SlotOrRuntimeValue::Slot(slot) = &current {
+                        let inner = slot.get();
+
+                        if inner.is_ref_like() {
+                            owned = Some(SlotOrRuntimeValue::Owned((*inner).clone()));
+                            continue;
+                        }
+                    }
+
                     if from_owned {
                         if let Some(value) = owned.take() {
                             return Ok(value);
                         }
                         return Err(RuntimeError::DanglingRef(String::from("<owned-missing>")));
                     }
+
                     return Ok(current);
                 }
             }
@@ -767,47 +782,77 @@ impl VM {
         }
     }
 
+    #[inline]
+    fn resolve_mut_named_ref(
+        &mut self,
+        pointer: &VariableKey,
+    ) -> Option<SlotOrRuntimeValueMut<'_>> {
+        if self.variables.contains_key(pointer) {
+            let value = self.variables.get_mut(pointer)?;
+            return Some(SlotOrRuntimeValueMut::Value(value));
+        }
+
+        let func = self.get_function_ref(pointer).cloned()?;
+        Some(SlotOrRuntimeValueMut::Owned(
+            self.make_runtime_function(&func),
+        ))
+    }
+
     #[instrument(skip_all)]
     pub(crate) fn resolve_value_mut<'a>(
         &'a mut self,
         value: &'a mut RuntimeValue,
     ) -> Option<SlotOrRuntimeValueMut<'a>> {
-        match value {
-            RuntimeValue::Ref(pointer) => {
-                if self.variables.contains_key(pointer) {
-                    let value = self.variables.get_mut(pointer)?;
-                    return Some(SlotOrRuntimeValueMut::Value(value));
+        let RuntimeValue::GcRef(slot) = value else {
+            return match value {
+                RuntimeValue::Ref(pointer) => self.resolve_mut_named_ref(pointer),
+                RuntimeValue::MutexGuard(guard) => {
+                    Some(SlotOrRuntimeValueMut::Value(guard.get_mut_unsafe()))
                 }
+                other => Some(SlotOrRuntimeValueMut::Value(other)),
+            };
+        };
 
-                let func = self.get_function_ref(pointer).cloned()?;
-                Some(SlotOrRuntimeValueMut::Owned(
-                    self.make_runtime_function(&func),
-                ))
+        let mut slot = slot.clone();
+
+        for _ in 0..MAX_REF_DEPTH {
+            enum Step {
+                Next(ValueSlot),
+                Named(VariableKey),
+                Done,
             }
-            RuntimeValue::RegRef { frame, reg } => {
-                let pos = self.resolve_frame_slot(*frame, *reg)?;
-                Some(SlotOrRuntimeValueMut::Value(&mut self.reg_arena[pos]))
+
+            let step = {
+                let inner = slot.get();
+                match &*inner {
+                    RuntimeValue::GcRef(next) => Step::Next(next.clone()),
+                    RuntimeValue::Ref(pointer) => Step::Named(pointer.clone()),
+                    _ => Step::Done,
+                }
+            };
+
+            match step {
+                Step::Next(next) => slot = next,
+                Step::Named(pointer) => {
+                    return self.resolve_mut_named_ref(&pointer);
+                }
+                Step::Done => return Some(SlotOrRuntimeValueMut::Slot(slot)),
             }
-            RuntimeValue::MutexGuard(guard) => {
-                Some(SlotOrRuntimeValueMut::Value(guard.get_mut_unsafe()))
-            }
-            RuntimeValue::GcRef(x) => Some(SlotOrRuntimeValueMut::Slot(x.clone())),
-            other => Some(SlotOrRuntimeValueMut::Value(other)),
         }
+
+        None
     }
 
     fn drop_runtime_value(&mut self, value: RuntimeValue) {
         let mut seen: FxHashSet<VariableKey> = FxHashSet::default();
-        let mut seen_regs: FxHashSet<(u64, u16)> = FxHashSet::default();
 
-        self.drop_runtime_value_inner_ref(&value, &mut seen, &mut seen_regs);
+        self.drop_runtime_value_inner_ref(&value, &mut seen);
     }
 
     fn drop_runtime_value_inner_ref(
         &mut self,
         value: &RuntimeValue,
         seen: &mut FxHashSet<VariableKey>,
-        seen_regs: &mut FxHashSet<(u64, u16)>,
     ) {
         match value {
             RuntimeValue::Ref(name) => {
@@ -816,55 +861,43 @@ impl VM {
                 }
 
                 if let Some(inner) = self.variables.remove(name) {
-                    self.drop_runtime_value_inner_ref(&inner, seen, seen_regs);
-                }
-            }
-            RuntimeValue::RegRef { frame, reg } => {
-                let key = (*frame, *reg);
-
-                if !seen_regs.insert(key) {
-                    return;
-                }
-
-                if let Some(pos) = self.resolve_frame_slot(*frame, *reg) {
-                    let inner = std::mem::replace(&mut self.reg_arena[pos], RuntimeValue::Null);
-                    self.drop_runtime_value_inner_ref(&inner, seen, seen_regs);
+                    self.drop_runtime_value_inner_ref(&inner, seen);
                 }
             }
             RuntimeValue::List(list) => {
                 for item in list.0.iter() {
-                    self.drop_runtime_value_inner_ref(&item.get(), seen, seen_regs);
+                    self.drop_runtime_value_inner_ref(&item.get(), seen);
                 }
             }
             RuntimeValue::Aggregate(_, data) => {
                 for (_, value) in data.as_ref().0.0.iter() {
-                    self.drop_runtime_value_inner_ref(&value.get(), seen, seen_regs);
+                    self.drop_runtime_value_inner_ref(&value.get(), seen);
                 }
             }
             RuntimeValue::HashMap(map) => {
                 if let Ok(map) = map.map.lock() {
                     for value in map.values() {
-                        self.drop_runtime_value_inner_ref(&value.get(), seen, seen_regs);
+                        self.drop_runtime_value_inner_ref(&value.get(), seen);
                     }
                 }
             }
             RuntimeValue::HashSet(_) => {}
             RuntimeValue::Option(Some(x)) => {
-                self.drop_runtime_value_inner_ref(&x.get(), seen, seen_regs);
+                self.drop_runtime_value_inner_ref(&x.get(), seen);
             }
             RuntimeValue::Result(Ok(x)) => {
-                self.drop_runtime_value_inner_ref(&x.get(), seen, seen_regs);
+                self.drop_runtime_value_inner_ref(&x.get(), seen);
             }
             RuntimeValue::Result(Err(x)) => {
-                self.drop_runtime_value_inner_ref(&x.get(), seen, seen_regs);
+                self.drop_runtime_value_inner_ref(&x.get(), seen);
             }
             RuntimeValue::Enum(_, _, Some(x)) => {
-                self.drop_runtime_value_inner_ref(&x.get(), seen, seen_regs);
+                self.drop_runtime_value_inner_ref(&x.get(), seen);
             }
             RuntimeValue::Channel(ch) => {
                 if let Ok(mut queue) = ch.queue.try_lock() {
                     while let Some(item) = queue.pop_front() {
-                        self.drop_runtime_value_inner_ref(&item, seen, seen_regs);
+                        self.drop_runtime_value_inner_ref(&item, seen);
                     }
                 }
             }

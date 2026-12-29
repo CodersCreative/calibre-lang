@@ -41,7 +41,7 @@ impl VM {
 
         for (key, value) in captures {
             if let Some(reg) = self.current_var_slot(key) {
-                if matches!(value, RuntimeValue::RegRef { .. } | RuntimeValue::Ref(_))
+                if matches!(value, RuntimeValue::Ref(_) | RuntimeValue::GcRef(_))
                     && func_captures.iter().any(|c| c.mutable && c.name == *key)
                     && let Some(frame) = self.frames.last_mut()
                 {
@@ -86,25 +86,6 @@ impl VM {
     #[inline(always)]
     fn call_arg_from_frame_reg(&self, frame: usize, reg: u16) -> RuntimeValue {
         match self.get_reg_value_in_frame(frame, reg) {
-            RuntimeValue::RegRef { frame, reg } => {
-                if let Ok(resolved) = self.resolve_value(RuntimeValue::RegRef {
-                    frame: *frame,
-                    reg: *reg,
-                }) {
-                    match resolved {
-                        value if value.should_pass_by_reg_ref() => RuntimeValue::RegRef {
-                            frame: *frame,
-                            reg: *reg,
-                        },
-                        other => other,
-                    }
-                } else {
-                    RuntimeValue::RegRef {
-                        frame: *frame,
-                        reg: *reg,
-                    }
-                }
-            }
             RuntimeValue::Ref(name) => {
                 if let Ok(resolved) = self.resolve_value(RuntimeValue::Ref(name.clone())) {
                     if resolved.should_pass_by_reg_ref() {
@@ -239,17 +220,33 @@ impl VM {
         value: RuntimeValue,
     ) -> Option<RuntimeValue> {
         match target {
-            RuntimeValue::RegRef { frame, reg } => {
-                let pos = self.resolve_frame_slot(*frame, *reg)?;
-                let current = self.reg_arena[pos].clone();
-                if matches!(current, RuntimeValue::RegRef { .. } | RuntimeValue::Ref(_)) {
-                    self.write_alias_target(&current, value)
-                } else {
-                    Some(std::mem::replace(&mut self.reg_arena[pos], value))
+            RuntimeValue::Ref(name) => self.variables.insert(name.clone(), value),
+            RuntimeValue::GcRef(x) => {
+                let inner = {
+                    let guard = x.get();
+                    guard.is_ref_like().then(|| (*guard).clone())
+                };
+
+                match inner {
+                    Some(inner) => self.write_alias_target(&inner, value),
+                    None => {
+                        let value = match &value {
+                            RuntimeValue::GcRef(other)
+                                if other.chain_contains(x) && !other.ptr_eq(x) =>
+                            {
+                                other.get_innermost()
+                            }
+                            _ => value,
+                        };
+
+                        if matches!(&value, RuntimeValue::GcRef(other) if x.ptr_eq(other)) {
+                            Some(x.get().clone())
+                        } else {
+                            Some(x.replace(value))
+                        }
+                    }
                 }
             }
-            RuntimeValue::Ref(name) => self.variables.insert(name.clone(), value),
-            RuntimeValue::GcRef(x) => Some(x.replace(value)),
             _ => None,
         }
     }

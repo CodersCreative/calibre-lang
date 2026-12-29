@@ -25,7 +25,6 @@ impl VMEvaluation for VMRef {
     ) -> Result<TerminateValue, RuntimeError> {
         let out = match vm.get_reg_value(self.value).clone() {
             RuntimeValue::Ref(name) => RuntimeValue::Ref(name),
-            RuntimeValue::RegRef { frame, reg } => RuntimeValue::RegRef { frame, reg },
             RuntimeValue::GcRef(x) => RuntimeValue::GcRef(x),
             other => RuntimeValue::GcRef(ValueSlot::new(other)),
         };
@@ -87,22 +86,14 @@ impl VMEvaluation for VMSetRef {
                     let _ = vm.set_reg_value(self.dst, old);
                 }
             }
-            RuntimeValue::RegRef { frame, reg } => {
-                let old = vm
-                    .resolve_frame_slot(frame, reg)
-                    .map(|pos| std::mem::replace(&mut vm.reg_arena[pos], value));
-
-                if let Some(old) = old {
-                    let _ = vm.set_reg_value(self.dst, old);
-                }
-            }
             RuntimeValue::MutexGuard(guard) => {
                 let old = guard.set_value(value);
                 let _ = vm.set_reg_value(self.dst, old);
             }
-            RuntimeValue::GcRef(x) => {
-                let old = x.replace(value);
-                let _ = vm.set_reg_value(self.dst, old);
+            RuntimeValue::GcRef(_) => {
+                if let Some(old) = vm.write_alias_target(&target, value) {
+                    let _ = vm.set_reg_value(self.dst, old);
+                }
             }
             RuntimeValue::Option(Some(x)) => {
                 let old = x.replace(value);

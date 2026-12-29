@@ -22,14 +22,10 @@ impl VM {
         }
     }
 
-    pub(crate) fn capture_value(
-        &self,
-        name: &VariableKey,
-        seen: &mut FxHashSet<VariableKey>,
-    ) -> RuntimeValue {
+    pub(crate) fn capture_value(&self, name: &VariableKey) -> RuntimeValue {
         match self.resolve_binding(name) {
             Some(Binding::FrameVar { frame, reg }) => self
-                .resolve_frame_slot(frame, reg)
+                .frame_slot_pos(frame, reg)
                 .map(|pos| self.reg_arena[pos].clone())
                 .unwrap_or(RuntimeValue::Null),
             Some(Binding::Var(key)) => self
@@ -41,7 +37,7 @@ impl VM {
                 .registry
                 .functions
                 .get(&func)
-                .map(|f| self.make_runtime_function_inner(f, seen))
+                .map(|f| self.make_runtime_function(f))
                 .unwrap_or_else(|| RuntimeValue::Null),
             None => RuntimeValue::natives()
                 .get(name.name().as_str())
@@ -55,7 +51,6 @@ impl VM {
             return Self::empty_captures();
         }
 
-        let mut seen = FxHashSet::default();
         let mut names = FxHashSet::default();
         let mut refreshed = Vec::with_capacity(captures.len());
 
@@ -64,14 +59,14 @@ impl VM {
                 continue;
             }
 
-            if matches!(old_value, RuntimeValue::RegRef { .. })
+            if matches!(old_value, RuntimeValue::GcRef(_))
                 || matches!(old_value, RuntimeValue::Ref(target) if target == name)
             {
                 refreshed.push((name.clone(), old_value.clone()));
                 continue;
             }
 
-            let value = self.capture_value(name, &mut seen);
+            let value = self.capture_value(name);
             refreshed.push((
                 name.clone(),
                 if value.is_null() && !old_value.is_null() {
@@ -255,8 +250,7 @@ impl VM {
 
         let prev_vars = if state.block.is_none() {
             let captures = if captures.is_empty() && !function.captures.is_empty() {
-                let mut seen = FxHashSet::default();
-                Gc::new(Captures(self.capture_values(&function.captures, &mut seen)))
+                Gc::new(Captures(self.capture_values(&function.captures)))
             } else {
                 captures
             };
@@ -381,16 +375,6 @@ impl VM {
 
         if function.returns_value && !returned && get_result {
             result = self.get_reg_value(function.ret_reg).clone();
-        }
-
-        let current_frame = self.frames.len().saturating_sub(1) as u64;
-        if let RuntimeValue::RegRef { frame, reg } = result
-            && frame == current_frame
-        {
-            result = self
-                .resolve_frame_slot(frame, reg)
-                .map(|pos| self.reg_arena[pos].clone())
-                .unwrap_or(RuntimeValue::Null);
         }
 
         self.pop_frame();

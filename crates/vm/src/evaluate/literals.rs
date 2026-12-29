@@ -11,7 +11,6 @@ use calibre_bytecode::{
 use calibre_lir::ast::BlockId;
 use calibre_parser::ast::ObjectMap;
 use dumpster::sync::Gc;
-use rustc_hash::FxHashSet;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 use tracing::instrument;
@@ -33,8 +32,7 @@ impl VMEvaluation for VMLoadLiteral {
 
         match lit {
             VMLiteral::Closure { label, captures } => {
-                let mut seen = FxHashSet::default();
-                let caps = vm.capture_values(&captures, &mut seen);
+                let caps = vm.capture_values(&captures);
 
                 vm.set_reg_value(
                     self.dst,

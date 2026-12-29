@@ -153,10 +153,9 @@ impl SchedulerHandle {
             pooled_vm.frames.clear();
             pooled_vm.frames.push(VMFrame::default());
             pooled_vm.frame_pool.clear();
-            pooled_vm.frame_locations.clear();
-            pooled_vm.pinned_frames = Default::default();
             pooled_vm.next_frame_id = 1;
             pooled_vm.reg_top = 0;
+            pooled_vm.reg_arena.clear();
             pooled_vm
         } else {
             VM::new_shared(

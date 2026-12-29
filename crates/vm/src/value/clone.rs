@@ -1,7 +1,7 @@
 use crate::{
     VM,
     value::{
-        DeepClone, GcMap, GcVec, RuntimeValue, ValueSlot,
+        DeepClone, GcMap, GcVec, MAX_REF_DEPTH, RuntimeValue, ValueSlot,
         hashable::{HashMapStore, HashSetStore, RuntimeHashMap, RuntimeHashSet},
         spawn::MutexInner,
     },
@@ -35,7 +35,18 @@ impl DeepClone for RuntimeValue {
             RuntimeValue::Enum(name, index, Some(payload)) => {
                 RuntimeValue::Enum(name, index, Some(payload.clone().deep_clone(vm)))
             }
-            RuntimeValue::GcRef(value) => value.get().clone().deep_clone(vm),
+            RuntimeValue::GcRef(value) => {
+                let mut inner = value.get().clone();
+
+                for _ in 0..MAX_REF_DEPTH {
+                    match inner {
+                        RuntimeValue::GcRef(next) => inner = next.get().clone(),
+                        other => return other.deep_clone(vm),
+                    }
+                }
+
+                RuntimeValue::Null
+            }
             RuntimeValue::HashMap(value) => {
                 #[allow(clippy::mutable_key_type)]
                 let map = value
@@ -83,14 +94,6 @@ impl DeepClone for RuntimeValue {
                 .cloned()
                 .unwrap_or(RuntimeValue::Null)
                 .deep_clone(vm),
-            RuntimeValue::RegRef { frame, reg } => {
-                if let Some(pos) = vm.resolve_frame_slot(frame, reg) {
-                    let inner = vm.reg_arena[pos].clone();
-                    inner.deep_clone(vm)
-                } else {
-                    RuntimeValue::Null
-                }
-            }
             x => x,
         }
     }

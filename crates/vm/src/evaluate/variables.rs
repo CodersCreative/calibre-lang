@@ -45,7 +45,11 @@ impl VMEvaluation for VMLoadVar {
         let name = vm.local_variable(block, self.name)?;
 
         if let Some(reg) = vm.current_var_slot(name) {
-            let value = vm.get_reg_value(reg).clone();
+            let value = match vm.get_reg_value(reg).clone() {
+                RuntimeValue::GcRef(slot) => slot.get().clone(),
+                other => other,
+            };
+
             vm.set_reg_value(self.dst, value);
         } else if let Some(value) = vm.get_value(name) {
             vm.set_reg_value(self.dst, value);
@@ -96,10 +100,7 @@ impl VMEvaluation for VMStoreVar {
 
             let is_alias = (frame.alias_slots.contains(&reg) || frame.mut_slots.contains(&reg))
                 && !stored.is_ref_like()
-                && matches!(
-                    current,
-                    RuntimeValue::RegRef { .. } | RuntimeValue::Ref(_) | RuntimeValue::GcRef(_)
-                );
+                && matches!(current, RuntimeValue::Ref(_) | RuntimeValue::GcRef(_));
 
             let old = if is_alias {
                 vm.write_alias_target(&current, stored)
@@ -138,33 +139,25 @@ impl VMEvaluation for VMLoadVarRef {
         let name = vm.local_variable(block, self.name)?;
 
         if let Some(reg) = vm.current_var_slot(name) {
+            let pos = {
+                let frame = vm.current_frame();
+                frame.reg_start + reg as usize
+            };
+
             match vm.get_reg_value(reg) {
-                RuntimeValue::RegRef { frame, reg: inner } => {
-                    vm.set_reg_value(
-                        self.dst,
-                        RuntimeValue::RegRef {
-                            frame: *frame,
-                            reg: *inner,
-                        },
-                    );
-                }
                 RuntimeValue::Ref(inner) => {
                     vm.set_reg_value(self.dst, RuntimeValue::Ref(inner.clone()));
                 }
+                RuntimeValue::GcRef(slot) => {
+                    vm.set_reg_value(self.dst, RuntimeValue::GcRef(slot.clone()));
+                }
                 _ => {
-                    let frame = vm.current_frame().id;
-                    vm.pin_frame(frame);
-                    vm.set_reg_value(self.dst, RuntimeValue::RegRef { frame, reg });
+                    let slot = vm.ensure_slot_backed(pos);
+                    vm.set_reg_value(self.dst, RuntimeValue::GcRef(slot));
                 }
             }
-        } else if let Some(RuntimeValue::RegRef { frame, reg }) = vm.variables.get(name) {
-            vm.set_reg_value(
-                self.dst,
-                RuntimeValue::RegRef {
-                    frame: *frame,
-                    reg: *reg,
-                },
-            );
+        } else if let Some(RuntimeValue::GcRef(slot)) = vm.variables.get(name) {
+            vm.set_reg_value(self.dst, RuntimeValue::GcRef(slot.clone()));
         } else {
             vm.set_reg_value(self.dst, RuntimeValue::Ref(name.clone()));
         }
