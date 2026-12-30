@@ -277,10 +277,6 @@ impl RuntimeValue {
                     "collections.hashset_clear",
                     Arc::new(stdlib::collections::HashSetClear),
                 ),
-                (
-                    "list.binary_search_by",
-                    Arc::new(stdlib::list::ListBinarySearchBy),
-                ),
                 ("list.raw_remove", Arc::new(stdlib::list::ListRawRemove)),
                 ("list.raw_insert", Arc::new(stdlib::list::ListRawInsert)),
                 ("list.raw_push", Arc::new(stdlib::list::ListRawPush)),

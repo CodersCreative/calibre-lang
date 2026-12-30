@@ -20,6 +20,9 @@ fn comparison_value_handle<T: PartialEq + PartialOrd>(
         ComparisonOperator::LesserEqual => left <= right,
         ComparisonOperator::Greater => left > right,
         ComparisonOperator::GreaterEqual => left >= right,
+        ComparisonOperator::Spaceship => {
+            unreachable!("spaceship comparisons are desugared during MIR lowering")
+        }
     }
 }
 
@@ -115,6 +118,9 @@ pub fn comparison(
             | ComparisonOperator::LesserEqual
             | ComparisonOperator::Greater
             | ComparisonOperator::GreaterEqual => Ok(RuntimeValue::Bool(false)),
+            ComparisonOperator::Spaceship => {
+                unreachable!("spaceship comparisons are desugared during MIR lowering")
+            }
         },
         (RuntimeValue::Option(a), RuntimeValue::Option(b), op) => match op {
             ComparisonOperator::Equal | ComparisonOperator::NotEqual => {

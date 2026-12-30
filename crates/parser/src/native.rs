@@ -897,13 +897,6 @@ impl ParserDataType {
                     ParserInnerType::Null,
                 ),
                 (
-                    "list.binary_search_by",
-                    vec![ParserInnerType::List(Box::new(Self::native_type(
-                        ParserInnerType::Dynamic,
-                    )))],
-                    ParserInnerType::Option(Box::new(Self::native_type(ParserInnerType::Int))),
-                ),
-                (
                     "array.matmul",
                     vec![ParserInnerType::Dynamic, ParserInnerType::Dynamic],
                     ParserInnerType::Dynamic,

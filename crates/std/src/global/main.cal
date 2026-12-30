@@ -62,3 +62,19 @@ const fmt := fn(splits inputs : list:<str>) -> str => {
 
 	return txt;
 };
+
+type Ordering := enum {
+	Less, Equal, Greater, Unordered
+};
+
+@overload("as") fn(self : int) -> null!Ordering => return self <=> 0;
+
+impl Ordering {
+	@pure
+	const reverse := fn(self : Ordering) -> Ordering => match self {
+		.Less => return Ordering.Greater,
+		.Greater => return Ordering.Less,
+		.Equal => return Ordering.Equal,
+		.Unordered => return Ordering.Unordered
+	};
+};

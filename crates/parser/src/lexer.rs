@@ -124,6 +124,8 @@ pub enum Token<'a> {
     OrEq,
 
     // Comparison
+    #[token("<=>")]
+    Spaceship,
     #[token("=")]
     Eq,
     #[token("!=")]
@@ -398,6 +400,7 @@ impl FromStr for Token<'static> {
             "OrEq" => Ok(Token::OrEq),
 
             // Comparison
+            "Spaceship" => Ok(Token::Spaceship),
             "Eq" => Ok(Token::Eq),
             "NotEq" => Ok(Token::NotEq),
             "GreaterEq" => Ok(Token::GreaterEq),
@@ -541,6 +544,7 @@ impl<'a> Token<'a> {
             Token::OrEq => "OrEq",
 
             // Comparison
+            Token::Spaceship => "Spaceship",
             Token::Eq => "Eq",
             Token::NotEq => "NotEq",
             Token::GreaterEq => "GreaterEq",

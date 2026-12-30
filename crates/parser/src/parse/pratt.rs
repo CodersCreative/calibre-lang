@@ -118,6 +118,7 @@ impl<'a> PrattParser {
             Token::LesserEq => ComparisonOperator::LesserEqual,
             Token::Eq => ComparisonOperator::Equal,
             Token::NotEq => ComparisonOperator::NotEqual,
+            Token::Spaceship => ComparisonOperator::Spaceship,
         }
         .padded_by(potential_new_line());
 

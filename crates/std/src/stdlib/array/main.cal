@@ -41,7 +41,7 @@ impl<T, N> T:<N> {
 	};
 
 	@pure
-	const sort_by := fn(self : T:<N>, compare : fn(T, T) -> int) -> T:<N> => {
+	const sort_by := fn(self : T:<N>, compare : fn(T, T) -> Ordering) -> T:<N> => {
 		let mut out : T:<N> = self;
 
 		for i in 1..len(self) => {
@@ -50,7 +50,7 @@ impl<T, N> T:<N> {
 
 			for => {
 				if j = 0 => break;
-				if compare(out[j - 1]!, v) <= 0 => break;
+				if compare(out[j - 1]!, v) != Ordering.Greater => break;
 				out[j] := out[j - 1]!;
 				j -= 1;
 			};
@@ -64,12 +64,10 @@ impl<T, N> T:<N> {
 	@pure
 	const sort := fn(
 		self : T:<N>, ascending : bool  = true
-	) -> T:<N> => return self.sort_by(fn(a b : T) -> int => {
-		let mut c := 0;
-		if a < b => c := -1;
-		if a > b => c := 1;
-		if ascending => return c;
-		return -c;
+	) -> T:<N> => return self.sort_by(fn(a b : T) -> Ordering => {
+		let ord := a <=> b;
+		if ascending => return ord;
+		return ord.reverse();
 	});
 };
 

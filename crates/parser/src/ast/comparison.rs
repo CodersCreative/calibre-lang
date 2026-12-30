@@ -10,6 +10,7 @@ pub enum ComparisonOperator {
     GreaterEqual,
     Equal,
     NotEqual,
+    Spaceship,
 }
 
 impl Display for ComparisonOperator {
@@ -57,7 +58,20 @@ impl ComparisonOperator {
             "<" => Some(Self::Lesser),
             "=" => Some(Self::Equal),
             "!=" => Some(Self::NotEqual),
+            "<=>" => Some(Self::Spaceship),
             _ => None,
+        }
+    }
+
+    pub fn reverse(self) -> Self {
+        match self {
+            Self::Greater => Self::Lesser,
+            Self::Lesser => Self::Greater,
+            Self::GreaterEqual => Self::LesserEqual,
+            Self::LesserEqual => Self::GreaterEqual,
+            Self::Equal => Self::Equal,
+            Self::NotEqual => Self::NotEqual,
+            Self::Spaceship => Self::Spaceship,
         }
     }
 
@@ -69,6 +83,7 @@ impl ComparisonOperator {
             Self::Lesser => "<",
             Self::Equal => "=",
             Self::NotEqual => "!=",
+            Self::Spaceship => "<=>",
         }
     }
 }

@@ -86,6 +86,9 @@ impl CraneliftTranslation for LirComparison {
                     left_value,
                     right_value,
                 ),
+                ComparisonOperator::Spaceship => {
+                    unreachable!("spaceship comparisons are desugared during MIR lowering")
+                }
             }
         } else if left.data_type.is_int_or_bool() && right.data_type.is_int_or_bool() {
             let is_unsigned = left.data_type.is_unsigned() || right.data_type.is_unsigned();
@@ -137,6 +140,9 @@ impl CraneliftTranslation for LirComparison {
                         IntCC::SignedGreaterThanOrEqual
                     };
                     translator.builder.ins().icmp(cc, left_value, right_value)
+                }
+                ComparisonOperator::Spaceship => {
+                    unreachable!("spaceship comparisons are desugared during MIR lowering")
                 }
             }
         } else {

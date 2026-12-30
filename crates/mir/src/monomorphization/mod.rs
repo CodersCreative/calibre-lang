@@ -1000,12 +1000,6 @@ impl FromStr for GenericNativeSpec {
                 vec![MirDataType::mutable(MirDataType::list(generic("T")))],
                 MirDataType::option(generic("T")),
             ),
-            "list.binary_search_by" => function(
-                &["T"],
-                vec![MirDataType::list(generic("T"))],
-                MirDataType::option(MirDataType::Int),
-            ),
-
             "array.matmul" => function(
                 &["T", "R", "K", "C"],
                 vec![

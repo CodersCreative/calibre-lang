@@ -3,67 +3,10 @@ use crate::{
     error::RuntimeError,
     native::{
         NativeFunction,
-        utils::{expect_num_args, pop_or_null, resolve_int, resolve_list, update_list_mut},
+        utils::{expect_num_args, pop_or_null, resolve_int, update_list_mut},
     },
     value::{RuntimeValue, ValueSlot},
 };
-use std::cmp::Ordering;
-
-fn compare_callback_result(env: &VM, result: RuntimeValue) -> Result<Ordering, RuntimeError> {
-    match env.resolve_value(result)? {
-        RuntimeValue::Int(v) => Ok(v.cmp(&0)),
-        RuntimeValue::UInt(v) => Ok((v as i128).cmp(&0)),
-        RuntimeValue::Float(v) => Ok(v.partial_cmp(&0.0).unwrap_or(Ordering::Equal)),
-        other => Err(RuntimeError::ExpectedNumericFound {
-            found: Box::new(other),
-        }),
-    }
-}
-
-pub struct ListBinarySearchBy;
-
-impl NativeFunction for ListBinarySearchBy {
-    fn name(&self) -> String {
-        String::from("list.binary_search_by")
-    }
-
-    fn run(&self, env: &mut VM, mut args: Vec<RuntimeValue>) -> Result<RuntimeValue, RuntimeError> {
-        expect_num_args(&args, &[3])?;
-
-        let comparator = pop_or_null(&mut args);
-        let needle = pop_or_null(&mut args);
-
-        let list = resolve_list(env, pop_or_null(&mut args))?;
-        if list.is_empty() {
-            return Ok(RuntimeValue::Option(None));
-        }
-
-        let mut low = 0;
-        let mut high = list.len();
-
-        while low < high {
-            let mid = low + (high - low) / 2;
-            let probe = RuntimeValue::from(list[mid].clone());
-
-            let ordering = env
-                .call_runtime_callable(comparator.clone(), vec![probe, needle.clone()], true)
-                .and_then(|x| compare_callback_result(env, x))?;
-
-            match ordering {
-                Ordering::Less => low = mid + 1,
-                Ordering::Greater => high = mid,
-                Ordering::Equal => {
-                    return Ok(RuntimeValue::Option(Some(ValueSlot::new(
-                        RuntimeValue::Int(mid as isize),
-                    ))));
-                }
-            }
-        }
-
-        Ok(RuntimeValue::Option(None))
-    }
-}
-
 pub struct ListRawRemove;
 
 impl NativeFunction for ListRawRemove {

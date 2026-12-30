@@ -20,20 +20,23 @@ use calibre_parser::{
         idents::PotentialDollarIdentifier,
         nodes::{
             AstNode, AstNodeType, VarType,
+            access::AstIdentifier,
             binary::{
                 AsFailureMode, AstAs, AstBinary, AstBoolean, AstComparison, AstIn, AstIs, IsType,
             },
+            conditionals::{AstIf, IfComparisonType},
             declaration::AstDeclaration,
             flow::{AstTry, TryType},
             functions::CallArg,
             lists::AstList,
-            literals::AstRange,
+            literals::{AstEnum, AstRange},
         },
         types::{ParserDataType, ParserInnerType},
     },
 };
 use std::sync::LazyLock;
 use tracing::instrument;
+use ustr::Ustr;
 
 pub static VALID_BINARY_GENERAL: LazyLock<[(MirDataType, MirDataType); 21]> = LazyLock::new(|| {
     [
@@ -355,6 +358,206 @@ impl MirLowering for AstBoolean {
     }
 }
 
+fn lower_via_spaceship(
+    comparison: AstComparison,
+    env: &mut MiddleEnvironment,
+    scope: ScopeId,
+    span: Span,
+    data_type: Option<MirDataType>,
+) -> Result<Option<MiddleNode>, MiddleErr> {
+    let spaceship = Operator::Comparison(ComparisonOperator::Spaceship);
+
+    let direct = env
+        .get_operator_overload(
+            scope,
+            comparison.left.as_ref(),
+            comparison.right.as_ref(),
+            None,
+            &spaceship,
+        )
+        .cloned();
+
+    let swapped = if direct.is_none() {
+        env.get_operator_overload(
+            scope,
+            comparison.right.as_ref(),
+            comparison.left.as_ref(),
+            None,
+            &spaceship,
+        )
+        .cloned()
+    } else {
+        None
+    };
+
+    let (overload, swapped_args) = match (direct, swapped) {
+        (Some(overload), _) => (overload, false),
+        (None, Some(overload)) => (overload, true),
+        (None, None) => {
+            if comparison.operator == ComparisonOperator::Spaceship
+                && let Some(node) = builtin_spaceship(&comparison, env, scope, span, data_type)?
+            {
+                return Ok(Some(node));
+            }
+            return Ok(None);
+        }
+    };
+
+    let left_ty = env
+        .resolve_type_from_node(scope, &comparison.left)
+        .unwrap_or(MirDataType::Dynamic);
+
+    let right_ty = env
+        .resolve_type_from_node(scope, &comparison.right)
+        .unwrap_or(MirDataType::Dynamic);
+
+    let arg_types = if swapped_args {
+        vec![right_ty, left_ty]
+    } else {
+        vec![left_ty, right_ty]
+    };
+
+    let func = if overload.generic_params.is_empty() {
+        overload.func.clone()
+    } else {
+        env.monomorphize_overload(scope, &overload, arg_types, data_type.as_ref())?
+    };
+
+    let caller = AstNode::new(
+        span,
+        AstNodeType::Identifier(AstIdentifier { value: func.into() }),
+    );
+
+    let (left, right) = if swapped_args {
+        ((*comparison.right).clone(), (*comparison.left).clone())
+    } else {
+        ((*comparison.left).clone(), (*comparison.right).clone())
+    };
+
+    let mut call = AstNode::call(
+        span,
+        caller,
+        vec![CallArg::Value(left), CallArg::Value(right)],
+    );
+
+    if comparison.operator == ComparisonOperator::Spaceship {
+        if swapped_args {
+            call = AstNode::call(span, AstNode::member(span, call, "reverse"), vec![]);
+        }
+
+        return call.lower(env, scope, span, data_type).map(Some);
+    }
+
+    let operator = if swapped_args {
+        comparison.operator.reverse()
+    } else {
+        comparison.operator
+    };
+
+    let discriminants: &[usize] = match operator {
+        ComparisonOperator::Lesser => &[0],
+        ComparisonOperator::Equal => &[1],
+        ComparisonOperator::NotEqual => &[0, 2, 3],
+        ComparisonOperator::LesserEqual => &[0, 1],
+        ComparisonOperator::Greater => &[2],
+        ComparisonOperator::GreaterEqual => &[1, 2],
+        ComparisonOperator::Spaceship => unreachable!(),
+    };
+
+    let mut expr: Option<AstNode> = None;
+    for &discriminant in discriminants {
+        let cmp = call.clone().discriminant_eq(discriminant);
+
+        expr = Some(match expr {
+            None => cmp,
+            Some(left) => AstNode::new(
+                span,
+                AstNodeType::BooleanExpression(AstBoolean {
+                    left: Box::new(left),
+                    right: Box::new(cmp),
+                    operator: BooleanOperator::Or,
+                }),
+            ),
+        });
+    }
+
+    expr.expect("comparison must have at least one discriminant")
+        .lower(env, scope, span, data_type)
+        .map(Some)
+}
+
+fn builtin_spaceship(
+    comparison: &AstComparison,
+    env: &mut MiddleEnvironment,
+    scope: ScopeId,
+    span: Span,
+    data_type: Option<MirDataType>,
+) -> Result<Option<MiddleNode>, MiddleErr> {
+    let left_ty = env
+        .resolve_type_from_node(scope, &comparison.left)
+        .unwrap_or(MirDataType::Dynamic);
+
+    let right_ty = env
+        .resolve_type_from_node(scope, &comparison.right)
+        .unwrap_or(MirDataType::Dynamic);
+
+    let comparable = VALID_BINARY_GENERAL.iter().any(|x| {
+        x.0.loose_eq(&left_ty) && x.1.loose_eq(&right_ty)
+            || x.0.loose_eq(&right_ty) && x.1.loose_eq(&left_ty)
+    });
+
+    if !comparable {
+        return Ok(None);
+    }
+
+    let ordering = |variant: &str| {
+        AstNode::new(
+            span,
+            AstNodeType::EnumExpression(AstEnum {
+                identifier: Some(Ustr::from("Ordering").into()),
+                value: PotentialDollarIdentifier::new(span, variant),
+                data: None,
+            }),
+        )
+    };
+
+    let comparison = |operator: ComparisonOperator| {
+        AstNode::new(
+            span,
+            AstNodeType::ComparisonExpression(AstComparison {
+                left: Box::new((*comparison.left).clone()),
+                right: Box::new((*comparison.right).clone()),
+                operator,
+            }),
+        )
+    };
+
+    let mut node = AstNode::new(
+        span,
+        AstNodeType::IfStatement(AstIf {
+            comparison: Box::new(IfComparisonType::If(comparison(ComparisonOperator::Equal))),
+            then: Box::new(ordering("Equal")),
+            otherwise: Some(Box::new(ordering("Unordered"))),
+        }),
+    );
+
+    for (operator, variant) in [
+        (ComparisonOperator::Greater, "Greater"),
+        (ComparisonOperator::Lesser, "Less"),
+    ] {
+        node = AstNode::new(
+            span,
+            AstNodeType::IfStatement(AstIf {
+                comparison: Box::new(IfComparisonType::If(comparison(operator))),
+                then: Box::new(ordering(variant)),
+                otherwise: Some(Box::new(node)),
+            }),
+        );
+    }
+
+    node.lower(env, scope, span, data_type).map(Some)
+}
+
 impl MirLowering for AstComparison {
     #[instrument(skip_all)]
     fn lower(
@@ -373,6 +576,31 @@ impl MirLowering for AstComparison {
             Operator::Comparison(self.operator),
         )? {
             return Ok(x);
+        }
+
+        if let Some(x) = lower_via_spaceship(self.clone(), env, scope, span, data_type.clone())? {
+            return Ok(x);
+        }
+
+        if self.operator == ComparisonOperator::Spaceship {
+            let left = self
+                .left
+                .type_of(env, scope, span)
+                .unwrap_or(MirDataType::Dynamic);
+
+            let right = self
+                .right
+                .type_of(env, scope, span)
+                .unwrap_or(MirDataType::Dynamic);
+
+            return Err(env.context.err_at_span(
+                span,
+                MiddleErr::InvalidComparisonOperation {
+                    operator: self.operator,
+                    left: Box::new(left),
+                    right: Box::new(right),
+                },
+            ));
         }
 
         let mut left_type = self
@@ -438,6 +666,29 @@ impl MirLowering for AstComparison {
         scope: ScopeId,
         _span: Span,
     ) -> Option<MirDataType> {
+        if self.operator == ComparisonOperator::Spaceship {
+            let spaceship = Operator::Comparison(ComparisonOperator::Spaceship);
+
+            for (left, right) in [
+                (self.left.as_ref(), self.right.as_ref()),
+                (self.right.as_ref(), self.left.as_ref()),
+            ] {
+                if let Some(overload) =
+                    env.get_operator_overload(scope, left, right, None, &spaceship)
+                {
+                    return Some(overload.return_type.clone());
+                }
+            }
+
+            return env
+                .resolve_data_type(
+                    scope,
+                    &ParserInnerType::Struct("Ordering".to_string()),
+                    ResolutionOptions::typing(),
+                )
+                .ok();
+        }
+
         env.resolve_operator_or_bool(
             scope,
             &self.left,

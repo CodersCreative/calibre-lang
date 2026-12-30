@@ -1,7 +1,13 @@
 type DateTime := struct { ms : uint };
 
+@pure
+@overload("<=>") fn(self other : DateTime) -> Ordering => return self.ms <=> other.ms;
+
 @default
 type Duration := struct { ms : uint };
+
+@pure
+@overload("<=>") fn(self other : Duration) -> Ordering => return self.ms <=> other.ms;
 
 type DateParts := struct {
 	year month day hour minute second weekday unix_secs : uint
