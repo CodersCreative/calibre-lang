@@ -15,6 +15,32 @@ pub enum IfComparisonType {
     If(AstNode),
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AstLet {
+    pub value: Box<AstNode>,
+    pub pattern: (Vec<MatchArmType>, Vec<AstNode>),
+}
+
+impl Substitutable for AstLet {
+    fn substitute(self, subst: &FxHashMap<String, ParserDataType>) -> Self {
+        Self {
+            value: Box::new(self.value.substitute(subst)),
+            pattern: (
+                self.pattern
+                    .0
+                    .into_iter()
+                    .map(|x| x.substitute(subst))
+                    .collect(),
+                self.pattern
+                    .1
+                    .into_iter()
+                    .map(|x| x.substitute(subst))
+                    .collect(),
+            ),
+        }
+    }
+}
+
 impl Substitutable for IfComparisonType {
     fn substitute(self, subst: &FxHashMap<String, ParserDataType>) -> Self {
         match self {

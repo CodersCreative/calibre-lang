@@ -14,8 +14,9 @@ use calibre_parser::{
         comparison::BooleanOperator,
         nodes::{
             AstNode, AstNodeType,
+            binary::AstBoolean,
             binary::IsType,
-            conditionals::{AstIf, AstTernary, IfComparisonType, TernaryType},
+            conditionals::{AstIf, AstLet, AstTernary, IfComparisonType, TernaryType},
             functions::CallArg,
             matching::{AstMatch, MatchArmType, MatchBody},
         },
@@ -23,6 +24,104 @@ use calibre_parser::{
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use tracing::instrument;
+
+pub(crate) enum ChainOperand {
+    Expr(AstNode),
+    Let {
+        value: AstNode,
+        pattern: (Vec<MatchArmType>, Vec<AstNode>),
+    },
+}
+
+impl From<ChainOperand> for IfComparisonType {
+    fn from(value: ChainOperand) -> Self {
+        match value {
+            ChainOperand::Expr(node) => IfComparisonType::If(node),
+            ChainOperand::Let { value, pattern } => IfComparisonType::IfLet { value, pattern },
+        }
+    }
+}
+impl ChainOperand {
+    pub(crate) fn from_node(node: AstNode) -> Vec<ChainOperand> {
+        match node.node_type {
+            AstNodeType::BooleanExpression(AstBoolean {
+                left,
+                right,
+                operator: BooleanOperator::And,
+            }) => {
+                let mut operands = Self::from_node(*left);
+                operands.extend(Self::from_node(*right));
+                operands
+            }
+            AstNodeType::LetExpression(AstLet { value, pattern }) => {
+                vec![ChainOperand::Let {
+                    value: *value,
+                    pattern,
+                }]
+            }
+            _ => vec![ChainOperand::Expr(node)],
+        }
+    }
+
+    pub(crate) fn build(
+        operands: Vec<ChainOperand>,
+        span: Span,
+        then: Box<AstNode>,
+        otherwise: Option<Box<AstNode>>,
+    ) -> AstNode {
+        let mut iter = operands.into_iter().rev();
+        let last = IfComparisonType::from(
+            iter.next()
+                .expect("condition chain must have at least one operand"),
+        );
+
+        let mut node = AstNode::new(
+            span,
+            AstNodeType::IfStatement(AstIf {
+                comparison: Box::new(last),
+                then,
+                otherwise: otherwise.clone(),
+            }),
+        );
+
+        for operand in iter {
+            node = AstNode::new(
+                span,
+                AstNodeType::IfStatement(AstIf {
+                    comparison: Box::new(IfComparisonType::from(operand)),
+                    then: Box::new(AstNode::new_temp_scope(vec![node])),
+                    otherwise: otherwise.clone(),
+                }),
+            );
+        }
+
+        node
+    }
+}
+
+impl MirLowering for AstLet {
+    fn lower(
+        self,
+        _env: &mut MiddleEnvironment,
+        _scope: ScopeId,
+        span: Span,
+        _data_type: Option<MirDataType>,
+    ) -> Result<MiddleNode, MiddleErr> {
+        Err(MiddleErr::At(
+            span,
+            Box::new(MiddleErr::LetExpressionOutsideCondition),
+        ))
+    }
+
+    fn type_of(
+        &self,
+        _env: &mut MiddleEnvironment,
+        _scope: ScopeId,
+        _span: Span,
+    ) -> Option<MirDataType> {
+        Some(MirDataType::Bool)
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct TypeNarrowing {
@@ -134,6 +233,16 @@ impl MirLowering for AstIf {
 
         match *self.comparison {
             IfComparisonType::If(x) => {
+                if x.contains_let_expression() {
+                    return ChainOperand::build(
+                        ChainOperand::from_node(x),
+                        span,
+                        self.then,
+                        self.otherwise,
+                    )
+                    .lower(env, scope, span, data_type);
+                }
+
                 let mut narrowing = TypeNarrowing::default();
                 narrowing.analyze(env, scope, &x, false)?;
 

@@ -152,6 +152,8 @@ pub enum MiddleErr {
     CannotInferFromExpression(String),
     #[error("Cannot infer loop iterator type")]
     CannotInferLoopIteratorType,
+    #[error("`let` expressions are only allowed in `if` and `for` conditions")]
+    LetExpressionOutsideCondition,
     #[error("Cannot infer closure capture type: {0}")]
     CannotInferClosureCaptureType(String),
     #[error("Cannot infer curry target type")]
@@ -299,6 +301,7 @@ impl calibre_parser::CalibreError for MiddleErr {
             Self::CannotInferGenericType(_) => "M055",
             Self::CannotInferFromExpression(_) => "M056",
             Self::CannotInferLoopIteratorType => "M057",
+            Self::LetExpressionOutsideCondition => "M077",
             Self::CannotInferClosureCaptureType(_) => "M058",
             Self::CannotInferCurryTargetType => "M059",
             Self::CannotInferDefaultParameterType(_) => "M060",

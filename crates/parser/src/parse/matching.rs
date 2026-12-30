@@ -158,6 +158,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                         // ... | ...
                         data.node
                             .clone()
+                            .filter(|node| !node.contains_let_expression())
                             .then(
                                 just(Token::BitOr)
                                     .ignore_then(data.node.clone())
@@ -176,6 +177,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                         // value
                         data.node
                             .clone()
+                            .filter(|node| !node.contains_let_expression())
                             .map(|value| (Some(vec![value]), None, None)),
                     )))
                     .or_not()
@@ -344,7 +346,10 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                         pattern: Box::new(pattern),
                     }),
                 // value
-                data.node.clone().map(MatchArmType::Value),
+                data.node
+                    .clone()
+                    .filter(|node| !node.contains_let_expression())
+                    .map(MatchArmType::Value),
                 // binding
                 VarType::parser(())
                     .then(data.dollar_ident.clone())

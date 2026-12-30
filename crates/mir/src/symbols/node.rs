@@ -90,6 +90,7 @@ impl MiddleEnvironment {
             // Conditionals
             AstNodeType::Ternary(x) => x.type_of(self, scope, node.span),
             AstNodeType::IfStatement(x) => x.type_of(self, scope, node.span),
+            AstNodeType::LetExpression(x) => x.type_of(self, scope, node.span),
 
             // Unary
             AstNodeType::NegExpression(x) => x.type_of(self, scope, node.span),

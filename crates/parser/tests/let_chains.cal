@@ -1,0 +1,13 @@
+if let .Some : let x <- some(1) => x;
+
+if let .Some : let x <- some(1) && x > 0 => x;
+
+if some(1).is_some() && let .Some : let y <- some(2) => y;
+
+if let .Some : let x <- some(1) && let .Some : let y <- some(2) => x + y;
+
+if let .Some : let x <- none && x > 0 => x else => 0;
+
+for let .Some : let v <- some(1) && v > 0 => v;
+
+for i < 10 && let .Some : let w <- some(i) => w;

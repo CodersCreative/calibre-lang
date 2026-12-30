@@ -23,6 +23,20 @@ const main :=
 		// this statement will allow you to only run a statement on a specific area_of_triangle
 		@backend("interpreter")
 		print("on the rust-based interpreter");
+
+		let name := some("calibre");
+		let version := some(1);
+
+		if let .Some : let n <- name && let .Some : let v <- version && v > 0 =>
+			print("let chain => " & (n & " v" & v));
+
+		if let .Some : let n <- name && n.len() > 3 && false => print("never") else => print("short-circuited else");
+
+		let mut count := 0;
+		for let .Some : let i <- (if count < 3 => some(count) else => none) && i >= 0 => {
+			print("for let chain => " & i);
+			count += 1;
+		};
 	};
 
 @fin(10)

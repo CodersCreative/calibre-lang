@@ -1,4 +1,3 @@
-use super::matching::parse_pattern_list;
 use crate::ast::nodes::AstNodeType;
 use crate::ast::nodes::assignment::AstAssignment;
 use crate::ast::nodes::conditionals::{AstIf, AstTernary, IfComparisonType, TernaryType};
@@ -22,19 +21,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
 
     #[inline(always)]
     fn parser(data: Self::Data) -> impl Parser<'a, I, Self, AstParserErr<'a>> {
-        choice((
-            // let ... <- ...
-            just(Token::Let)
-                .ignore_then(parse_pattern_list(data.clone()))
-                .then_ignore(just(Token::LeftArrow))
-                .then(data.node.clone())
-                .map(|((patterns, _), value)| IfComparisonType::IfLet {
-                    value,
-                    pattern: (patterns, Vec::new()),
-                }),
-            // ...
-            data.node.clone().map(IfComparisonType::If),
-        ))
+        data.node.clone().map(IfComparisonType::If)
     }
 }
 

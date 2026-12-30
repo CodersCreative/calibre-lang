@@ -3,7 +3,7 @@ use crate::ast::nodes::access::{AstField, AstIdentifier, AstIndex, AstScope};
 use crate::ast::nodes::binary::{
     AsFailureMode, AstAs, AstBoolean, AstComparison, AstIn, AstIs, IsType,
 };
-use crate::ast::nodes::conditionals::AstTernary;
+use crate::ast::nodes::conditionals::{AstLet, AstTernary};
 use crate::ast::nodes::flow::AstPipe;
 use crate::ast::nodes::functions::AstCall;
 use crate::ast::nodes::literals::AstRange;
@@ -261,6 +261,17 @@ impl<'a> PrattParser {
 
         choice((array_constructor, data.atom.clone()))
             .pratt((
+                // 15
+                prefix(15, data.let_expr.clone(), |pattern, right, sp| {
+                    let span: SimpleSpan = sp.span();
+                    AstNode::new(
+                        span.into(),
+                        AstNodeType::LetExpression(AstLet {
+                            value: Box::new(right),
+                            pattern,
+                        }),
+                    )
+                }),
                 // 90
                 prefix(
                     90,

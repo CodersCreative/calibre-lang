@@ -10,21 +10,6 @@ impl AstFormatting for LoopType {
         match self {
             LoopType::While(x) => x.format(formatter),
             LoopType::For(id, x) => format!("{} in {}", id.format(formatter), x.format(formatter)),
-            LoopType::Let { value, pattern } => {
-                let mut txt = String::from("let ");
-
-                txt.push_str(&formatter.fmt_match_arm(&pattern.0[0]));
-                for node in pattern.0.iter().skip(1) {
-                    txt.push_str(&format!(" | {}", formatter.fmt_match_arm(node)));
-                }
-
-                if !pattern.1.is_empty() {
-                    txt.push_str(&format!(" {}", formatter.fmt_conditionals(&pattern.1)));
-                };
-
-                txt.push_str(&format!(" <- {}", value.format(formatter)));
-                txt
-            }
             LoopType::Loop => String::new(),
         }
     }

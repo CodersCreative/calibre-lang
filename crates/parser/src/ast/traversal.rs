@@ -5,7 +5,7 @@ use crate::ast::{
         access::{AstField, AstIndex, AstScope},
         assignment::{AstAssignDestructure, AstAssignment},
         binary::{AstAs, AstBinary, AstBoolean, AstComparison, AstIn, AstIs},
-        conditionals::{AstIf, AstTernary, IfComparisonType},
+        conditionals::{AstIf, AstLet, AstTernary, IfComparisonType},
         declaration::{AstDeclaration, AstDeclareDestructure},
         flow::{AstBreak, AstContinue, AstDefer, AstPipe, AstReturn, AstTry, PipeSegment},
         functions::{AstCall, AstCurry, AstExtern, AstFunction, CallArg},
@@ -229,6 +229,12 @@ pub trait NodeVisitor {
                             })
                             .collect(),
                     },
+                })
+            }
+            AstNodeType::LetExpression(AstLet { value, pattern }) => {
+                AstNodeType::LetExpression(AstLet {
+                    value: Box::new(self.visit(*value)),
+                    pattern,
                 })
             }
             AstNodeType::Ternary(AstTernary {
@@ -472,10 +478,6 @@ pub trait NodeVisitor {
         match loop_type {
             LoopType::For(identifier, value) => LoopType::For(identifier, self.visit(value)),
             LoopType::While(condition) => LoopType::While(self.visit(condition)),
-            LoopType::Let { pattern, value } => LoopType::Let {
-                pattern,
-                value: self.visit(value),
-            },
             LoopType::Loop => LoopType::Loop,
         }
     }

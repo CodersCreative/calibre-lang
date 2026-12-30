@@ -4,7 +4,7 @@ use crate::{
     errors::MiddleErr,
     scoping::{LoopContext, ScopeId},
     symbols::{VariableKey, resolve::ResolutionOptions},
-    translate::MirLowering,
+    translate::{MirLowering, conditionals::ChainOperand},
 };
 use calibre_parser::{
     Span,
@@ -232,6 +232,25 @@ impl MirLowering for AstLoop {
 
         match *self.loop_type {
             LoopType::While(condition) => {
+                if condition.contains_let_expression() {
+                    let check = ChainOperand::build(
+                        ChainOperand::from_node(condition),
+                        span,
+                        self.body,
+                        Some(Box::new(AstNode::new(
+                            span,
+                            AstNodeType::Break(AstBreak {
+                                label: None,
+                                value: None,
+                            }),
+                        ))),
+                    );
+
+                    self.body = Box::new(check);
+                    self.loop_type = Box::new(LoopType::Loop);
+                    return self.lower(env, scope, span, data_type);
+                }
+
                 let break_if_not = AstNode::new(
                     span,
                     AstNodeType::IfStatement(AstIf {
@@ -253,27 +272,6 @@ impl MirLowering for AstLoop {
                 );
 
                 self.body = Box::new(wrap_loop_body(*self.body, break_if_not, true));
-                self.loop_type = Box::new(LoopType::Loop);
-                self.lower(env, scope, span, data_type)
-            }
-
-            LoopType::Let { value, pattern } => {
-                let break_else = AstNode::new(
-                    span,
-                    AstNodeType::IfStatement(AstIf {
-                        comparison: Box::new(IfComparisonType::IfLet { value, pattern }),
-                        then: self.body,
-                        otherwise: Some(Box::new(AstNode::new(
-                            span,
-                            AstNodeType::Break(AstBreak {
-                                label: None,
-                                value: None,
-                            }),
-                        ))),
-                    }),
-                );
-
-                self.body = Box::new(break_else);
                 self.loop_type = Box::new(LoopType::Loop);
                 self.lower(env, scope, span, data_type)
             }

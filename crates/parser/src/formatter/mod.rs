@@ -290,6 +290,7 @@ impl AstFormatting for AstNode {
             // Conditionals
             AstNodeType::IfStatement(x) => x.format(formatter),
             AstNodeType::Ternary(x) => x.format(formatter),
+            AstNodeType::LetExpression(x) => x.format(formatter),
 
             // Binary
             AstNodeType::AsExpression(x) => x.format(formatter),

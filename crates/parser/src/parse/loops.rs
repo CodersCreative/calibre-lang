@@ -11,8 +11,6 @@ use chumsky::input::ValueInput;
 use chumsky::prelude::*;
 use chumsky::{Parser, select};
 
-use super::matching::parse_pattern_list;
-
 impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, I> for LoopType {
     type Data = StatementData<'a, I>;
 
@@ -28,15 +26,6 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> AstParser<'a, 
                 .then_ignore(just(Token::In))
                 .then(data.node.clone())
                 .map(|(ident, value)| LoopType::For(ident, value)),
-            // let ... <- ...
-            just(Token::Let)
-                .ignore_then(parse_pattern_list(data.clone()))
-                .then_ignore(just(Token::LeftArrow))
-                .then(data.node.clone())
-                .map(|((patterns, _), value)| LoopType::Let {
-                    value,
-                    pattern: (patterns, Vec::new()),
-                }),
         ))
         .or_not()
         .map(|x| match x.unwrap_or(LoopType::Loop) {

@@ -148,22 +148,24 @@ impl DateParts {
 @overload("-") fn(self : DateTime, duration : Duration) -> DateTime =>
 	return DateTime { ms : self.ms - duration.ms };
 
-@overload("+") fn(self : Duration, duration : Duration) -> Duration =>
+@overload("+") fn(self duration : Duration) -> Duration =>
 	return Duration { ms : self.ms + duration.ms };
 
-@overload("-") fn(self : Duration, duration : Duration) -> Duration =>
+@overload("-") fn(self duration : Duration) -> Duration =>
 	return Duration { ms : self.ms - duration.ms };
 
-@overload("*") fn(self : Duration, duration : Duration) -> Duration =>
+@overload("*") fn(self duration : Duration) -> Duration =>
 	return Duration { ms : self.ms * duration.ms };
 
-@overload("*") fn(self : Duration, num : int) -> Duration =>
-	return Duration { ms : self.ms * num };
+@overload("*") fn(
+	self : Duration, num : int
+) -> Duration => return Duration { ms : self.ms * num };
 
-@overload("*") fn(self : Duration, num : uint) -> Duration =>
-	return Duration { ms : self.ms * num };
+@overload("*") fn(
+	self : Duration, num : uint
+) -> Duration => return Duration { ms : self.ms * num };
 
-@overload("/") fn(self : Duration, duration : Duration) -> Duration =>
+@overload("/") fn(self duration : Duration) -> Duration =>
 	return Duration { ms : self.ms / duration.ms };
 
 impl DateTime {

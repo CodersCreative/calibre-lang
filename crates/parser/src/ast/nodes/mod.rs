@@ -11,7 +11,7 @@ use crate::{
             access::{AstField, AstIdentifier, AstIndex, AstScope},
             assignment::{AstAssignDestructure, AstAssignment},
             binary::{AstAs, AstBinary, AstBoolean, AstComparison, AstIn, AstIs},
-            conditionals::{AstIf, AstTernary},
+            conditionals::{AstIf, AstLet, AstTernary},
             declaration::{AstDeclaration, AstDeclareDestructure},
             flow::{
                 AstBreak, AstContinue, AstDefer, AstEmit, AstPipe, AstReturn, AstTry, TryCatch,
@@ -157,6 +157,16 @@ impl AstNode {
                 inclusive: false,
             }),
         )
+    }
+
+    pub fn contains_let_expression(&self) -> bool {
+        match &self.node_type {
+            AstNodeType::LetExpression(_) => true,
+            AstNodeType::BooleanExpression(AstBoolean { left, right, .. }) => {
+                left.contains_let_expression() || right.contains_let_expression()
+            }
+            _ => false,
+        }
     }
 
     pub fn nodes(self) -> Vec<AstNode> {
@@ -616,6 +626,7 @@ pub enum AstNodeType {
     // Conditionals
     IfStatement(AstIf),
     Ternary(AstTernary),
+    LetExpression(AstLet),
 
     // Functions
     FunctionDeclaration(AstFunction),
@@ -1007,6 +1018,13 @@ impl Substitutable for AstNodeType {
                 nodes: nodes.into_iter().map(|x| x.substitute(subst)).collect(),
                 tag,
                 arguments: arguments.into_iter().map(|x| x.substitute(subst)).collect(),
+            }),
+            Self::LetExpression(AstLet { value, pattern }) => Self::LetExpression(AstLet {
+                value: Box::new(value.substitute(subst)),
+                pattern: (
+                    pattern.0.into_iter().map(|x| x.substitute(subst)).collect(),
+                    pattern.1.into_iter().map(|x| x.substitute(subst)).collect(),
+                ),
             }),
             Self::Ternary(AstTernary {
                 comparison,

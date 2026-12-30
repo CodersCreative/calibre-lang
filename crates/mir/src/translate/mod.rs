@@ -127,6 +127,7 @@ impl MirLowering for AstNode {
             // Conditionals
             AstNodeType::Ternary(x) => x.lower(env, scope, span, data_type),
             AstNodeType::IfStatement(x) => x.lower(env, scope, span, data_type),
+            AstNodeType::LetExpression(x) => x.lower(env, scope, span, data_type),
 
             // Unary
             AstNodeType::NotExpression(x) => x.lower(env, scope, span, data_type),

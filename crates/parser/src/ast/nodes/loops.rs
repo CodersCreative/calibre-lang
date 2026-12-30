@@ -1,7 +1,7 @@
 use crate::ast::{
     Substitutable,
     idents::PotentialDollarIdentifier,
-    nodes::{AstNode, IdentifierOrDestructure, matching::MatchArmType},
+    nodes::{AstNode, IdentifierOrDestructure},
     types::ParserDataType,
 };
 use rustc_hash::FxHashMap;
@@ -9,10 +9,6 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum LoopType {
-    Let {
-        value: AstNode,
-        pattern: (Vec<MatchArmType>, Vec<AstNode>),
-    },
     While(AstNode),
     For(IdentifierOrDestructure, AstNode),
     Loop,
@@ -23,13 +19,6 @@ impl Substitutable for LoopType {
         match self {
             Self::For(x, y) => Self::For(x, y.substitute(subst)),
             Self::While(x) => Self::While(x.substitute(subst)),
-            Self::Let { value, pattern } => Self::Let {
-                value: value.substitute(subst),
-                pattern: (
-                    pattern.0.into_iter().map(|x| x.substitute(subst)).collect(),
-                    pattern.1.into_iter().map(|x| x.substitute(subst)).collect(),
-                ),
-            },
             x => x,
         }
     }

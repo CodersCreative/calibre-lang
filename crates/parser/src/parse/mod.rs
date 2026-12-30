@@ -17,7 +17,7 @@ use crate::{
                 AstTuple,
             },
             loops::{AstIter, AstLoop},
-            matching::{AstFnMatch, AstMatch},
+            matching::{AstFnMatch, AstMatch, MatchArmType},
             memory::{AstClone, AstDrop, AstMove},
             misc::{AstImport, AstParen, AstTag, AstTest},
             scopes::AstScopeDef,
@@ -87,6 +87,7 @@ pub struct PrattData<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>
     pub data_type: Boxed<'a, 'a, I, ParserDataType, AstParserErr<'a>>,
     pub dollar_ident: Boxed<'a, 'a, I, PotentialDollarIdentifier, AstParserErr<'a>>,
     pub generic_ident: Boxed<'a, 'a, I, PotentialGenericTypeIdentifier, AstParserErr<'a>>,
+    pub let_expr: Boxed<'a, 'a, I, (Vec<MatchArmType>, Vec<AstNode>), AstParserErr<'a>>,
 }
 
 impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> Clone for PrattData<'a, I> {
@@ -97,6 +98,7 @@ impl<'a, I: ValueInput<'a, Token = Token<'a>, Span = SimpleSpan>> Clone for Prat
             data_type: self.data_type.clone(),
             dollar_ident: self.dollar_ident.clone(),
             generic_ident: self.generic_ident.clone(),
+            let_expr: self.let_expr.clone(),
         }
     }
 }
@@ -371,6 +373,11 @@ pub fn parse_program_with_source<'a, I: ValueInput<'a, Token = Token<'a>, Span =
 
         let atom = AstNode::atom_parser(&stmt_data);
         let statement_node = AstNode::statement_parser(&stmt_data);
+        let let_expr = just(Token::Let)
+            .padded_by(potential_new_line())
+            .ignore_then(matching::parse_pattern_list(stmt_data.clone()))
+            .then_ignore(just(Token::LeftArrow).padded_by(potential_new_line()))
+            .boxed();
 
         let pratt_data = PrattData {
             stmt: stmt.boxed(),
@@ -378,6 +385,7 @@ pub fn parse_program_with_source<'a, I: ValueInput<'a, Token = Token<'a>, Span =
             data_type,
             dollar_ident,
             generic_ident,
+            let_expr,
         };
 
         let pratt_expr = PrattParser::parse(pratt_data).boxed();
