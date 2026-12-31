@@ -279,7 +279,7 @@ impl MiddleEnvironment {
         ty: &MirDataType,
         member: &impl AsRef<str>,
     ) -> Option<MirDataType> {
-        let (member, bindings) = self.typing.find_impl_member_with_subst(ty, member)?;
+        let (member, bindings) = self.find_impl_member_with_subst(ty, member)?;
 
         let symbol_name = member.symbol_name.clone();
         let data_type = self.symbols.variables.get(&symbol_name)?.data_type.clone();
@@ -384,8 +384,7 @@ impl MiddleEnvironment {
             }
         }
 
-        if let Some((mapped_member, bindings)) =
-            self.typing.find_impl_member_with_subst(base, member)
+        if let Some((mapped_member, bindings)) = self.find_impl_member_with_subst(base, member)
             && let Some(var) = self.symbols.variables.get(&mapped_member.symbol_name)
         {
             return Some(var.data_type.clone().substitute(&bindings));
@@ -399,11 +398,7 @@ impl MiddleEnvironment {
         ty: &MirDataType,
         member: &impl AsRef<str>,
     ) -> Option<VariableKey> {
-        let symbol_name = self
-            .typing
-            .find_impl_member(ty, member)?
-            .symbol_name
-            .clone();
+        let symbol_name = self.find_impl_member(ty, member)?.symbol_name.clone();
 
         self.symbols.variables.get(&symbol_name).and_then(|var| {
             if var.data_type.clone().unwrap_all_muts().is_callable() {

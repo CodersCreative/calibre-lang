@@ -163,6 +163,7 @@ impl SchedulerHandle {
             pooled_vm.race = base_vm.race.clone();
             pooled_vm.race_actor = race_actor.clone();
             pooled_vm.variables = Default::default();
+            pooled_vm.setup_stdlib();
             pooled_vm
         } else {
             VM::new_shared_with_race(

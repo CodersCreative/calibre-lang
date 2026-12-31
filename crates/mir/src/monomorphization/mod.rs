@@ -183,6 +183,127 @@ fn is_function_impl_member(node: &AstNode) -> bool {
 }
 
 impl MiddleEnvironment {
+    // TODO Remove once I rework the MirDataType::Struct system
+    pub fn generic_form(&self, ty: &MirDataType) -> MirDataType {
+        match ty {
+            MirDataType::Struct {
+                identifier,
+                generic_types,
+            } if generic_types.is_empty() => {
+                for ((original, args), instantiated) in &self.monomorphizer.types {
+                    if let (
+                        MirDataType::Struct {
+                            identifier: instantiated_id,
+                            generic_types: instantiated_generics,
+                        },
+                        MirDataType::Struct {
+                            identifier: original_id,
+                            ..
+                        },
+                    ) = (instantiated, original)
+                        && instantiated_id == identifier
+                        && instantiated_generics.is_empty()
+                    {
+                        return MirDataType::Struct {
+                            identifier: original_id.clone(),
+                            generic_types: args.iter().map(|arg| self.generic_form(arg)).collect(),
+                        };
+                    }
+                }
+
+                ty.clone()
+            }
+            MirDataType::Struct {
+                identifier,
+                generic_types,
+            } => MirDataType::Struct {
+                identifier: identifier.clone(),
+                generic_types: generic_types.iter().map(|x| self.generic_form(x)).collect(),
+            },
+            MirDataType::Tuple(items) => {
+                MirDataType::Tuple(items.iter().map(|x| self.generic_form(x)).collect())
+            }
+            MirDataType::List(inner) => MirDataType::List(Box::new(self.generic_form(inner))),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => MirDataType::Array {
+                element: Box::new(self.generic_form(element)),
+                dimensions: dimensions.iter().map(|x| self.generic_form(x)).collect(),
+            },
+            MirDataType::ConstInt(v) => MirDataType::ConstInt(*v),
+            MirDataType::Ptr(inner) => MirDataType::Ptr(Box::new(self.generic_form(inner))),
+            MirDataType::Option(inner) => MirDataType::Option(Box::new(self.generic_form(inner))),
+            MirDataType::Result { ok, err } => MirDataType::Result {
+                ok: Box::new(self.generic_form(ok)),
+                err: Box::new(self.generic_form(err)),
+            },
+            MirDataType::Function {
+                return_type,
+                parameters,
+            }
+            | MirDataType::NativeFunction {
+                return_type,
+                parameters,
+            } => {
+                let return_type = Box::new(self.generic_form(return_type));
+                let parameters = parameters.iter().map(|x| self.generic_form(x)).collect();
+
+                if matches!(ty, MirDataType::NativeFunction { .. }) {
+                    MirDataType::NativeFunction {
+                        return_type,
+                        parameters,
+                    }
+                } else {
+                    MirDataType::Function {
+                        return_type,
+                        parameters,
+                    }
+                }
+            }
+            MirDataType::Mut(inner) => MirDataType::Mut(Box::new(self.generic_form(inner))),
+            other => other.clone(),
+        }
+    }
+
+    pub fn find_impl_member(
+        &self,
+        ty: &MirDataType,
+        member: impl AsRef<str>,
+    ) -> Option<&crate::typing::MiddleImplMember> {
+        self.typing
+            .find_impl_member(ty, member.as_ref())
+            .or_else(|| {
+                let generic = self.generic_form(ty);
+                if generic == *ty {
+                    None
+                } else {
+                    self.typing.find_impl_member(&generic, member.as_ref())
+                }
+            })
+    }
+
+    pub fn find_impl_member_with_subst(
+        &self,
+        ty: &MirDataType,
+        member: impl AsRef<str>,
+    ) -> Option<(
+        &crate::typing::MiddleImplMember,
+        FxHashMap<String, MirDataType>,
+    )> {
+        self.typing
+            .find_impl_member_with_subst(ty, member.as_ref())
+            .or_else(|| {
+                let generic = self.generic_form(ty);
+                if generic == *ty {
+                    None
+                } else {
+                    self.typing
+                        .find_impl_member_with_subst(&generic, member.as_ref())
+                }
+            })
+    }
+
     pub fn monomorphize_overload(
         &mut self,
         scope: ScopeId,

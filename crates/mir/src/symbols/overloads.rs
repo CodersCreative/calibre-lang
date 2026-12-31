@@ -176,7 +176,10 @@ impl MiddleEnvironment {
         value: AstNode,
         target: &MirDataType,
     ) -> Result<Option<MiddleNode>, MiddleErr> {
-        let Some(left_ty) = self.resolve_type_from_node(scope, &value) else {
+        let Some(left_ty) = self
+            .resolve_type_from_node(scope, &value)
+            .map(|ty| self.generic_form(&ty))
+        else {
             return Ok(None);
         };
         let left_is_mut = left_ty.is_mut();
@@ -262,7 +265,10 @@ impl MiddleEnvironment {
         value: AstNode,
         target: &MirDataType,
     ) -> Result<bool, MiddleErr> {
-        let Some(left_ty) = self.resolve_type_from_node(scope, &value) else {
+        let Some(left_ty) = self
+            .resolve_type_from_node(scope, &value)
+            .map(|ty| self.generic_form(&ty))
+        else {
             return Ok(false);
         };
         let overload = self

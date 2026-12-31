@@ -2,13 +2,14 @@ use crate::{
     IdentifiersUsed, Span,
     ast::{
         ObjectType, Operator,
+        comparison::ComparisonOperator,
         idents::{ParserText, PotentialDollarIdentifier, PotentialGenericTypeIdentifier},
         nodes::{
             AstNode, AstNodeType,
             functions::{AstFunction, FunctionHeader},
             misc::StandaloneTag,
         },
-        types::{GenericTypes, ParserDataType},
+        types::{GenericTypes, ParserDataType, ParserInnerType},
     },
 };
 use rustc_hash::FxHashMap;
@@ -247,6 +248,13 @@ impl Overload {
                 }
             }
             Operator::Comparison(x) => {
+                if x != &ComparisonOperator::Spaceship {
+                    return Err(format!(
+                        "To overload comparisons between types please use the `<=>` operator instead of `{}`.",
+                        x,
+                    ));
+                }
+
                 if self.header.parameters.len() != 2 {
                     return Err(format!(
                         "A `{}` overload requires that there be 2 parameters but {} were supplied.",
@@ -255,10 +263,11 @@ impl Overload {
                     ));
                 }
 
-                if self.header.return_type.is_null() {
+                if !matches!(&self.header.return_type.data_type, ParserInnerType::Struct(x) if x.trim() == "Ordering")
+                {
                     return Err(format!(
-                        "A `{}` overload requires that a return type be present",
-                        x,
+                        "A `{}` overload requires the return type is `Ordering` however `{}` was used",
+                        x, self.header.return_type
                     ));
                 }
             }

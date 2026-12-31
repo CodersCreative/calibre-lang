@@ -504,7 +504,9 @@ fn builtin_spaceship(
     let comparable = VALID_BINARY_GENERAL.iter().any(|x| {
         x.0.loose_eq(&left_ty) && x.1.loose_eq(&right_ty)
             || x.0.loose_eq(&right_ty) && x.1.loose_eq(&left_ty)
-    });
+    }) || [MirDataType::Str, MirDataType::Char, MirDataType::Bool]
+        .iter()
+        .any(|t| left_ty.loose_eq(t) && right_ty.loose_eq(t));
 
     if !comparable {
         return Ok(None);
@@ -567,40 +569,8 @@ impl MirLowering for AstComparison {
         span: Span,
         data_type: Option<MirDataType>,
     ) -> Result<MiddleNode, MiddleErr> {
-        if let Some(x) = env.handle_operator_overloads(
-            scope,
-            span,
-            *self.left.clone(),
-            *self.right.clone(),
-            data_type.as_ref(),
-            Operator::Comparison(self.operator),
-        )? {
-            return Ok(x);
-        }
-
         if let Some(x) = lower_via_spaceship(self.clone(), env, scope, span, data_type.clone())? {
             return Ok(x);
-        }
-
-        if self.operator == ComparisonOperator::Spaceship {
-            let left = self
-                .left
-                .type_of(env, scope, span)
-                .unwrap_or(MirDataType::Dynamic);
-
-            let right = self
-                .right
-                .type_of(env, scope, span)
-                .unwrap_or(MirDataType::Dynamic);
-
-            return Err(env.context.err_at_span(
-                span,
-                MiddleErr::InvalidComparisonOperation {
-                    operator: self.operator,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-            ));
         }
 
         let mut left_type = self
@@ -645,6 +615,17 @@ impl MirLowering for AstComparison {
 
             left_type = data_type.clone();
             right_type = data_type;
+        }
+
+        if self.operator == ComparisonOperator::Spaceship {
+            return Err(env.context.err_at_span(
+                span,
+                MiddleErr::InvalidComparisonOperation {
+                    operator: self.operator,
+                    left: Box::new(left_type),
+                    right: Box::new(right_type),
+                },
+            ));
         }
 
         Ok(MiddleNode {

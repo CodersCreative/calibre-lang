@@ -1076,9 +1076,7 @@ impl AstCallLowering for AstCall {
         let (base_type, is_instance_call) = env.resolve_member_base_type(scope, span, &base);
 
         if let Some(ty) = base_type {
-            if let Some((member, bindings)) =
-                env.typing.find_impl_member_with_subst(&ty, field_name)
-            {
+            if let Some((member, bindings)) = env.find_impl_member_with_subst(&ty, field_name) {
                 let symbol_name = member.symbol_name.clone();
                 let generic_params = env
                     .monomorphizer
@@ -1179,7 +1177,6 @@ impl AstCallLowering for AstCall {
 
             if is_instance_call
                 && let Some(symbol_name) = env
-                    .typing
                     .find_impl_member(&ty, field_name)
                     .map(|member| member.symbol_name.clone())
             {
@@ -1606,9 +1603,8 @@ impl MirLowering for AstCall {
             if !member_name.is_empty()
                 && let Some(data_type) = env.resolve_member_base_type(scope, span, base).0
             {
-                if let Some((member, bindings)) = env
-                    .typing
-                    .find_impl_member_with_subst(&data_type, member_name)
+                if let Some((member, bindings)) =
+                    env.find_impl_member_with_subst(&data_type, member_name)
                 {
                     let symbol_name = member.symbol_name.clone();
                     let generic_params = env

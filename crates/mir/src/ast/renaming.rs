@@ -237,7 +237,9 @@ impl MirRenamable for MiddleNodeType {
                 left.rename(state);
                 right.rename(state);
             }
-            MiddleNodeType::AggregateExpression(MirAggregate { identifier, value }) => {
+            MiddleNodeType::AggregateExpression(MirAggregate {
+                identifier, value, ..
+            }) => {
                 if let Some(id) = identifier {
                     *identifier = Some(state.mapped_type_or_original(id.clone()));
                 }

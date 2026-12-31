@@ -67,7 +67,7 @@ type Ordering := enum {
 	Less, Equal, Greater, Unordered
 };
 
-@overload("as") fn(self : int) -> null!Ordering => return self <=> 0;
+@overload("as") fn(self : int) -> null!Ordering => return ok(self <=> 0);
 
 impl Ordering {
 	@pure

@@ -25,6 +25,7 @@ impl CraneliftTranslation for LirMember {
         let base = self.base.translate(translator, None)?;
         let member = self.field.as_str();
         let mut index = 0;
+        let mut member_found = true;
 
         if base.data_type.unwrap_all_muts().is_dyn() {
             let mut value = base.value;
@@ -73,7 +74,7 @@ impl CraneliftTranslation for LirMember {
                             true
                         }
                         LirType::Struct(info) => {
-                            data_type = info
+                            let found = info
                                 .members
                                 .iter()
                                 .enumerate()
@@ -81,9 +82,13 @@ impl CraneliftTranslation for LirMember {
                                 .and_then(|(i, m)| {
                                     index = i;
                                     m.data_type.clone()
-                                })
-                                .map(|x| MirDataType::Mut(Box::new(x)))
-                                .or(data_type);
+                                });
+
+                            if found.is_none() && !is_gen_type(&identifier) {
+                                member_found = false;
+                            }
+
+                            data_type = found.map(|x| MirDataType::Mut(Box::new(x))).or(data_type);
 
                             false
                         }
@@ -98,6 +103,8 @@ impl CraneliftTranslation for LirMember {
                 {
                     index = i;
                     data_type = Some(MirDataType::Mut(Box::new(ty.clone())));
+                } else {
+                    member_found = false;
                 }
 
                 false
@@ -190,6 +197,15 @@ impl CraneliftTranslation for LirMember {
                 }),
             }
         } else {
+            if !member_found {
+                return Err(format!(
+                    "unknown member {} on {}",
+                    member,
+                    base.data_type.unwrap_all_muts()
+                )
+                .into());
+            }
+
             let runtime_name = if matches!(base.data_type, MirDataType::Mut(_)) {
                 "calibre_aggregate_ref_get_field"
             } else {
@@ -202,6 +218,11 @@ impl CraneliftTranslation for LirMember {
             Ok(CompiledValue::new(result, member_ref_type(data_type)))
         }
     }
+}
+
+fn is_gen_type(identifier: &calibre_lir::TypeKey) -> bool {
+    let name = identifier.name();
+    name == "gen" || name.starts_with("gen_")
 }
 
 fn member_ref_type(data_type: Option<MirDataType>) -> MirDataType {

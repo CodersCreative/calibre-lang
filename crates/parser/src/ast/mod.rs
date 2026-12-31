@@ -109,7 +109,7 @@ impl FromStr for Operator {
         } else if let Some(x) = BooleanOperator::from_operator(s) {
             Ok(Self::Boolean(x))
         } else {
-            Err(format!("unknown operator {s}"))
+            Err(format!("unknown operator `{s}`"))
         }
     }
 }

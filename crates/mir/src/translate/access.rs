@@ -60,7 +60,7 @@ impl MirLowering for AstField {
         let base_type = env.resolve_named_base_type(scope, &self.base);
 
         if let Some(ty) = base_type {
-            if let Some(member) = env.typing.find_impl_member(&ty, field_name) {
+            if let Some(member) = env.find_impl_member(&ty, field_name) {
                 let symbol_name = member.symbol_name.clone();
                 return lower_impl_member(env, scope, span, &symbol_name, data_type);
             }
@@ -132,7 +132,6 @@ impl MirLowering for AstField {
         }
 
         if let Some(x) = env
-            .typing
             .find_impl_member(&ty, field_name)
             .map(|x| x.symbol_name.clone())
         {
@@ -329,7 +328,7 @@ fn lower_type_member(
     member_scope: ScopeId,
     data_type: Option<MirDataType>,
 ) -> Result<MiddleNode, MiddleErr> {
-    if let Some(m) = env.typing.find_impl_member(ty, member) {
+    if let Some(m) = env.find_impl_member(ty, member) {
         let symbol_name = m.symbol_name.clone();
         return lower_impl_member(env, scope, span, &symbol_name, data_type);
     }
@@ -444,7 +443,6 @@ impl MirLowering for AstScope {
         match ScopePathResolution::resolve(env, scope, &module_path, &member).ok()? {
             ScopePathResolution::TypeMember(ty, assoc, _) => {
                 if let Some(data_type) = env
-                    .typing
                     .find_impl_member(&ty, assoc)
                     .and_then(|m| env.symbols.variables.get(&m.symbol_name))
                     .map(|x| x.data_type.clone())

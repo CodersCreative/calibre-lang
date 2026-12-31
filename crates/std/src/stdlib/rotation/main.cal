@@ -66,12 +66,29 @@ type RotationError := error { InvalidAxis InvalidMatrix : str };
 @overload("/") fn(a : Quaternion, scale : float) -> Quaternion => return a * (1f / scale);
 
 @pure
-@overload("=") fn(a b : Quaternion) -> bool =>
-	return a.w = b.w && a.x = b.x && a.y = b.y && a.z = b.z;
+@overload("<=>") fn(a b : Quaternion) -> Ordering => {
+	let ord := a.w <=> b.w;
+	if ord != Ordering.Equal => return ord;
+
+	let ord := a.x <=> b.x;
+	if ord != Ordering.Equal => return ord;
+
+	let ord := a.y <=> b.y;
+	if ord != Ordering.Equal => return ord;
+
+	return a.z <=> b.z;
+};
 
 @pure
-@overload("=") fn(a b : Euler) -> bool =>
-	return a.roll = b.roll && a.pitch = b.pitch && a.yaw = b.yaw;
+@overload("<=>") fn(a b : Euler) -> Ordering => {
+	let ord := a.roll <=> b.roll;
+	if ord != Ordering.Equal => return ord;
+
+	let ord := a.pitch <=> b.pitch;
+	if ord != Ordering.Equal => return ord;
+
+	return a.yaw <=> b.yaw;
+};
 
 impl Quaternion {
 	// Is identity
