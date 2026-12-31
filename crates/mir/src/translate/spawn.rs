@@ -473,15 +473,41 @@ fn spawn_value_type(
 fn task_type(
     env: &mut MiddleEnvironment,
     scope: ScopeId,
-    generic: MirDataType,
+    elem_ty: MirDataType,
 ) -> Option<MirDataType> {
-    Some(MirDataType::Struct {
-        identifier: env
-            .resolve(scope, &"Task", ResolutionOptions::typing())
-            .ok()?
-            .unwrap_typing(),
-        generic_types: vec![generic],
-    })
+    fn generic_task_type(
+        env: &mut MiddleEnvironment,
+        scope: ScopeId,
+        generic: MirDataType,
+    ) -> Option<MirDataType> {
+        Some(MirDataType::Struct {
+            identifier: env
+                .resolve(scope, &"Task", ResolutionOptions::typing())
+                .ok()?
+                .unwrap_typing(),
+            generic_types: vec![generic],
+        })
+    }
+
+    if elem_ty.contains_active_generic_parameter(&env.scoping) {
+        return generic_task_type(env, scope, elem_ty);
+    }
+
+    let template = generic_task_type(env, scope, MirDataType::Null)?;
+    let MirDataType::Struct { identifier, .. } = template else {
+        return None;
+    };
+
+    let mono = env.monomorphize_type(
+        scope,
+        MirDataType::Struct {
+            identifier,
+            generic_types: Vec::new(),
+        },
+        vec![elem_ty.clone()],
+    );
+
+    mono.ok().or_else(|| generic_task_type(env, scope, elem_ty))
 }
 
 impl MirLowering for AstSpawn {
