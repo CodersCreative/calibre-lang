@@ -46,6 +46,7 @@ pub struct Monomorphizer {
 
     pub functions: FxHashMap<(VariableKey, Vec<MirDataType>), VariableKey>,
     pub types: FxHashMap<(MirDataType, Vec<MirDataType>), MirDataType>,
+    pub type_origins: FxHashMap<TypeKey, (MirDataType, Vec<MirDataType>)>,
 
     #[serde(skip)]
     pub awaiting_lowering: Vec<(AstNode, ScopeId)>,
@@ -108,6 +109,16 @@ impl Monomorphizer {
             value.rename(state);
             self.types.entry((key, args)).or_insert(value);
         }
+
+        let type_origins = std::mem::take(&mut self.type_origins);
+        for (mut key, (mut original, mut args)) in type_origins {
+            key.rename(state);
+            original.rename(state);
+            for arg in &mut args {
+                arg.rename(state);
+            }
+            self.type_origins.entry(key).or_insert((original, args));
+        }
     }
 
     pub fn append(&mut self, other: Self) {
@@ -125,6 +136,10 @@ impl Monomorphizer {
 
         for (key, value) in other.types {
             self.types.entry(key).or_insert(value);
+        }
+
+        for (key, value) in other.type_origins {
+            self.type_origins.entry(key).or_insert(value);
         }
 
         self.awaiting_lowering.extend(other.awaiting_lowering);
@@ -183,32 +198,24 @@ fn is_function_impl_member(node: &AstNode) -> bool {
 }
 
 impl MiddleEnvironment {
-    // TODO Remove once I rework the MirDataType::Struct system
     pub fn generic_form(&self, ty: &MirDataType) -> MirDataType {
         match ty {
             MirDataType::Struct {
                 identifier,
                 generic_types,
             } if generic_types.is_empty() => {
-                for ((original, args), instantiated) in &self.monomorphizer.types {
-                    if let (
-                        MirDataType::Struct {
-                            identifier: instantiated_id,
-                            generic_types: instantiated_generics,
-                        },
-                        MirDataType::Struct {
-                            identifier: original_id,
-                            ..
-                        },
-                    ) = (instantiated, original)
-                        && instantiated_id == identifier
-                        && instantiated_generics.is_empty()
-                    {
-                        return MirDataType::Struct {
-                            identifier: original_id.clone(),
-                            generic_types: args.iter().map(|arg| self.generic_form(arg)).collect(),
-                        };
-                    }
+                if let Some((
+                    MirDataType::Struct {
+                        identifier: original_id,
+                        ..
+                    },
+                    args,
+                )) = self.monomorphizer.type_origins.get(identifier)
+                {
+                    return MirDataType::Struct {
+                        identifier: original_id.clone(),
+                        generic_types: args.iter().map(|arg| self.generic_form(arg)).collect(),
+                    };
                 }
 
                 ty.clone()
@@ -1025,6 +1032,18 @@ impl MiddleEnvironment {
         self.monomorphizer
             .awaiting_lowering
             .push((type_node, type_scope));
+
+        if let MirDataType::Struct {
+            identifier: instantiated_id,
+            generic_types: instantiated_generics,
+        } = &type_key
+            && instantiated_generics.is_empty()
+        {
+            self.monomorphizer.type_origins.insert(
+                instantiated_id.clone(),
+                (original_type.clone(), concrete_args.clone()),
+            );
+        }
 
         self.monomorphizer.types.insert(cache_key, type_key.clone());
 
