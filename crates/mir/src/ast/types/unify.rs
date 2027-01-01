@@ -43,13 +43,14 @@ impl From<TypeKey> for TypeImplKey {
 impl From<&MirDataType> for TypeImplKey {
     fn from(value: &MirDataType) -> Self {
         match value.unwrap_all_muts() {
-            MirDataType::Struct { identifier, .. } if identifier.name() == "option" => {
+            MirDataType::Struct { identifier } if identifier.name() == "option" => {
                 TypeImplKey::Option
             }
-            MirDataType::Struct { identifier, .. } if identifier.name() == "result" => {
+            MirDataType::Struct { identifier } if identifier.name() == "result" => {
                 TypeImplKey::Result
             }
-            MirDataType::Struct { identifier, .. } => TypeImplKey::Nominal(identifier.clone()),
+            MirDataType::Struct { identifier } => TypeImplKey::Nominal(identifier.clone()),
+            MirDataType::Template(template) => TypeImplKey::from(&template.nominal_base()),
             MirDataType::List(_) => TypeImplKey::List,
             MirDataType::Array { .. } => TypeImplKey::Array,
             MirDataType::Tuple(_) => TypeImplKey::Tuple,

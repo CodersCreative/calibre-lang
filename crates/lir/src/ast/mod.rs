@@ -379,18 +379,12 @@ impl LirNodeType {
             LirNodeType::Aggregate(a) => a
                 .name
                 .clone()
-                .map(|identifier| MirDataType::Struct {
-                    identifier,
-                    generic_types: Vec::new(),
-                })
+                .map(|identifier| MirDataType::Struct { identifier })
                 .unwrap_or(MirDataType::Dynamic),
             LirNodeType::Enum(e) => e
                 .name
                 .clone()
-                .map(|identifier| MirDataType::Struct {
-                    identifier,
-                    generic_types: Vec::new(),
-                })
+                .map(|identifier| MirDataType::Struct { identifier })
                 .unwrap_or(MirDataType::Dynamic),
             LirNodeType::Range(_) => MirDataType::Range,
             _ => MirDataType::Dynamic,

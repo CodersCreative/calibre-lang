@@ -6,7 +6,7 @@ use crate::{
     value::{RuntimeValue, TerminateValue},
 };
 use calibre_bytecode::{EdgeCopy, VMBlock, VMFunction, VMFunctionCapture, VMGlobal};
-use calibre_lir::{MirDataType, VariableKey, ast::BlockId};
+use calibre_lir::{MirDataType, TemplateType, VariableKey, ast::BlockId};
 use rustc_hash::FxHashSet;
 use std::{path::PathBuf, sync::Arc};
 use tracing::{debug, instrument};
@@ -124,7 +124,7 @@ impl VM {
             MirDataType::Int => matches!(value, RuntimeValue::Int(_)),
             MirDataType::UInt => matches!(value, RuntimeValue::UInt(_)),
             MirDataType::Host => matches!(value, RuntimeValue::Host(_) | RuntimeValue::Reader(_)),
-            MirDataType::Struct { identifier, .. } if identifier.name() == "gen" => {
+            MirDataType::Struct { identifier } if identifier.name() == "gen" => {
                 matches!(value, RuntimeValue::Aggregate(..))
             }
             MirDataType::Byte => matches!(value, RuntimeValue::Byte(_)),
@@ -205,10 +205,22 @@ impl VM {
                 #[cfg(target_arch = "wasm32")]
                 val
             }
-            MirDataType::Struct { identifier, .. } => match value {
+            MirDataType::Struct { identifier } => match value {
                 RuntimeValue::Aggregate(Some(actual), _) | RuntimeValue::Enum(actual, _, _) => {
                     actual == identifier
                 }
+                _ => false,
+            },
+            MirDataType::Template(template) => match template.as_ref() {
+                TemplateType::Struct { identifier, .. } if identifier.name() == "gen" => {
+                    matches!(value, RuntimeValue::Aggregate(..))
+                }
+                TemplateType::Struct { identifier, .. } => match value {
+                    RuntimeValue::Aggregate(Some(actual), _) | RuntimeValue::Enum(actual, _, _) => {
+                        actual == identifier
+                    }
+                    _ => false,
+                },
                 _ => false,
             },
         }

@@ -1,34 +1,5 @@
 type HashMap:<K, V> := struct { inner : host };
 
-@pure
-@overload("[]") fn<K, V>(
-	self : HashMap:<K, V>, key : K
-) -> V? => return hashmap_get(self.inner, key);
-
-@overload("[]=") fn<K, V>(
-	self : HashMap:<K, V>, key : K, value : V
-) => hashmap_set(self.inner, key, value);
-
-@pure
-@overload("in") fn<K, V>(key : K, map : HashMap:<K, V>) -> bool => return map.contains(key);
-
-@pure
-@overload("as") fn<K, V>(self : HashMap:<K, V>) -> gen:<<K, V>> => {
-	let values : list:<<K, V>> = self.entries();
-	for entry in values => return entry;
-};
-
-type HashSet:<T> := struct { inner : host };
-
-@pure
-@overload("in") fn<T>(value : T, set : HashSet:<T>) -> bool => return set.contains(value);
-
-@pure
-@overload("as") fn<T>(self : HashSet:<T>) -> gen:<T> => {
-	let values : list:<T> = self.values();
-	for value in values => return value;
-};
-
 impl<K, V> HashMap:<K, V> {
 	@pure
 	const default := fn -> HashMap:<K, V> =>
@@ -78,6 +49,8 @@ impl<K, V> HashMap:<K, V> {
 	};
 };
 
+type HashSet:<T> := struct { inner : host };
+
 impl<T> HashSet:<T> {
 	@pure
 	const default := fn -> HashSet:<T> =>
@@ -109,4 +82,31 @@ impl<T> HashSet:<T> {
 		fn(self : HashSet:<T>) -> list:<T> => return hashset_values(self.inner);
 
 	const clear := fn(self : HashSet:<T>.mut) => hashset_clear(self.inner);
+};
+
+@pure
+@overload("[]") fn<K, V>(
+	self : HashMap:<K, V>, key : K
+) -> V? => return hashmap_get(self.inner, key);
+
+@overload("[]=") fn<K, V>(
+	self : HashMap:<K, V>, key : K, value : V
+) => hashmap_set(self.inner, key, value);
+
+@pure
+@overload("in") fn<K, V>(key : K, map : HashMap:<K, V>) -> bool => return map.contains(key);
+
+@pure
+@overload("as") fn<K, V>(self : HashMap:<K, V>) -> gen:<<K, V>> => {
+	let values : list:<<K, V>> = self.entries();
+	for entry in values => return entry;
+};
+
+@pure
+@overload("in") fn<T>(value : T, set : HashSet:<T>) -> bool => return set.contains(value);
+
+@pure
+@overload("as") fn<T>(self : HashSet:<T>) -> gen:<T> => {
+	let values : list:<T> = self.values();
+	for value in values => return value;
 };

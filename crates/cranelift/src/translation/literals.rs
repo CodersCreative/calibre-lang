@@ -236,10 +236,7 @@ impl CraneliftTranslation for LirAggregate {
         }
 
         let data_type = if let Some(name) = self.name {
-            MirDataType::Struct {
-                identifier: name,
-                generic_types: Vec::new(),
-            }
+            MirDataType::Struct { identifier: name }
         } else {
             MirDataType::Tuple(field_types)
         };
@@ -293,14 +290,10 @@ impl CraneliftTranslation for LirEnum {
         let ptr = translator.builder.inst_results(ptr)[0];
 
         let data_type = if let Some(name) = self.name {
-            MirDataType::Struct {
-                identifier: name,
-                generic_types: Vec::new(),
-            }
+            MirDataType::Struct { identifier: name }
         } else {
             MirDataType::Struct {
                 identifier: TypeKey::from("unknown"),
-                generic_types: Vec::new(),
             }
         };
 

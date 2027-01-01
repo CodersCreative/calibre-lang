@@ -1,7 +1,9 @@
 use crate::{
     ast::{
         MiddleNode, MiddleNodeType, MirAggregate, MirBig, MirChar, MirEnum, MirField, MirFloat,
-        MirInt, MirList, MirRange, MirString, types::MirDataType, typing::MirTypable,
+        MirInt, MirList, MirRange, MirString,
+        types::{MirDataType, TemplateType},
+        typing::MirTypable,
     },
     environment::MiddleEnvironment,
     errors::MiddleErr,
@@ -128,36 +130,49 @@ impl MirLowering for AstStruct {
             let resolved = env.resolve_to_data_type(scope, &ident)?;
 
             match resolved.unwrap_all_muts() {
-                MirDataType::Struct {
-                    identifier,
-                    generic_types,
-                } if !generic_types.is_empty() => {
-                    let has_active_generic = generic_types
-                        .iter()
-                        .any(|data_type| data_type.contains_generic(&env.scoping));
+                MirDataType::Template(template) => match template.as_ref() {
+                    TemplateType::Struct {
+                        identifier,
+                        generic_types,
+                    } if !generic_types.is_empty() => {
+                        let args: Vec<MirDataType> =
+                            generic_types.iter().map(MirDataType::from).collect();
 
-                    if has_active_generic {
-                        identifier.clone()
-                    } else {
-                        let ty = MirDataType::Struct {
-                            identifier: identifier.clone(),
-                            generic_types: Vec::new(),
-                        };
+                        let has_active_generic = args
+                            .iter()
+                            .any(|data_type| data_type.contains_generic(&env.scoping));
 
-                        match env.monomorphize_type(scope, ty, generic_types.clone())? {
-                            MirDataType::Struct { identifier, .. } => identifier,
-                            _ => {
-                                return Err(MiddleErr::At(
-                                    span,
-                                    Box::new(MiddleErr::CannotInferFromExpression(
-                                        "struct type inference".to_string(),
-                                    )),
-                                ));
+                        if has_active_generic {
+                            identifier.clone()
+                        } else {
+                            let ty = MirDataType::Struct {
+                                identifier: identifier.clone(),
+                            };
+
+                            match env.monomorphize_type(scope, ty, args)? {
+                                MirDataType::Struct { identifier } => identifier,
+                                _ => {
+                                    return Err(MiddleErr::At(
+                                        span,
+                                        Box::new(MiddleErr::CannotInferFromExpression(
+                                            "struct type inference".to_string(),
+                                        )),
+                                    ));
+                                }
                             }
                         }
                     }
-                }
-                MirDataType::Struct { identifier, .. } => identifier.clone(),
+                    TemplateType::Struct { identifier, .. } => identifier.clone(),
+                    _ => {
+                        return Err(MiddleErr::At(
+                            span,
+                            Box::new(MiddleErr::CannotInferFromExpression(
+                                "struct type inference".to_string(),
+                            )),
+                        ));
+                    }
+                },
+                MirDataType::Struct { identifier } => identifier.clone(),
                 _ => {
                     return Err(MiddleErr::At(
                         span,
@@ -169,7 +184,18 @@ impl MirLowering for AstStruct {
             }
         } else {
             match data_type {
-                Some(MirDataType::Struct { identifier, .. }) => identifier.clone(),
+                Some(MirDataType::Struct { identifier }) => identifier.clone(),
+                Some(MirDataType::Template(template)) => match template.as_ref() {
+                    TemplateType::Struct { identifier, .. } => identifier.clone(),
+                    _ => {
+                        return Err(MiddleErr::At(
+                            span,
+                            Box::new(MiddleErr::CannotInferFromExpression(
+                                "struct type inference".to_string(),
+                            )),
+                        ));
+                    }
+                },
                 _ => {
                     return Err(MiddleErr::At(
                         span,
@@ -183,7 +209,6 @@ impl MirLowering for AstStruct {
 
         let template_key = MirDataType::Struct {
             identifier: identifier.clone(),
-            generic_types: Vec::new(),
         };
 
         let template = env
@@ -353,11 +378,10 @@ impl MirLowering for AstStruct {
 
             let ty = MirDataType::Struct {
                 identifier: identifier.clone(),
-                generic_types: Vec::new(),
             };
 
             identifier = match env.monomorphize_type(scope, ty, concrete_args)? {
-                MirDataType::Struct { identifier, .. } => identifier,
+                MirDataType::Struct { identifier } => identifier,
                 other => {
                     return Err(MiddleErr::At(
                         span,
@@ -370,7 +394,6 @@ impl MirLowering for AstStruct {
         if let Some(base) = update {
             let expected = MirDataType::Struct {
                 identifier: identifier.clone(),
-                generic_types: Vec::new(),
             };
 
             let field_names: Option<Vec<Ustr>> = match &obj {
@@ -522,7 +545,7 @@ impl MirLowering for AstEnum {
                 .unwrap_typing()
         } else {
             match data_type {
-                Some(MirDataType::Struct { identifier, .. }) => identifier.clone(),
+                Some(MirDataType::Struct { identifier }) => identifier.clone(),
                 _ => {
                     return Err(MiddleErr::At(
                         span,

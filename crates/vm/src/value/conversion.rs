@@ -285,7 +285,7 @@ impl RuntimeValue {
         env: &mut VM,
         data_type: &MirDataType,
     ) -> Result<RuntimeValue, RuntimeError> {
-        let MirDataType::Struct { identifier, .. } = data_type.unwrap_all_muts() else {
+        let MirDataType::Struct { identifier } = data_type.unwrap_all_muts() else {
             return Err(RuntimeError::CantConvert(Box::new(self), data_type.clone()));
         };
 
@@ -295,7 +295,6 @@ impl RuntimeValue {
                 Box::new(error_source.clone()),
                 MirDataType::Struct {
                     identifier: identifier.clone(),
-                    generic_types: Vec::new(),
                 },
             )
         };

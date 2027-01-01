@@ -1,7 +1,8 @@
 use crate::{
     ast::{
         InlineMode, MiddleNode, MiddleNodeType, MirAggregate, MirCall, MirDiscriminant, MirExtern,
-        MirFunction, MirFunctionParam, MirScopeDecl, MirVarDecl, types::MirDataType,
+        MirFunction, MirFunctionParam, MirScopeDecl, MirVarDecl,
+        types::{MirDataType, TemplateType},
         typing::MirTypable,
     },
     environment::{InferredErrorFrame, MiddleEnvironment},
@@ -1321,7 +1322,6 @@ impl MiddleEnvironment {
                     parent: None,
                 }),
             },
-            generic_types: Vec::new(),
         };
 
         let explicit_args = match &call.caller.node_type {
@@ -1430,16 +1430,15 @@ fn prepare_call(
         *call.caller = AstNode::identifier(call.caller.span, *key.name());
     }
 
-    let needs_caller_context = env
-        .symbols
-        .variables
-        .get(&caller_name)
-        .is_some_and(|var| match var.data_type.unwrap_all_muts() {
-            MirDataType::Function { parameters, .. } if !parameters.is_empty() => matches!(
-                parameters.last(),
-                Some(MirDataType::Struct { identifier, .. }) if identifier.name() == "ExecContext"
-            ),
-            _ => false,
+    let needs_caller_context =
+        env.symbols.variables.get(&caller_name).is_some_and(|var| {
+            match var.data_type.unwrap_all_muts() {
+                MirDataType::Function { parameters, .. } if !parameters.is_empty() => matches!(
+                    parameters.last(),
+                    Some(MirDataType::Struct { identifier }) if identifier.name() == "ExecContext"
+                ),
+                _ => false,
+            }
         });
 
     if needs_caller_context && let Some(context) = env.get_caller_context(scope, span) {
@@ -1732,17 +1731,20 @@ impl MirLowering for AstCall {
             }
 
             if let Ok(caller_ty) = env.resolve_to_data_type(scope, &caller.value) {
-                match &caller_ty {
-                    MirDataType::Struct {
-                        identifier,
-                        generic_types,
-                    } if env.typing.objects.contains_key(identifier) => {
-                        return Some(MirDataType::Struct {
-                            identifier: identifier.clone(),
-                            generic_types: generic_types.clone(),
-                        });
+                let is_object = match &caller_ty {
+                    MirDataType::Struct { identifier } => {
+                        env.typing.objects.contains_key(identifier)
                     }
-                    _ => {}
+                    MirDataType::Template(template) => matches!(
+                        template.as_ref(),
+                        TemplateType::Struct { identifier, .. }
+                            if env.typing.objects.contains_key(identifier)
+                    ),
+                    _ => false,
+                };
+
+                if is_object {
+                    return Some(caller_ty);
                 }
             }
         }

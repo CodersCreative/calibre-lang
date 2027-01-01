@@ -48,7 +48,6 @@ impl MirTypable for MirSpawn {
                 .resolve(scope, &"WaitGroup", ResolutionOptions::typing())
                 .ok()?
                 .unwrap_typing(),
-            generic_types: Vec::new(),
         })
     }
 }

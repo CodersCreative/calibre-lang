@@ -86,7 +86,7 @@ impl ExhaustivenessChecker for TupleExhaustivenessChecker {
 fn compute_domain(env: &MiddleEnvironment, data_type: &MirDataType) -> Vec<String> {
     match data_type.unwrap_all_muts() {
         MirDataType::Bool => vec!["true".to_string(), "false".to_string()],
-        MirDataType::Struct { identifier, .. } => {
+        MirDataType::Struct { identifier } => {
             if let Some(obj) = env.typing.objects.get(identifier)
                 && let MiddleTypeDefType::Enum { variants, .. } = &obj.object_type
             {

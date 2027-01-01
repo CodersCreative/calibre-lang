@@ -179,7 +179,7 @@ impl LirRegistry {
     }
 
     pub fn get_type_id(&self, data_type: &MirDataType) -> Option<u64> {
-        if let MirDataType::Struct { identifier, .. } = data_type
+        if let MirDataType::Struct { identifier } = data_type
             && self.types.contains_key(identifier)
         {
             return Some(identifier.get_type_id());

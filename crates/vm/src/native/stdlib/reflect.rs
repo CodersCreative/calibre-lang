@@ -10,7 +10,7 @@ use crate::{
 };
 use calibre_backend::type_expr::{TypeExpr, TypeExprKind};
 use calibre_bytecode::{VMMemberInfo, VMTag, VMTypeInfo, VMTypeKind};
-use calibre_lir::{MirDataType, TypeKey};
+use calibre_lir::{MirDataType, TemplateType, TypeKey};
 use std::hash::{Hash, Hasher};
 use wasm_sync::Mutex;
 
@@ -156,11 +156,33 @@ fn named_type_info(env: &VM, name: &str) -> VMTypeInfo {
 
 pub(crate) fn data_type_info(env: &VM, data_type: &MirDataType) -> VMTypeInfo {
     match data_type.unwrap_all_muts() {
-        MirDataType::Struct {
-            identifier,
-            generic_types,
-        } => {
-            if generic_types.is_empty() {
+        MirDataType::Struct { identifier } => {
+            env.registry.registered_type(identifier).unwrap_or_else(|| {
+                VMTypeInfo::synthetic(
+                    &identifier.to_string(),
+                    VMTypeKind::Struct,
+                    identifier.clone(),
+                    Vec::new(),
+                )
+            })
+        }
+        MirDataType::Template(template) => match template.as_ref() {
+            TemplateType::Struct {
+                identifier,
+                generic_types,
+            } if !generic_types.is_empty() => {
+                let name = data_type.to_string();
+                VMTypeInfo::synthetic(
+                    &name,
+                    VMTypeKind::Struct,
+                    TypeKey::from(&name),
+                    generic_types
+                        .iter()
+                        .map(|ty| data_type_info(env, &MirDataType::from(ty)))
+                        .collect(),
+                )
+            }
+            TemplateType::Struct { identifier, .. } => {
                 env.registry.registered_type(identifier).unwrap_or_else(|| {
                     VMTypeInfo::synthetic(
                         &identifier.to_string(),
@@ -169,19 +191,12 @@ pub(crate) fn data_type_info(env: &VM, data_type: &MirDataType) -> VMTypeInfo {
                         Vec::new(),
                     )
                 })
-            } else {
-                let name = data_type.to_string();
-                VMTypeInfo::synthetic(
-                    &name,
-                    VMTypeKind::Struct,
-                    TypeKey::from(&name),
-                    generic_types
-                        .iter()
-                        .map(|ty| data_type_info(env, ty))
-                        .collect(),
-                )
             }
-        }
+            _ => {
+                let name = data_type.to_string();
+                VMTypeInfo::synthetic(&name, VMTypeKind::Other, TypeKey::from(&name), Vec::new())
+            }
+        },
         MirDataType::List(inner) => VMTypeInfo::synthetic(
             &data_type.to_string(),
             VMTypeKind::List,

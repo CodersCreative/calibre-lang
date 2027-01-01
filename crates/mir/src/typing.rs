@@ -124,7 +124,7 @@ impl Typing {
     #[instrument(skip_all)]
     pub fn find_object_from_type(&self, data_type: &MirDataType) -> Option<&MiddleObject> {
         match data_type {
-            MirDataType::Struct { identifier, .. } => self.find_object_from_type_key(identifier),
+            MirDataType::Struct { identifier } => self.find_object_from_type_key(identifier),
             _ => None,
         }
     }
@@ -515,7 +515,7 @@ impl MiddleTypeDefType {
                         }
                         ErrorSetPart::Member(ty) => {
                             // TODO Create new errors to handle these
-                            let MirDataType::Struct { identifier, .. } =
+                            let MirDataType::Struct { identifier } =
                                 env.resolve_data_type(scope, &ty, ResolutionOptions::typing())?
                             else {
                                 return Err(MiddleErr::Overload(format!(

@@ -106,7 +106,7 @@ impl MirLowering for AstType {
                 env.resolve_data_type(scope, inner.as_ref(), ResolutionOptions::typing())?;
 
             let target_name = match &inner {
-                MirDataType::Struct { identifier, .. } => Some(identifier.clone()),
+                MirDataType::Struct { identifier } => Some(identifier.clone()),
                 _ => None,
             };
 
@@ -160,7 +160,6 @@ impl MirLowering for AstType {
 
         let template_key = MirDataType::Struct {
             identifier: type_key.clone(),
-            generic_types: Vec::new(),
         };
 
         if !generic_params.is_empty() {
@@ -237,7 +236,6 @@ impl MirLowering for AstType {
                 ident_ustr,
                 MirDataType::Struct {
                     identifier: type_key.clone(),
-                    generic_types: Vec::new(),
                 },
             );
 
@@ -245,7 +243,6 @@ impl MirLowering for AstType {
                 Ustr::from("Self"),
                 MirDataType::Struct {
                     identifier: type_key.clone(),
-                    generic_types: Vec::new(),
                 },
             )
         };
@@ -386,13 +383,9 @@ impl GenericParamState {
         if let Ok(scope_ref) = env.scoping.scope_mut_or_err(scope) {
             for (name, key) in generics.clone().into_iter() {
                 prev_mappings.push((name, scope_ref.type_mappings.get(&name).cloned()));
-                scope_ref.type_mappings.insert(
-                    name,
-                    MirDataType::Struct {
-                        identifier: key,
-                        generic_types: Vec::new(),
-                    },
-                );
+                scope_ref
+                    .type_mappings
+                    .insert(name, MirDataType::Struct { identifier: key });
             }
         }
 
@@ -618,7 +611,6 @@ impl MirLowering for AstImpl {
             // TODO Probably add the generic types here
             let key = MirDataType::Struct {
                 identifier: identifier.clone(),
-                generic_types: Vec::new(),
             };
 
             if let Some(template) = env.monomorphizer.generic_type_templates.get_mut(&key) {

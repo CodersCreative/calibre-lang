@@ -1,5 +1,8 @@
 use crate::{
-    ast::{MiddleNode, MiddleNodeType, MirList, types::MirDataType},
+    ast::{
+        MiddleNode, MiddleNodeType, MirList,
+        types::{MirDataType, TemplateType},
+    },
     environment::MiddleEnvironment,
     errors::MiddleErr,
     scoping::ScopeId,
@@ -311,13 +314,15 @@ impl MirLowering for AstIter {
                     t => t,
                 };
 
-                Some(MirDataType::List(Box::new(MirDataType::Struct {
-                    identifier: env
-                        .resolve(scope, &"Task", ResolutionOptions::typing())
-                        .ok()?
-                        .unwrap_typing(),
-                    generic_types: vec![elem],
-                })))
+                Some(MirDataType::List(Box::new(MirDataType::Template(
+                    Box::new(TemplateType::Struct {
+                        identifier: env
+                            .resolve(scope, &"Task", ResolutionOptions::typing())
+                            .ok()?
+                            .unwrap_typing(),
+                        generic_types: vec![TemplateType::from(&elem)],
+                    }),
+                ))))
             }
         } else {
             Some(data_type)

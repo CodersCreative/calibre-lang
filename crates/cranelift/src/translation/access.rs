@@ -3,7 +3,7 @@ use crate::{
     values::CompiledValue,
 };
 use calibre_lir::{
-    MirDataType,
+    MirDataType, TemplateType,
     ast::{
         LirDeref, LirDiscriminant, LirIndex, LirLiteral, LirLoad, LirMember, LirNodeType, LirRef,
         LirRefLoad,
@@ -42,61 +42,78 @@ impl CraneliftTranslation for LirMember {
             return Ok(CompiledValue::new(result, MirDataType::Dynamic));
         }
 
-        let is_enum = match base.data_type.unwrap_all_muts() {
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => {
-                let identifier = if generic_types.is_empty() {
-                    identifier.clone()
-                } else {
-                    match monomorphized_type_key(
-                        &MirDataType::Struct {
-                            identifier: identifier.clone(),
-                            generic_types: Vec::new(),
-                        },
-                        generic_types,
-                    ) {
-                        MirDataType::Struct { identifier, .. } => identifier,
-                        _ => identifier.clone(),
+        let type_key = match base.data_type.unwrap_all_muts() {
+            MirDataType::Struct { identifier } => Some(identifier.clone()),
+            MirDataType::Template(template) => match template.as_ref() {
+                TemplateType::Struct {
+                    identifier,
+                    generic_types,
+                } => {
+                    let args: Vec<MirDataType> =
+                        generic_types.iter().map(MirDataType::from).collect();
+
+                    if args.is_empty() {
+                        Some(identifier.clone())
+                    } else {
+                        Some(
+                            match monomorphized_type_key(
+                                &MirDataType::Struct {
+                                    identifier: identifier.clone(),
+                                },
+                                &args,
+                            ) {
+                                MirDataType::Struct { identifier } => identifier,
+                                _ => identifier.clone(),
+                            },
+                        )
                     }
-                };
-
-                if let Some(lir_type) = translator.registry.types.get(&identifier) {
-                    match lir_type {
-                        LirType::Enum(info) | LirType::ErrorSet(info) => {
-                            data_type = info
-                                .member(member)
-                                .and_then(|m| m.data_type.clone())
-                                .map(|x| MirDataType::Mut(Box::new(x)))
-                                .or(data_type);
-
-                            true
-                        }
-                        LirType::Struct(info) => {
-                            let found = info
-                                .members
-                                .iter()
-                                .enumerate()
-                                .find(|(_, m)| m.name == member)
-                                .and_then(|(i, m)| {
-                                    index = i;
-                                    m.data_type.clone()
-                                });
-
-                            if found.is_none() && !is_gen_type(&identifier) {
-                                member_found = false;
-                            }
-
-                            data_type = found.map(|x| MirDataType::Mut(Box::new(x))).or(data_type);
-
-                            false
-                        }
-                    }
-                } else {
-                    false
                 }
-            }
+                _ => None,
+            },
+            _ => None,
+        };
+
+        let is_enum = match base.data_type.unwrap_all_muts() {
+            MirDataType::Struct { .. } | MirDataType::Template(_) => match type_key {
+                Some(identifier) => {
+                    if let Some(lir_type) = translator.registry.types.get(&identifier) {
+                        match lir_type {
+                            LirType::Enum(info) | LirType::ErrorSet(info) => {
+                                data_type = info
+                                    .member(member)
+                                    .and_then(|m| m.data_type.clone())
+                                    .map(|x| MirDataType::Mut(Box::new(x)))
+                                    .or(data_type);
+
+                                true
+                            }
+                            LirType::Struct(info) => {
+                                let found = info
+                                    .members
+                                    .iter()
+                                    .enumerate()
+                                    .find(|(_, m)| m.name == member)
+                                    .and_then(|(i, m)| {
+                                        index = i;
+                                        m.data_type.clone()
+                                    });
+
+                                if found.is_none() && !is_gen_type(&identifier) {
+                                    member_found = false;
+                                }
+
+                                data_type =
+                                    found.map(|x| MirDataType::Mut(Box::new(x))).or(data_type);
+
+                                false
+                            }
+                        }
+                    } else {
+                        false
+                    }
+                }
+                None => false,
+            },
             MirDataType::Tuple(values) => {
                 if let Ok(i) = member.parse::<usize>()
                     && let Some(ty) = values.get(i)
@@ -154,14 +171,15 @@ impl CraneliftTranslation for LirMember {
             let result = translator.runtime_call(runtime_name, &[base.value])?;
 
             Ok(CompiledValue::new(result, member_ref_type(data_type)))
-        } else if let MirDataType::Struct {
-            identifier,
-            generic_types,
-        } = base.data_type.unwrap_all_muts()
+        } else if let MirDataType::Template(template) = base.data_type.unwrap_all_muts()
+            && let TemplateType::Struct {
+                identifier,
+                generic_types,
+            } = template.as_ref()
             && identifier.name() == "gen"
             && generic_types
                 .first()
-                .is_some_and(|x| x == &MirDataType::Str)
+                .is_some_and(|x| matches!(x, TemplateType::Str))
             && (member == "gen_next" || member == "next")
         {
             match member {
@@ -380,8 +398,7 @@ impl CraneliftTranslation for LirDiscriminant {
     ) -> Result<CompiledValue, Box<dyn Error>> {
         let value = self.value.translate(translator, None)?;
 
-        let is_enum = if let MirDataType::Struct { identifier, .. } =
-            value.data_type.unwrap_all_muts()
+        let is_enum = if let MirDataType::Struct { identifier } = value.data_type.unwrap_all_muts()
             && let Some(lir_type) = translator.registry.types.get(identifier)
         {
             matches!(lir_type, LirType::Enum(_) | LirType::ErrorSet(_))

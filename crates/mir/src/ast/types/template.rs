@@ -1,9 +1,11 @@
-use crate::{MirRenamable, MirRenameState, ast::types::MirDataType, symbols::TypeKey};
+use crate::scoping::Scoping;
+use crate::symbols::TypeKey;
+use crate::{MirRenamable, MirRenameState, MirTypeKeysUsed, ast::types::MirDataType};
 use calibre_parser::ast::{ffi::ParserFfiInnerType, types::ParserInnerType};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
-use ustr::Ustr;
+use ustr::{Ustr, UstrSet};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TemplateType {
@@ -89,12 +91,10 @@ impl From<&MirDataType> for TemplateType {
                 parameters: parameters.iter().map(Self::from).collect(),
             },
             MirDataType::Mut(inner) => Self::Mut(Box::new(Self::from(inner.as_ref()))),
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => Self::Struct {
+            MirDataType::Template(inner) => inner.as_ref().clone(),
+            MirDataType::Struct { identifier } => Self::Struct {
                 identifier: identifier.clone(),
-                generic_types: generic_types.iter().map(Self::from).collect(),
+                generic_types: Vec::new(),
             },
             MirDataType::NativeFunction {
                 return_type,
@@ -155,10 +155,15 @@ impl From<&TemplateType> for MirDataType {
             TemplateType::Struct {
                 identifier,
                 generic_types,
-            } => MirDataType::Struct {
-                identifier: identifier.clone(),
-                generic_types: generic_types.iter().map(MirDataType::from).collect(),
-            },
+            } => {
+                if generic_types.is_empty() {
+                    MirDataType::Struct {
+                        identifier: identifier.clone(),
+                    }
+                } else {
+                    MirDataType::Template(Box::new(value.clone()))
+                }
+            }
             TemplateType::NativeFunction {
                 return_type,
                 parameters,
@@ -794,6 +799,398 @@ impl TemplateType {
         }
 
         Ok(())
+    }
+}
+
+impl TemplateType {
+    pub fn get_struct(&self) -> Option<(&TypeKey, &[TemplateType])> {
+        match self {
+            Self::Struct {
+                identifier,
+                generic_types,
+            } => Some((identifier, generic_types)),
+            _ => None,
+        }
+    }
+
+    pub fn nominal_base(&self) -> MirDataType {
+        match self {
+            Self::Struct { identifier, .. } => MirDataType::Struct {
+                identifier: identifier.clone(),
+            },
+            other => MirDataType::from(other),
+        }
+    }
+
+    pub fn contains_generic(&self, scoping: &Scoping) -> bool {
+        match self {
+            Self::Struct {
+                identifier,
+                generic_types,
+            } => {
+                identifier
+                    .fully_qualified_path
+                    .name
+                    .is_some_and(|name| scoping.is_generic_param(&name))
+                    || generic_types
+                        .iter()
+                        .any(|data_type| data_type.contains_generic(scoping))
+            }
+            Self::Tuple(items) => items
+                .iter()
+                .any(|data_type| data_type.contains_generic(scoping)),
+            Self::List(data_type)
+            | Self::Ptr(data_type)
+            | Self::Option(data_type)
+            | Self::Mut(data_type) => data_type.contains_generic(scoping),
+            Self::Array {
+                element,
+                dimensions,
+            } => {
+                element.contains_generic(scoping)
+                    || dimensions
+                        .iter()
+                        .any(|data_type| data_type.contains_generic(scoping))
+            }
+            Self::Result { ok, err } => {
+                ok.contains_generic(scoping) || err.contains_generic(scoping)
+            }
+            Self::Function {
+                return_type,
+                parameters,
+            }
+            | Self::NativeFunction {
+                return_type,
+                parameters,
+            } => {
+                return_type.contains_generic(scoping)
+                    || parameters
+                        .iter()
+                        .any(|data_type| data_type.contains_generic(scoping))
+            }
+            _ => false,
+        }
+    }
+
+    pub fn is_definite_type(&self, generics: &UstrSet) -> bool {
+        if matches!(self.unwrap_all_muts(), Self::Dynamic | Self::Host) {
+            return false;
+        }
+
+        if let Self::Struct {
+            identifier,
+            generic_types,
+        } = self
+            && generic_types.is_empty()
+            && identifier
+                .fully_qualified_path
+                .name
+                .is_some_and(|name| generics.contains(&name))
+        {
+            return false;
+        }
+
+        match self {
+            Self::List(inner) | Self::Ptr(inner) | Self::Option(inner) | Self::Mut(inner) => {
+                inner.is_definite_type(generics)
+            }
+            Self::Array {
+                element,
+                dimensions,
+            } => {
+                element.is_definite_type(generics)
+                    && dimensions.iter().all(|d| d.is_definite_type(generics))
+            }
+            Self::ConstInt(_) => true,
+            Self::Result { ok, err } => {
+                ok.is_definite_type(generics) && err.is_definite_type(generics)
+            }
+            Self::Tuple(items) => items.iter().all(|x| x.is_definite_type(generics)),
+            Self::Struct { generic_types, .. } => {
+                generic_types.iter().all(|x| x.is_definite_type(generics))
+            }
+            Self::Function {
+                return_type,
+                parameters,
+            }
+            | Self::NativeFunction {
+                return_type,
+                parameters,
+            } => {
+                return_type.is_definite_type(generics)
+                    && parameters.iter().all(|x| x.is_definite_type(generics))
+            }
+            _ => true,
+        }
+    }
+
+    pub fn contains_mut(&self) -> bool {
+        match self {
+            Self::Mut(_) => true,
+            Self::Option(x) | Self::List(x) | Self::Ptr(x) => x.contains_mut(),
+            Self::Tuple(xs) => xs.iter().any(Self::contains_mut),
+            Self::Array {
+                element,
+                dimensions,
+            } => element.contains_mut() || dimensions.iter().any(Self::contains_mut),
+            Self::Result { ok, err } => ok.contains_mut() || err.contains_mut(),
+            Self::Function {
+                return_type,
+                parameters,
+            }
+            | Self::NativeFunction {
+                return_type,
+                parameters,
+            } => return_type.contains_mut() || parameters.iter().any(Self::contains_mut),
+            Self::Struct { generic_types, .. } => generic_types.iter().any(Self::contains_mut),
+            _ => false,
+        }
+    }
+
+    pub fn unwrap_ffi(&self) -> Self {
+        match self {
+            Self::FfiType(ParserFfiInnerType::I8)
+            | Self::FfiType(ParserFfiInnerType::I16)
+            | Self::FfiType(ParserFfiInnerType::I32)
+            | Self::FfiType(ParserFfiInnerType::I64)
+            | Self::FfiType(ParserFfiInnerType::SChar)
+            | Self::FfiType(ParserFfiInnerType::Long)
+            | Self::FfiType(ParserFfiInnerType::LongLong)
+            | Self::FfiType(ParserFfiInnerType::Short)
+            | Self::FfiType(ParserFfiInnerType::ISize)
+            | Self::FfiType(ParserFfiInnerType::Int) => Self::Int,
+            Self::FfiType(ParserFfiInnerType::U16)
+            | Self::FfiType(ParserFfiInnerType::U32)
+            | Self::FfiType(ParserFfiInnerType::U64)
+            | Self::FfiType(ParserFfiInnerType::ULong)
+            | Self::FfiType(ParserFfiInnerType::ULongLong)
+            | Self::FfiType(ParserFfiInnerType::UShort)
+            | Self::FfiType(ParserFfiInnerType::USize)
+            | Self::FfiType(ParserFfiInnerType::UInt) => Self::UInt,
+            Self::FfiType(ParserFfiInnerType::U8) | Self::FfiType(ParserFfiInnerType::UChar) => {
+                Self::Byte
+            }
+            Self::FfiType(ParserFfiInnerType::F32) | Self::FfiType(ParserFfiInnerType::F64) => {
+                Self::Float
+            }
+            Self::List(x) => Self::List(Box::new(x.unwrap_ffi())),
+            Self::Array {
+                element,
+                dimensions,
+            } => Self::Array {
+                element: Box::new(element.unwrap_ffi()),
+                dimensions: dimensions.iter().map(|d| d.unwrap_ffi()).collect(),
+            },
+            Self::ConstInt(v) => Self::ConstInt(*v),
+            Self::Ptr(x) => Self::Ptr(Box::new(x.unwrap_ffi())),
+            Self::Option(x) => Self::Option(Box::new(x.unwrap_ffi())),
+            Self::Mut(x) => Self::Mut(Box::new(x.unwrap_ffi())),
+            Self::Result { ok, err } => Self::Result {
+                ok: Box::new(ok.unwrap_ffi()),
+                err: Box::new(err.unwrap_ffi()),
+            },
+            Self::Struct {
+                identifier,
+                generic_types,
+            } => Self::Struct {
+                identifier: identifier.clone(),
+                generic_types: generic_types.iter().map(|x| x.unwrap_ffi()).collect(),
+            },
+            Self::Tuple(x) => Self::Tuple(x.iter().map(|x| x.unwrap_ffi()).collect()),
+            Self::Function {
+                return_type,
+                parameters,
+            } => Self::Function {
+                return_type: Box::new(return_type.unwrap_ffi()),
+                parameters: parameters.iter().map(|x| x.unwrap_ffi()).collect(),
+            },
+            x => x.clone(),
+        }
+    }
+
+    pub fn replace_dyn_from(&self, ty: &Self) -> Self {
+        match ty {
+            Self::Dynamic => self.clone(),
+            Self::Option(inner) => {
+                if let Self::Option(x) = self {
+                    Self::Option(Box::new(x.replace_dyn_from(inner)))
+                } else {
+                    ty.clone()
+                }
+            }
+            Self::Result { ok, err } => {
+                if let Self::Result {
+                    ok: expected_ok,
+                    err: expected_err,
+                } = self
+                {
+                    Self::Result {
+                        ok: Box::new(expected_ok.replace_dyn_from(ok)),
+                        err: Box::new(expected_err.replace_dyn_from(err)),
+                    }
+                } else {
+                    ty.clone()
+                }
+            }
+            Self::List(inner) => {
+                if let Self::List(x) = self {
+                    Self::List(Box::new(x.replace_dyn_from(inner)))
+                } else {
+                    ty.clone()
+                }
+            }
+            Self::Array {
+                element,
+                dimensions,
+            } => {
+                if let Self::Array {
+                    element: inner_element,
+                    dimensions: inner_dimensions,
+                } = self
+                    && inner_dimensions.len() == dimensions.len()
+                    && inner_dimensions
+                        .iter()
+                        .zip(dimensions.iter())
+                        .all(|(a, b)| a == b)
+                {
+                    Self::Array {
+                        element: Box::new(inner_element.replace_dyn_from(element)),
+                        dimensions: dimensions.clone(),
+                    }
+                } else {
+                    ty.clone()
+                }
+            }
+            Self::Tuple(items) => {
+                if let Self::Tuple(expected_items) = self
+                    && items.len() == expected_items.len()
+                {
+                    Self::Tuple(
+                        items
+                            .iter()
+                            .zip(expected_items.iter())
+                            .map(|(a, b)| b.replace_dyn_from(a))
+                            .collect(),
+                    )
+                } else {
+                    ty.clone()
+                }
+            }
+            Self::Mut(_) => ty.clone(),
+            Self::Ptr(inner) => {
+                if let Self::Ptr(exp_inner) = self {
+                    Self::Ptr(Box::new(exp_inner.replace_dyn_from(inner)))
+                } else {
+                    ty.clone()
+                }
+            }
+            Self::Struct {
+                identifier,
+                generic_types,
+            } => {
+                if let Self::Struct {
+                    identifier: expected_id,
+                    generic_types: generics,
+                } = self
+                    && identifier == expected_id
+                    && generic_types.len() == generics.len()
+                {
+                    Self::Struct {
+                        identifier: identifier.clone(),
+                        generic_types: generic_types
+                            .iter()
+                            .zip(generics.iter())
+                            .map(|(a, b)| b.replace_dyn_from(a))
+                            .collect(),
+                    }
+                } else {
+                    ty.clone()
+                }
+            }
+            Self::Function {
+                return_type,
+                parameters,
+            }
+            | Self::NativeFunction {
+                return_type,
+                parameters,
+            } => {
+                if let Self::Function {
+                    return_type: expected_return,
+                    parameters: expected_params,
+                }
+                | Self::NativeFunction {
+                    return_type: expected_return,
+                    parameters: expected_params,
+                } = self
+                    && parameters.len() == expected_params.len()
+                {
+                    let is_native = matches!(ty, Self::NativeFunction { .. });
+                    let return_type = expected_return.replace_dyn_from(return_type);
+
+                    let params = parameters
+                        .iter()
+                        .zip(expected_params.iter())
+                        .map(|(a, b)| b.replace_dyn_from(a))
+                        .collect();
+
+                    if is_native {
+                        Self::NativeFunction {
+                            return_type: Box::new(return_type),
+                            parameters: params,
+                        }
+                    } else {
+                        Self::Function {
+                            return_type: Box::new(return_type),
+                            parameters: params,
+                        }
+                    }
+                } else {
+                    ty.clone()
+                }
+            }
+            _ => ty.clone(),
+        }
+    }
+}
+
+impl MirTypeKeysUsed for TemplateType {
+    fn identifiers_used(&self) -> Vec<&TypeKey> {
+        let mut types = Vec::new();
+        match self {
+            Self::Struct { identifier, .. } => {
+                types.push(identifier);
+            }
+            Self::Function {
+                return_type,
+                parameters,
+            } => {
+                types.extend(return_type.identifiers_used());
+                for param in parameters {
+                    types.extend(param.identifiers_used());
+                }
+            }
+            Self::Option(inner) => {
+                types.extend(inner.identifiers_used());
+            }
+            Self::Array {
+                element,
+                dimensions,
+            } => {
+                types.extend(element.identifiers_used());
+
+                for x in dimensions {
+                    types.extend(x.identifiers_used());
+                }
+            }
+            Self::ConstInt(_) => {}
+            Self::Result { ok, err } => {
+                types.extend(ok.identifiers_used());
+                types.extend(err.identifiers_used());
+            }
+            _ => {}
+        }
+        types
     }
 }
 

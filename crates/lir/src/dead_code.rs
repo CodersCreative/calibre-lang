@@ -8,7 +8,7 @@ use crate::{
     environment::{LirFunction, LirGlobal, LirRegistry, LirTypeInfo},
 };
 use calibre_mir::{
-    ast::types::MirDataType,
+    ast::types::{MirDataType, TemplateType},
     symbols::{TypeKey, VariableKey},
 };
 use rustc_hash::FxHashSet;
@@ -310,7 +310,7 @@ impl LirNodeType {
                 }
             }
             LirNodeType::List(LirList { values, data_type }) => {
-                if let MirDataType::Struct { identifier, .. } = data_type
+                if let MirDataType::Struct { identifier } = data_type
                     && referenced_types.insert(identifier.clone())
                 {
                     worklist.push_type(identifier.clone());
@@ -409,7 +409,7 @@ impl LirNodeType {
             | LirNodeType::Is(LirIs {
                 value, data_type, ..
             }) => {
-                if let MirDataType::Struct { identifier, .. } = data_type
+                if let MirDataType::Struct { identifier } = data_type
                     && referenced_types.insert(identifier.clone())
                 {
                     worklist.push_type(identifier.clone());
@@ -473,18 +473,26 @@ fn collect_data_type_types(
     worklist: &mut WorkList,
 ) {
     match data_type {
-        MirDataType::Struct {
-            identifier,
-            generic_types,
-        } => {
+        MirDataType::Struct { identifier } => {
             if referenced_types.insert(identifier.clone()) {
                 worklist.push_type(identifier.clone());
             }
-
-            for ty in generic_types {
-                collect_data_type_types(ty, referenced_types, worklist);
-            }
         }
+        MirDataType::Template(template) => match template.as_ref() {
+            TemplateType::Struct {
+                identifier,
+                generic_types,
+            } => {
+                if referenced_types.insert(identifier.clone()) {
+                    worklist.push_type(identifier.clone());
+                }
+
+                for ty in generic_types {
+                    collect_data_type_types(&MirDataType::from(ty), referenced_types, worklist);
+                }
+            }
+            other => collect_data_type_types(&MirDataType::from(other), referenced_types, worklist),
+        },
         MirDataType::List(inner)
         | MirDataType::Option(inner)
         | MirDataType::Mut(inner)

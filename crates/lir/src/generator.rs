@@ -314,7 +314,6 @@ impl Context {
 
         let state_mir_ty = MirDataType::Struct {
             identifier: state_key.clone(),
-            generic_types: Vec::new(),
         };
 
         let mut type_fields: Vec<(Ustr, MirDataType)> = vec![
@@ -745,7 +744,6 @@ impl LirRegistry {
     fn patch_state_literal(&mut self, key: &VariableKey, type_key: &TypeKey, field_count: usize) {
         let data_type = MirDataType::Struct {
             identifier: type_key.clone(),
-            generic_types: Vec::new(),
         };
 
         let mut fields: Vec<(Ustr, LirNodeType)> = vec![

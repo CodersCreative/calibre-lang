@@ -1,7 +1,8 @@
 use crate::{
     ast::{
         MiddleNode, MiddleNodeType, MirAs, MirBinary, MirBoolean, MirComparison, MirIs,
-        types::MirDataType, typing::MirTypable,
+        types::{MirDataType, TemplateType},
+        typing::MirTypable,
     },
     environment::MiddleEnvironment,
     errors::MiddleErr,
@@ -699,9 +700,16 @@ impl MirLowering for AstAs {
         let target = env.resolve_data_type(scope, &self.data_type, ResolutionOptions::typing())?;
         let mut is_gen = false;
 
-        if let MirDataType::Struct { identifier, .. } = &target
-            && identifier.name() == "gen"
-        {
+        let target_is_gen = match &target {
+            MirDataType::Struct { identifier } => identifier.name() == "gen",
+            MirDataType::Template(template) => matches!(
+                template.as_ref(),
+                TemplateType::Struct { identifier, .. } if identifier.name() == "gen"
+            ),
+            _ => false,
+        };
+
+        if target_is_gen {
             is_gen = true;
             if self.failure_mode != AsFailureMode::Panic {
                 return Err(MiddleErr::At(
@@ -867,7 +875,7 @@ impl MirLowering for AstIs {
                 let variant = match (&data_type, variant.trim()) {
                     (MirDataType::Option(_), "Some") | (MirDataType::Result { .. }, "Ok") => 0,
                     (MirDataType::Option(_), "None") | (MirDataType::Result { .. }, "Err") => 1,
-                    (MirDataType::Struct { identifier, .. }, variant) => env
+                    (MirDataType::Struct { identifier }, variant) => env
                         .typing
                         .find_object_from_type_key(identifier)
                         .and_then(|obj| match &obj.object_type {

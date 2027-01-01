@@ -164,10 +164,9 @@ pub fn monomorphized_type_key(
 ) -> MirDataType {
     let name = mangle_name(&original_type.impl_name(), concrete_args);
 
-    let parent = match original_type {
-        MirDataType::Struct { identifier, .. } => identifier.fully_qualified_path.parent.clone(),
-        _ => None,
-    };
+    let parent = original_type
+        .get_struct()
+        .and_then(|(identifier, _)| identifier.fully_qualified_path.parent.clone());
 
     MirDataType::Struct {
         identifier: TypeKey {
@@ -176,7 +175,6 @@ pub fn monomorphized_type_key(
                 parent,
             }),
         },
-        generic_types: Vec::new(),
     }
 }
 
@@ -190,8 +188,12 @@ fn is_function_impl_member(node: &AstNode) -> bool {
 
 impl MiddleEnvironment {
     pub fn generic_form(&self, ty: &MirDataType) -> MirDataType {
+        MirDataType::from(&self.generic_form_template(&TemplateType::from(ty)))
+    }
+
+    fn generic_form_template(&self, ty: &TemplateType) -> TemplateType {
         match ty {
-            MirDataType::Struct {
+            TemplateType::Struct {
                 identifier,
                 generic_types,
             } if generic_types.is_empty() => {
@@ -203,63 +205,86 @@ impl MiddleEnvironment {
                     args,
                 )) = self.monomorphizer.type_origins.get(identifier)
                 {
-                    return MirDataType::Struct {
+                    return TemplateType::Struct {
                         identifier: original_id.clone(),
-                        generic_types: args.iter().map(|arg| self.generic_form(arg)).collect(),
+                        generic_types: args
+                            .iter()
+                            .map(|arg| TemplateType::from(&self.generic_form(arg)))
+                            .collect(),
                     };
                 }
 
                 ty.clone()
             }
-            MirDataType::Struct {
+            TemplateType::Struct {
                 identifier,
                 generic_types,
-            } => MirDataType::Struct {
+            } => TemplateType::Struct {
                 identifier: identifier.clone(),
-                generic_types: generic_types.iter().map(|x| self.generic_form(x)).collect(),
+                generic_types: generic_types
+                    .iter()
+                    .map(|x| self.generic_form_template(x))
+                    .collect(),
             },
-            MirDataType::Tuple(items) => {
-                MirDataType::Tuple(items.iter().map(|x| self.generic_form(x)).collect())
+            TemplateType::Tuple(items) => TemplateType::Tuple(
+                items
+                    .iter()
+                    .map(|x| self.generic_form_template(x))
+                    .collect(),
+            ),
+            TemplateType::List(inner) => {
+                TemplateType::List(Box::new(self.generic_form_template(inner)))
             }
-            MirDataType::List(inner) => MirDataType::List(Box::new(self.generic_form(inner))),
-            MirDataType::Array {
+            TemplateType::Array {
                 element,
                 dimensions,
-            } => MirDataType::Array {
-                element: Box::new(self.generic_form(element)),
-                dimensions: dimensions.iter().map(|x| self.generic_form(x)).collect(),
+            } => TemplateType::Array {
+                element: Box::new(self.generic_form_template(element)),
+                dimensions: dimensions
+                    .iter()
+                    .map(|x| self.generic_form_template(x))
+                    .collect(),
             },
-            MirDataType::ConstInt(v) => MirDataType::ConstInt(*v),
-            MirDataType::Ptr(inner) => MirDataType::Ptr(Box::new(self.generic_form(inner))),
-            MirDataType::Option(inner) => MirDataType::Option(Box::new(self.generic_form(inner))),
-            MirDataType::Result { ok, err } => MirDataType::Result {
-                ok: Box::new(self.generic_form(ok)),
-                err: Box::new(self.generic_form(err)),
+            TemplateType::ConstInt(v) => TemplateType::ConstInt(*v),
+            TemplateType::Ptr(inner) => {
+                TemplateType::Ptr(Box::new(self.generic_form_template(inner)))
+            }
+            TemplateType::Option(inner) => {
+                TemplateType::Option(Box::new(self.generic_form_template(inner)))
+            }
+            TemplateType::Result { ok, err } => TemplateType::Result {
+                ok: Box::new(self.generic_form_template(ok)),
+                err: Box::new(self.generic_form_template(err)),
             },
-            MirDataType::Function {
+            TemplateType::Function {
                 return_type,
                 parameters,
             }
-            | MirDataType::NativeFunction {
+            | TemplateType::NativeFunction {
                 return_type,
                 parameters,
             } => {
-                let return_type = Box::new(self.generic_form(return_type));
-                let parameters = parameters.iter().map(|x| self.generic_form(x)).collect();
+                let return_type = Box::new(self.generic_form_template(return_type));
+                let parameters = parameters
+                    .iter()
+                    .map(|x| self.generic_form_template(x))
+                    .collect();
 
-                if matches!(ty, MirDataType::NativeFunction { .. }) {
-                    MirDataType::NativeFunction {
+                if matches!(ty, TemplateType::NativeFunction { .. }) {
+                    TemplateType::NativeFunction {
                         return_type,
                         parameters,
                     }
                 } else {
-                    MirDataType::Function {
+                    TemplateType::Function {
                         return_type,
                         parameters,
                     }
                 }
             }
-            MirDataType::Mut(inner) => MirDataType::Mut(Box::new(self.generic_form(inner))),
+            TemplateType::Mut(inner) => {
+                TemplateType::Mut(Box::new(self.generic_form_template(inner)))
+            }
             other => other.clone(),
         }
     }
@@ -405,40 +430,60 @@ impl MiddleEnvironment {
         let generic_param_set: UstrSet = generic_params.iter().cloned().collect();
 
         match pattern {
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => {
-                if generic_types.is_empty() {
-                    let name = identifier.fully_qualified_path.name.unwrap_or_default();
+            MirDataType::Struct { identifier } => {
+                let name = identifier.fully_qualified_path.name.unwrap_or_default();
 
-                    if generic_param_set.contains(&name) {
-                        if concrete.is_dyn() {
-                            return Ok(());
-                        }
-
-                        if let Some(existing) = subst.get(name.as_str()) {
-                            if existing != concrete {
-                                return Err(MiddleErr::Object(format!(
-                                    "Type parameter {} has conflicting types: {} and {}",
-                                    name, existing, concrete
-                                )));
-                            }
-                        } else {
-                            subst.insert(name.to_string(), concrete.clone());
-                        }
+                if generic_param_set.contains(&name) {
+                    if concrete.is_dyn() {
                         return Ok(());
                     }
-                }
 
-                if let MirDataType::Struct {
-                    identifier: concrete_id,
-                    generic_types: concrete_gens,
-                } = concrete
-                    && identifier.fully_qualified_path.name == concrete_id.fully_qualified_path.name
+                    if let Some(existing) = subst.get(name.as_str()) {
+                        if existing != concrete {
+                            return Err(MiddleErr::Object(format!(
+                                "Type parameter {} has conflicting types: {} and {}",
+                                name, existing, concrete
+                            )));
+                        }
+                    } else {
+                        subst.insert(name.to_string(), concrete.clone());
+                    }
+
+                    return Ok(());
+                }
+            }
+            MirDataType::Template(template) => {
+                if let TemplateType::Struct {
+                    identifier,
+                    generic_types,
+                } = template.as_ref()
                 {
-                    for (g1, g2) in generic_types.iter().zip(concrete_gens.iter()) {
-                        self.unify_types(_scope, g1, g2, generic_params, subst)?;
+                    let concrete_args: Vec<MirDataType> = match concrete {
+                        MirDataType::Template(concrete_template) => {
+                            match concrete_template.as_ref() {
+                                TemplateType::Struct {
+                                    identifier: concrete_id,
+                                    generic_types: concrete_gens,
+                                } if concrete_id == identifier => {
+                                    concrete_gens.iter().map(MirDataType::from).collect()
+                                }
+                                _ => Vec::new(),
+                            }
+                        }
+                        MirDataType::Struct {
+                            identifier: concrete_id,
+                        } if concrete_id == identifier => Vec::new(),
+                        _ => Vec::new(),
+                    };
+
+                    for (g1, g2) in generic_types.iter().zip(concrete_args.iter()) {
+                        self.unify_types(
+                            _scope,
+                            &MirDataType::from(g1),
+                            g2,
+                            generic_params,
+                            subst,
+                        )?;
                     }
                 }
             }
@@ -606,9 +651,8 @@ impl MiddleEnvironment {
             .into_iter()
             .enumerate()
             .map(|(i, ty)| {
-                if matches!(&ty, MirDataType::Struct { identifier, generic_types }
-                    if generic_types.is_empty()
-                        && identifier.fully_qualified_path.name.is_some_and(|x| x == function.generics[i]))
+                if matches!(&ty, MirDataType::Struct { identifier }
+                    if identifier.fully_qualified_path.name.is_some_and(|x| x == function.generics[i]))
                 {
                     MirDataType::Dynamic
                 } else {
@@ -957,7 +1001,7 @@ impl MiddleEnvironment {
             .collect();
 
         let scope = match &original_type {
-            MirDataType::Struct { identifier, .. } => {
+            MirDataType::Struct { identifier } => {
                 self.typing.objects.get(identifier).map(|x| x.scope)
             }
             _ => None,
@@ -1020,7 +1064,7 @@ impl MiddleEnvironment {
         let type_key = monomorphized_type_key(&original_type, &concrete_args);
 
         let mono_name = match &type_key {
-            MirDataType::Struct { identifier, .. } => identifier
+            MirDataType::Struct { identifier } => identifier
                 .fully_qualified_path
                 .name
                 .map(|x| x.to_string())
@@ -1042,7 +1086,7 @@ impl MiddleEnvironment {
         );
 
         let type_scope = match &original_type {
-            MirDataType::Struct { identifier, .. } => {
+            MirDataType::Struct { identifier } => {
                 self.typing.objects.get(identifier).map(|x| x.scope)
             }
             _ => None,
@@ -1088,7 +1132,6 @@ impl FromStr for GenericNativeSpec {
                 identifier: TypeKey {
                     fully_qualified_path: FullyQualifiedPath::combine(None, Ustr::from(name)),
                 },
-                generic_types: Vec::new(),
             }
         }
 

@@ -1,5 +1,6 @@
 use calibre_lir::{
-    FullyQualifiedPath, Key, MirDataType, TypeKey, VariableKey, environment::LirRegistry,
+    FullyQualifiedPath, Key, MirDataType, TemplateType, TypeKey, VariableKey,
+    environment::LirRegistry,
 };
 use cranelift::prelude::*;
 use rustc_hash::FxHashMap;
@@ -620,7 +621,6 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                     returns: Some(types::I64),
                     typed_return: Some(MirDataType::Struct {
                         identifier: TypeKey::from("1"),
-                        generic_types: Vec::new(),
                     }),
                 },
             ),
@@ -791,15 +791,15 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 RuntimeFunction {
                     params: Vec::new(),
                     returns: Some(types::I64),
-                    typed_return: Some(MirDataType::Struct {
+                    typed_return: Some(MirDataType::Template(Box::new(TemplateType::Struct {
                         identifier: TypeKey {
                             fully_qualified_path: FullyQualifiedPath::combine(
                                 None,
                                 Ustr::from("gen"),
                             ),
                         },
-                        generic_types: vec![MirDataType::Str],
-                    }),
+                        generic_types: vec![TemplateType::Str],
+                    }))),
                 },
             ),
             // env
@@ -1681,15 +1681,15 @@ pub(crate) fn runtime_functions() -> &'static FxHashMap<&'static str, RuntimeFun
                 RuntimeFunction {
                     params: vec![(types::I64, ArgumentKind::Direct)],
                     returns: Some(types::I64),
-                    typed_return: Some(MirDataType::Struct {
+                    typed_return: Some(MirDataType::Template(Box::new(TemplateType::Struct {
                         identifier: TypeKey {
                             fully_qualified_path: FullyQualifiedPath::combine(
                                 None,
                                 Ustr::from("gen"),
                             ),
                         },
-                        generic_types: vec![MirDataType::Str],
-                    }),
+                        generic_types: vec![TemplateType::Str],
+                    }))),
                 },
             ),
             (

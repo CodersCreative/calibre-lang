@@ -65,7 +65,7 @@ impl MirLowering for AstField {
                 return lower_impl_member(env, scope, span, &symbol_name, data_type);
             }
 
-            if let MirDataType::Struct { identifier, .. } = ty
+            if let MirDataType::Struct { identifier } = ty
                 && let Some(object_type) = env
                     .typing
                     .find_object_from_type_key(&identifier)
@@ -103,13 +103,11 @@ impl MirLowering for AstField {
             span,
         );
 
-        let Some(ty) = self.base.type_of(env, scope, span) else {
-            //TODO Fix monomorphization and remove this
-            return Ok(middle);
-            /*return Err(env.context.err_at_span(
+        let Some(ty) = env.resolve_member_base_type(scope, span, &self.base).0 else {
+            return Err(env.context.err_at_span(
                 span,
                 MiddleErr::CannotInferMemberAccessType(field_name.to_string()),
-            ));*/
+            ));
         };
 
         if let MirDataType::Array { dimensions, .. } = ty.unwrap_all_muts()
@@ -138,8 +136,7 @@ impl MirLowering for AstField {
             return lower_impl_member(env, scope, span, &x, data_type);
         }
 
-        // TODO Fix monomorphization and remove the "|| true"
-        if env.resolve_member_field_type(&ty, &field_name).is_some() || true {
+        if env.resolve_member_field_type(&ty, &field_name).is_some() {
             Ok(middle)
         } else {
             Err(env.context.err_at_span(
@@ -174,7 +171,7 @@ impl MirLowering for AstField {
             return Some(field_type);
         }
 
-        if let MirDataType::Struct { identifier, .. } = ty.unwrap_all_muts()
+        if let MirDataType::Struct { identifier } = ty.unwrap_all_muts()
             && let Some(obj) = env.typing.objects.get(identifier)
             && matches!(
                 obj.object_type,
@@ -333,7 +330,7 @@ fn lower_type_member(
         return lower_impl_member(env, scope, span, &symbol_name, data_type);
     }
 
-    if let MirDataType::Struct { identifier, .. } = ty.unwrap_all_muts()
+    if let MirDataType::Struct { identifier } = ty.unwrap_all_muts()
         && let Some(obj) = env.typing.objects.get(identifier)
         && matches!(
             obj.object_type,
@@ -448,7 +445,7 @@ impl MirLowering for AstScope {
                     .map(|x| x.data_type.clone())
                 {
                     Some(data_type)
-                } else if let MirDataType::Struct { identifier, .. } = ty.unwrap_all_muts()
+                } else if let MirDataType::Struct { identifier } = ty.unwrap_all_muts()
                     && let Some(obj) = env.typing.objects.get(identifier)
                     && matches!(
                         obj.object_type,

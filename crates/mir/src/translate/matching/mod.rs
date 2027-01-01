@@ -58,7 +58,7 @@ impl MiddleEnvironment {
 
     fn enum_key_from_data_type(data_type: &MirDataType) -> Option<TypeKey> {
         match data_type.clone().unwrap_all_muts() {
-            MirDataType::Struct { identifier, .. } => Some(identifier.clone()),
+            MirDataType::Struct { identifier } => Some(identifier.clone()),
             _ => None,
         }
     }

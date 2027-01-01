@@ -1,5 +1,8 @@
 use crate::{
-    ast::{MiddleNode, MiddleNodeType, MirAggregate, MirSpawn, types::MirDataType},
+    ast::{
+        MiddleNode, MiddleNodeType, MirAggregate, MirSpawn,
+        types::{MirDataType, TemplateType},
+    },
     environment::MiddleEnvironment,
     errors::MiddleErr,
     scoping::ScopeId,
@@ -149,9 +152,12 @@ impl MirLowering for AstSelect {
                                 t => t,
                             })
                             .and_then(|ty| match ty {
-                                MirDataType::Struct { generic_types, .. } => {
-                                    generic_types.into_iter().next()
-                                }
+                                MirDataType::Template(template) => match template.as_ref() {
+                                    TemplateType::Struct { generic_types, .. } => {
+                                        generic_types.first().map(MirDataType::from)
+                                    }
+                                    _ => None,
+                                },
                                 _ => None,
                             })
                             .map(|elem| ParserDataType::from(MirDataType::Option(Box::new(elem))))
@@ -480,9 +486,11 @@ fn task_type(
         .ok()?
         .unwrap_typing();
 
-    let generic_task_type = |ty: MirDataType| MirDataType::Struct {
-        identifier: task_key.clone(),
-        generic_types: vec![ty],
+    let generic_task_type = |ty: MirDataType| {
+        MirDataType::Template(Box::new(TemplateType::Struct {
+            identifier: task_key.clone(),
+            generic_types: vec![TemplateType::from(&ty)],
+        }))
     };
 
     if elem_ty.contains_generic(&env.scoping) {
@@ -491,7 +499,6 @@ fn task_type(
 
     let template = MirDataType::Struct {
         identifier: task_key.clone(),
-        generic_types: Vec::new(),
     };
 
     match env.monomorphize_type(scope, template, vec![elem_ty.clone()]) {
@@ -653,11 +660,14 @@ impl MirLowering for AstSpawn {
             } else {
                 let template = MirDataType::Struct {
                     identifier: task_key.clone(),
-                    generic_types: Vec::new(),
                 };
 
                 match env.monomorphize_type(scope, template, vec![elem_ty])? {
-                    MirDataType::Struct { identifier, .. } => identifier,
+                    MirDataType::Struct { identifier } => identifier,
+                    MirDataType::Template(template) => match template.nominal_base() {
+                        MirDataType::Struct { identifier } => identifier,
+                        _ => task_key,
+                    },
                     _ => task_key,
                 }
             };

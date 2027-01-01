@@ -32,19 +32,9 @@ pub mod unify;
 pub use template::TemplateType;
 
 impl MirDataType {
-    pub fn canonical_args_key(args: &[MirDataType]) -> String {
-        args.iter()
-            .map(|x| x.to_string())
-            .collect::<Vec<_>>()
-            .join(", ")
-    }
-
     pub fn substitute(&self, subst: &FxHashMap<String, MirDataType>) -> MirDataType {
         match self {
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => {
+            MirDataType::Struct { identifier } => {
                 if let Some(name) = identifier.fully_qualified_path.name.as_ref()
                     && subst.contains_key(name.as_str())
                 {
@@ -56,8 +46,20 @@ impl MirDataType {
 
                 MirDataType::Struct {
                     identifier: identifier.clone(),
-                    generic_types: generic_types.iter().map(|g| g.substitute(subst)).collect(),
                 }
+            }
+            MirDataType::Template(template) => {
+                if let TemplateType::Struct { identifier, .. } = template.as_ref()
+                    && let Some(name) = identifier.fully_qualified_path.name.as_ref()
+                    && subst.contains_key(name.as_str())
+                {
+                    return subst
+                        .get(name.as_str())
+                        .cloned()
+                        .unwrap_or_else(|| self.clone());
+                }
+
+                MirDataType::Template(Box::new(template.substitute(subst)))
             }
             MirDataType::Tuple(xs) => {
                 MirDataType::Tuple(xs.iter().map(|x| x.substitute(subst)).collect())
@@ -101,7 +103,7 @@ impl MirTypeKeysUsed for MirDataType {
     fn identifiers_used(&self) -> Vec<&TypeKey> {
         let mut types = Vec::new();
         match self {
-            MirDataType::Struct { identifier, .. } => {
+            MirDataType::Struct { identifier } => {
                 types.push(identifier);
             }
             MirDataType::Function {
@@ -130,6 +132,9 @@ impl MirTypeKeysUsed for MirDataType {
             MirDataType::Result { ok, err } => {
                 types.extend(ok.identifiers_used());
                 types.extend(err.identifiers_used());
+            }
+            MirDataType::Template(template) => {
+                types.extend(template.identifiers_used());
             }
             _ => {}
         }
@@ -173,8 +178,8 @@ pub enum MirDataType {
     Mut(Box<MirDataType>),
     Struct {
         identifier: TypeKey,
-        generic_types: Vec<MirDataType>,
     },
+    Template(Box<TemplateType>),
     NativeFunction {
         return_type: Box<MirDataType>,
         parameters: Vec<MirDataType>,
@@ -265,51 +270,68 @@ impl From<MirDataType> for ParserInnerType {
             MirDataType::Tuple(values) => {
                 ParserInnerType::Tuple(values.into_iter().map(ParserDataType::from).collect())
             }
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => {
-                let ty = identifier
-                    .fully_qualified_path
-                    .name
-                    .unwrap_or_default()
-                    .to_string();
+            MirDataType::Struct { identifier } => scoped_struct_parser_type(
+                &identifier,
+                ParserInnerType::Struct(
+                    identifier
+                        .fully_qualified_path
+                        .name
+                        .unwrap_or_default()
+                        .to_string(),
+                ),
+            ),
+            MirDataType::Template(template) => match template.as_ref() {
+                TemplateType::Struct {
+                    identifier,
+                    generic_types,
+                } => {
+                    let ty = identifier
+                        .fully_qualified_path
+                        .name
+                        .unwrap_or_default()
+                        .to_string();
 
-                let ty = if generic_types.is_empty() {
-                    ParserInnerType::Struct(ty)
-                } else {
-                    ParserInnerType::StructWithGenerics {
-                        identifier: ty,
-                        generic_types: generic_types
-                            .into_iter()
-                            .map(ParserDataType::from)
-                            .collect(),
-                    }
-                };
+                    let ty = if generic_types.is_empty() {
+                        ParserInnerType::Struct(ty)
+                    } else {
+                        ParserInnerType::StructWithGenerics {
+                            identifier: ty,
+                            generic_types: generic_types
+                                .iter()
+                                .map(|g| ParserDataType::from(MirDataType::from(g)))
+                                .collect(),
+                        }
+                    };
 
-                let Some(parent) = identifier.fully_qualified_path.parent.as_deref() else {
-                    return ty;
-                };
-
-                let mut segments = Vec::new();
-                let mut current = Some(parent);
-
-                while let Some(path) = current {
-                    if let Some(segment) = path.name {
-                        segments.push(ParserDataType::from(ParserInnerType::Struct(
-                            segment.to_string(),
-                        )));
-                    }
-                    current = path.parent.as_deref();
+                    scoped_struct_parser_type(identifier, ty)
                 }
-
-                segments.reverse();
-                segments.push(ParserDataType::from(ty));
-
-                ParserInnerType::Scope(segments)
-            }
+                other => ParserInnerType::from(MirDataType::from(other)),
+            },
         }
     }
+}
+
+fn scoped_struct_parser_type(identifier: &TypeKey, ty: ParserInnerType) -> ParserInnerType {
+    let Some(parent) = identifier.fully_qualified_path.parent.as_deref() else {
+        return ty;
+    };
+
+    let mut segments = Vec::new();
+    let mut current = Some(parent);
+
+    while let Some(path) = current {
+        if let Some(segment) = path.name {
+            segments.push(ParserDataType::from(ParserInnerType::Struct(
+                segment.to_string(),
+            )));
+        }
+        current = path.parent.as_deref();
+    }
+
+    segments.reverse();
+    segments.push(ParserDataType::from(ty));
+
+    ParserInnerType::Scope(segments)
 }
 
 impl From<ParserDataType> for MirDataType {
@@ -372,7 +394,6 @@ impl From<ParserInnerType> for MirDataType {
                         parent: None,
                     }),
                 },
-                generic_types: Vec::new(),
             },
             ParserInnerType::StructWithGenerics {
                 identifier,
@@ -383,14 +404,23 @@ impl From<ParserInnerType> for MirDataType {
                 } else if identifier == "list" && generic_types.len() == 1 {
                     MirDataType::List(Box::new(generic_types[0].clone().into()))
                 } else {
-                    MirDataType::Struct {
-                        identifier: TypeKey {
-                            fully_qualified_path: Arc::new(FullyQualifiedPath {
-                                name: Some(Ustr::from(&identifier)),
-                                parent: None,
-                            }),
-                        },
-                        generic_types: generic_types.into_iter().map(MirDataType::from).collect(),
+                    let identifier = TypeKey {
+                        fully_qualified_path: Arc::new(FullyQualifiedPath {
+                            name: Some(Ustr::from(&identifier)),
+                            parent: None,
+                        }),
+                    };
+
+                    let generic_types: Vec<MirDataType> =
+                        generic_types.into_iter().map(MirDataType::from).collect();
+
+                    if generic_types.is_empty() {
+                        MirDataType::Struct { identifier }
+                    } else {
+                        MirDataType::Template(Box::new(TemplateType::Struct {
+                            identifier,
+                            generic_types: generic_types.iter().map(TemplateType::from).collect(),
+                        }))
                     }
                 }
             }
@@ -422,15 +452,10 @@ impl MirRenamable for MirDataType {
             | MirDataType::Str
             | MirDataType::FfiType(_)
             | MirDataType::Dynamic => {}
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => {
+            MirDataType::Struct { identifier } => {
                 *identifier = state.mapped_type_or_original(identifier.clone());
-                for g in generic_types {
-                    g.rename(state);
-                }
             }
+            MirDataType::Template(template) => template.rename(state),
             MirDataType::List(x) => x.rename(state),
             MirDataType::Array {
                 element,
@@ -485,10 +510,7 @@ impl From<&ParserInnerType> for MirDataType {
 
 impl MirDataType {
     pub fn object(identifier: TypeKey) -> Self {
-        MirDataType::Struct {
-            identifier,
-            generic_types: Vec::new(),
-        }
+        MirDataType::Struct { identifier }
     }
 
     pub fn option(inner: Self) -> Self {
@@ -564,22 +586,23 @@ impl MirDataType {
                 | MirDataType::Result { .. }
                 | MirDataType::Function { .. }
                 | MirDataType::Struct { .. }
+                | MirDataType::Template(_)
                 | MirDataType::Mut(_)
         )
     }
 
     pub(crate) fn get_if_empty_struct(&self, typing: &Typing) -> Option<TypeKey> {
-        let MirDataType::Struct {
-            identifier,
-            generic_types,
-        } = self.unwrap_all_muts()
-        else {
-            return None;
+        let identifier = match self.unwrap_all_muts() {
+            MirDataType::Struct { identifier } => identifier,
+            MirDataType::Template(template) => match template.as_ref() {
+                TemplateType::Struct {
+                    identifier,
+                    generic_types,
+                } if generic_types.is_empty() => identifier,
+                _ => return None,
+            },
+            _ => return None,
         };
-
-        if !generic_types.is_empty() {
-            return None;
-        }
 
         match typing.objects.get(identifier).map(|obj| &obj.object_type) {
             Some(MiddleTypeDefType::Struct(fields)) if fields.0.is_empty() => {
@@ -705,25 +728,24 @@ impl MirDataType {
                     ty.clone()
                 }
             }
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => {
+            MirDataType::Struct { identifier } => {
                 if let MirDataType::Struct {
                     identifier: expected_id,
-                    generic_types: generics,
                 } = self
                     && identifier == expected_id
-                    && generic_types.len() == generics.len()
                 {
                     MirDataType::Struct {
                         identifier: identifier.clone(),
-                        generic_types: generic_types
-                            .iter()
-                            .zip(generics.iter())
-                            .map(|(a, b)| b.replace_dyn_from(a))
-                            .collect(),
                     }
+                } else {
+                    ty.clone()
+                }
+            }
+            MirDataType::Template(expected) => {
+                if let MirDataType::Template(actual) = self {
+                    MirDataType::Template(Box::new(
+                        actual.as_ref().replace_dyn_from(expected.as_ref()),
+                    ))
                 } else {
                     ty.clone()
                 }
@@ -808,17 +830,26 @@ impl MirDataType {
             MirDataType::Big => 6,
             MirDataType::Str => 7,
             MirDataType::Char => 8,
-            MirDataType::Struct { identifier, .. } if !enums.any(|x| x == identifier) => 9,
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } if identifier.name() == "gen"
-                && generic_types
-                    .first()
-                    .is_some_and(|x| x == &MirDataType::Str) =>
-            {
-                17
-            }
+            MirDataType::Struct { identifier } if !enums.any(|x| x == identifier) => 9,
+            MirDataType::Template(template) => match template.as_ref() {
+                TemplateType::Struct {
+                    identifier,
+                    generic_types,
+                } => {
+                    if !enums.any(|x| x == identifier) {
+                        9
+                    } else if identifier.name() == "gen"
+                        && generic_types
+                            .first()
+                            .is_some_and(|x| matches!(x, TemplateType::Str))
+                    {
+                        17
+                    } else {
+                        11
+                    }
+                }
+                other => MirDataType::from(other).type_tag(enums),
+            },
             MirDataType::Tuple(_) => 10,
             MirDataType::Struct { .. } => 11,
             MirDataType::Result { .. } => 12,
@@ -834,12 +865,23 @@ impl MirDataType {
         }
     }
 
+    pub fn get_struct(&self) -> Option<(&TypeKey, &[TemplateType])> {
+        match self {
+            MirDataType::Struct { identifier } => Some((identifier, &[])),
+            MirDataType::Template(template) => template.get_struct(),
+            _ => None,
+        }
+    }
+
     pub fn get_gen(&self) -> Option<MirDataType> {
         match self.unwrap_all_muts() {
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } if identifier.name() == "gen" => generic_types.first().cloned(),
+            MirDataType::Template(template) => match template.as_ref() {
+                TemplateType::Struct {
+                    identifier,
+                    generic_types,
+                } if identifier.name() == "gen" => generic_types.first().map(MirDataType::from),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -888,13 +930,10 @@ impl MirDataType {
                 ok: Box::new(ok.unwrap_ffi()),
                 err: Box::new(err.unwrap_ffi()),
             },
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => MirDataType::Struct {
-                identifier,
-                generic_types: generic_types.into_iter().map(Self::unwrap_ffi).collect(),
-            },
+            MirDataType::Struct { identifier } => MirDataType::Struct { identifier },
+            MirDataType::Template(template) => {
+                MirDataType::Template(Box::new(template.unwrap_ffi()))
+            }
             MirDataType::Tuple(x) => {
                 MirDataType::Tuple(x.into_iter().map(Self::unwrap_ffi).collect())
             }
@@ -935,7 +974,10 @@ impl MirDataType {
     }
 
     pub fn is_native(&self) -> bool {
-        !matches!(self.unwrap_all_muts(), MirDataType::Struct { .. })
+        !matches!(
+            self.unwrap_all_muts(),
+            MirDataType::Struct { .. } | MirDataType::Template(_)
+        )
     }
 
     pub fn is_infinite(&self) -> bool {
@@ -1025,36 +1067,41 @@ impl MirDataType {
             )),
             MirDataType::Option(_) => Some(AstNode::none(span)),
             MirDataType::Result { ok, .. } => Some(ok.default_node(span)?.ok()),
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => Some(AstNode::call(
-                span,
-                AstNode::member(
+            ty @ (MirDataType::Struct { .. } | MirDataType::Template(_)) => match ty.get_struct() {
+                Some((identifier, generic_types)) => Some(AstNode::call(
                     span,
-                    AstNode::new(
+                    AstNode::member(
                         span,
-                        AstNodeType::Identifier(AstIdentifier {
-                            value: if generic_types.is_empty() {
-                                PotentialGenericTypeIdentifier::new(span, identifier.name())
-                            } else {
-                                PotentialGenericTypeIdentifier::Generic {
-                                    identifier: PotentialDollarIdentifier::new(
-                                        span,
-                                        identifier.name(),
-                                    ),
-                                    generic_types: generic_types
-                                        .iter()
-                                        .map(|x| x.clone().into())
-                                        .collect(),
-                                }
-                            },
-                        }),
+                        AstNode::new(
+                            span,
+                            AstNodeType::Identifier(AstIdentifier {
+                                value: if generic_types.is_empty() {
+                                    PotentialGenericTypeIdentifier::new(span, identifier.name())
+                                } else {
+                                    PotentialGenericTypeIdentifier::Generic {
+                                        identifier: PotentialDollarIdentifier::new(
+                                            span,
+                                            identifier.name(),
+                                        ),
+                                        generic_types: generic_types
+                                            .iter()
+                                            .map(|x| ParserDataType::from(MirDataType::from(x)))
+                                            .collect(),
+                                    }
+                                },
+                            }),
+                        ),
+                        "default",
                     ),
-                    "default",
-                ),
-                Vec::new(),
-            )),
+                    Vec::new(),
+                )),
+                None => match ty {
+                    MirDataType::Template(template) => {
+                        MirDataType::from(template.as_ref()).default_node(span)
+                    }
+                    _ => None,
+                },
+            },
 
             MirDataType::Array {
                 element,
@@ -1112,10 +1159,10 @@ impl MirDataType {
 
     pub fn key(&self) -> MirDataType {
         match self.unwrap_all_muts() {
-            MirDataType::Struct { identifier, .. } => MirDataType::Struct {
+            MirDataType::Struct { identifier } => MirDataType::Struct {
                 identifier: identifier.clone(),
-                generic_types: Vec::new(),
             },
+            MirDataType::Template(template) => template.nominal_base(),
             x => x.clone(),
         }
     }
@@ -1124,7 +1171,7 @@ impl MirDataType {
     // #[deprecated(note = "If an impl is required use TypeImplKey::from")]
     pub fn impl_name(&self) -> String {
         match self.key() {
-            MirDataType::Struct { identifier, .. } => identifier.name().to_string(),
+            MirDataType::Struct { identifier } => identifier.name().to_string(),
             other => other.to_string(),
         }
     }
@@ -1179,7 +1226,7 @@ impl MirDataType {
                 return_type,
                 parameters,
             } => return_type.contains_mut() || parameters.iter().any(Self::contains_mut),
-            Self::Struct { generic_types, .. } => generic_types.iter().any(Self::contains_mut),
+            Self::Template(template) => template.contains_mut(),
             _ => false,
         }
     }
@@ -1215,18 +1262,11 @@ impl MirDataType {
 
     pub fn contains_generic(&self, scoping: &Scoping) -> bool {
         match self {
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => {
-                identifier
-                    .fully_qualified_path
-                    .name
-                    .is_some_and(|name| scoping.is_generic_param(&name))
-                    || generic_types
-                        .iter()
-                        .any(|data_type| data_type.contains_generic(scoping))
-            }
+            MirDataType::Struct { identifier } => identifier
+                .fully_qualified_path
+                .name
+                .is_some_and(|name| scoping.all_time_generics.contains(&name)),
+            MirDataType::Template(template) => template.contains_generic(scoping),
             MirDataType::Tuple(items) => items
                 .iter()
                 .any(|data_type| data_type.contains_generic(scoping)),
@@ -1296,6 +1336,8 @@ impl MirDataType {
             (MirDataType::Mut(a), MirDataType::Mut(b)) => a.loose_eq_with_generics(b, generics),
             (MirDataType::Mut(a), b) => a.loose_eq_with_generics(b, generics),
             (a, MirDataType::Mut(b)) => a.loose_eq_with_generics(b, generics),
+            (MirDataType::Template(a), b) => a.nominal_base().loose_eq_with_generics(b, generics),
+            (a, MirDataType::Template(b)) => a.loose_eq_with_generics(&b.nominal_base(), generics),
             (MirDataType::Struct { identifier: x, .. }, _) => {
                 generics.contains(&Ustr::from(x.name().as_str()))
             }
@@ -1385,11 +1427,7 @@ impl MirDataType {
             return false;
         }
 
-        if let MirDataType::Struct {
-            identifier,
-            generic_types,
-        } = self
-            && generic_types.is_empty()
+        if let MirDataType::Struct { identifier } = self
             && identifier
                 .fully_qualified_path
                 .name
@@ -1415,9 +1453,8 @@ impl MirDataType {
                 ok.is_definite_type(generics) && err.is_definite_type(generics)
             }
             MirDataType::Tuple(items) => items.iter().all(|x| x.is_definite_type(generics)),
-            MirDataType::Struct { generic_types, .. } => {
-                generic_types.iter().all(|x| x.is_definite_type(generics))
-            }
+            MirDataType::Struct { .. } => true,
+            MirDataType::Template(template) => template.is_definite_type(generics),
             MirDataType::Function {
                 return_type,
                 parameters,

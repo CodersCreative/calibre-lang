@@ -77,7 +77,7 @@ fn if_chain(span: Span, arms: Vec<(usize, AstNode)>, fallback: AstNode) -> AstNo
 
 impl MiddleEnvironment {
     pub fn error_set_key(&self, ty: &MirDataType) -> Option<TypeKey> {
-        let MirDataType::Struct { identifier, .. } = ty.unwrap_all_muts() else {
+        let MirDataType::Struct { identifier } = ty.unwrap_all_muts() else {
             return None;
         };
 

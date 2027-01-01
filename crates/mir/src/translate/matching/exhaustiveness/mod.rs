@@ -87,7 +87,7 @@ impl ExhaustivenessCheckerDispatcher {
             MirDataType::Str => Box::new(StringExhaustivenessChecker),
             MirDataType::Option(_) => Box::new(OptionExhaustivenessChecker),
             MirDataType::Result { .. } => Box::new(ResultExhaustivenessChecker),
-            MirDataType::Struct { identifier, .. } => {
+            MirDataType::Struct { identifier } => {
                 if let Some(obj) = env.typing.objects.get(identifier) {
                     if matches!(obj.object_type, MiddleTypeDefType::Enum { .. }) {
                         Box::new(EnumExhaustivenessChecker)

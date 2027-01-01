@@ -298,7 +298,6 @@ impl MiddleEnvironment {
     ) -> Option<MirDataType> {
         let template_key = MirDataType::Struct {
             identifier: identifier.clone(),
-            generic_types: Vec::new(),
         };
 
         let template = self
@@ -323,30 +322,33 @@ impl MiddleEnvironment {
         base: &MirDataType,
         member: &Ustr,
     ) -> Option<MirDataType> {
-        let out = match base.unwrap_all_muts() {
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } if identifier.name() == "gen" && member == "next" => {
-                let return_type = MirDataType::Option(Box::new(
-                    generic_types
-                        .first()
-                        .cloned()
-                        .unwrap_or(MirDataType::Dynamic),
-                ));
-                return Some(MirDataType::Function {
-                    return_type: Box::new(return_type),
-                    parameters: Vec::new(),
-                });
-            }
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => self
-                .typing
-                .find_object_from_type_key(identifier)
-                .and_then(|obj| obj.object_type.member_type(member))
-                .or_else(|| self.generic_member_field_type(identifier, generic_types, member)),
+        let generic_base = self.generic_form(base);
+
+        let out = match generic_base.unwrap_all_muts() {
+            ty @ (MirDataType::Struct { .. } | MirDataType::Template(_)) => match ty.get_struct() {
+                Some((identifier, generic_types)) => {
+                    if identifier.name() == "gen" && member == "next" {
+                        let return_type = MirDataType::Option(Box::new(
+                            generic_types
+                                .first()
+                                .map(MirDataType::from)
+                                .unwrap_or(MirDataType::Dynamic),
+                        ));
+                        return Some(MirDataType::Function {
+                            return_type: Box::new(return_type),
+                            parameters: Vec::new(),
+                        });
+                    }
+
+                    let args: Vec<MirDataType> =
+                        generic_types.iter().map(MirDataType::from).collect();
+                    self.typing
+                        .find_object_from_type_key(identifier)
+                        .and_then(|obj| obj.object_type.member_type(member))
+                        .or_else(|| self.generic_member_field_type(identifier, &args, member))
+                }
+                None => None,
+            },
             MirDataType::Tuple(values) => member
                 .parse::<usize>()
                 .ok()
@@ -528,12 +530,12 @@ impl MiddleEnvironment {
                     return Ok(KeyOrAstNode::Key(Key::TypeKey(key.clone())));
                 }
 
-                if let Some(MirDataType::Struct { identifier, .. }) = self
+                if let Some(MirDataType::Struct { identifier }) = self
                     .monomorphizer
                     .generic_type_templates
                     .keys()
                     .find(|ty| match ty {
-                        MirDataType::Struct { identifier, .. } => identifier
+                        MirDataType::Struct { identifier } => identifier
                             .fully_qualified_path
                             .name
                             .is_some_and(|x| x == ident),
@@ -566,7 +568,7 @@ impl MiddleEnvironment {
                     .cloned()
                 {
                     let identifier = match x {
-                        MirDataType::Struct { identifier, .. } => identifier,
+                        MirDataType::Struct { identifier } => identifier,
                         ty => TypeKey {
                             fully_qualified_path: Arc::new(FullyQualifiedPath {
                                 name: Some(Ustr::from(&ParserDataType::from(ty).impl_name())),
@@ -782,9 +784,18 @@ impl MiddleEnvironment {
                             .resolve(scope, name_str, ResolutionOptions::typing())?
                             .unwrap_typing();
 
-                        MirDataType::Struct {
-                            identifier: resolved,
-                            generic_types: resolved_gens,
+                        let generic_types: Vec<TemplateType> =
+                            resolved_gens.iter().map(TemplateType::from).collect();
+
+                        if generic_types.is_empty() {
+                            MirDataType::Struct {
+                                identifier: resolved,
+                            }
+                        } else {
+                            MirDataType::Template(Box::new(TemplateType::Struct {
+                                identifier: resolved,
+                                generic_types,
+                            }))
                         }
                     }
                 }
@@ -812,27 +823,33 @@ impl MiddleEnvironment {
         let is_native = matches!(ty, MirDataType::NativeFunction { .. });
 
         Ok(match ty {
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } if !generic_types.is_empty() => {
+            MirDataType::Template(template) => {
+                let TemplateType::Struct {
+                    identifier,
+                    generic_types,
+                } = template.as_ref()
+                else {
+                    let inner = MirDataType::from(template.as_ref());
+                    return self.monomorphize_annotation(scope, inner);
+                };
+
                 let generic_types = generic_types
-                    .into_iter()
+                    .iter()
+                    .map(MirDataType::from)
                     .map(|g| self.monomorphize_annotation(scope, g))
                     .collect::<Result<Vec<_>, _>>()?;
 
-                let candidate = MirDataType::Struct {
+                let candidate = MirDataType::Template(Box::new(TemplateType::Struct {
                     identifier: identifier.clone(),
-                    generic_types: generic_types.clone(),
-                };
+                    generic_types: generic_types.iter().map(TemplateType::from).collect(),
+                }));
 
                 if candidate.is_gen() || candidate.contains_generic(&self.scoping) {
                     return Ok(candidate);
                 }
 
                 let base = MirDataType::Struct {
-                    identifier,
-                    generic_types: Vec::new(),
+                    identifier: identifier.clone(),
                 };
 
                 let matches_template = self
@@ -948,7 +965,6 @@ impl MiddleEnvironment {
                                     parent: None,
                                 }),
                             },
-                            generic_types: Vec::new(),
                         })
                     }
                     _ => self.resolve_array_dimension(scope, x, options),
@@ -994,7 +1010,6 @@ impl MiddleEnvironment {
                         }
                         _ => return Err(MiddleErr::Object(identifier.to_string())),
                     },
-                    generic_types: Vec::new(),
                 }
             }
             ParserInnerType::StructWithGenerics {
@@ -1005,6 +1020,14 @@ impl MiddleEnvironment {
 
                 for gen_type in generic_types {
                     resolved_gens.push(self.resolve_data_type(scope, gen_type, options)?);
+                }
+
+                if identifier.as_str() == "list" && resolved_gens.len() == 1 {
+                    return Ok(MirDataType::List(Box::new(resolved_gens.remove(0))));
+                }
+
+                if identifier.as_str() == "ptr" && resolved_gens.len() == 1 {
+                    return Ok(MirDataType::Ptr(Box::new(resolved_gens.remove(0))));
                 }
 
                 let key = match self.resolve(scope, identifier, options)? {
@@ -1030,32 +1053,27 @@ impl MiddleEnvironment {
 
                 let dimensions_like = resolved_gens.iter().all(|g| match g {
                     MirDataType::ConstInt(_) => true,
-                    MirDataType::Struct {
-                        identifier,
-                        generic_types,
-                    } => {
-                        generic_types.is_empty()
-                            && identifier
-                                .fully_qualified_path
-                                .name
-                                .is_some_and(|n| self.scoping.all_time_generics.contains(&n))
-                    }
+                    MirDataType::Struct { identifier } => identifier
+                        .fully_qualified_path
+                        .name
+                        .is_some_and(|n| self.scoping.all_time_generics.contains(&n)),
                     _ => false,
                 });
 
                 if base_is_param && dimensions_like && !resolved_gens.is_empty() {
                     return Ok(MirDataType::Array {
-                        element: Box::new(MirDataType::Struct {
-                            identifier: key,
-                            generic_types: Vec::new(),
-                        }),
+                        element: Box::new(MirDataType::Struct { identifier: key }),
                         dimensions: resolved_gens,
                     });
                 }
 
-                MirDataType::Struct {
-                    identifier: key,
-                    generic_types: resolved_gens,
+                if resolved_gens.is_empty() {
+                    MirDataType::Struct { identifier: key }
+                } else {
+                    MirDataType::Template(Box::new(TemplateType::Struct {
+                        identifier: key,
+                        generic_types: resolved_gens.iter().map(TemplateType::from).collect(),
+                    }))
                 }
             }
             ParserInnerType::Tuple(x) => {

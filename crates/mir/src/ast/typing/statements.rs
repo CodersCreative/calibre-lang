@@ -27,7 +27,6 @@ impl MirTypable for MirAggregate {
     ) -> Option<MirDataType> {
         self.identifier.as_ref().map(|x| MirDataType::Struct {
             identifier: x.clone(),
-            generic_types: Vec::new(),
         })
     }
 }
@@ -41,7 +40,6 @@ impl MirTypable for MirEnum {
     ) -> Option<MirDataType> {
         self.identifier.as_ref().map(|x| MirDataType::Struct {
             identifier: x.clone(),
-            generic_types: Vec::new(),
         })
     }
 }
