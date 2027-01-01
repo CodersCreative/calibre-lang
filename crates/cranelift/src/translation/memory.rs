@@ -19,9 +19,7 @@ impl CraneliftTranslation for LirLoad {
     ) -> Result<CompiledValue, Box<dyn Error>> {
         // TODO Find a way to handle this more gracefully
         if let Some(Key::VariableKey(_)) = translator.registry.natives.get(self.value.name()) {
-            let name_str = self.value.name().as_str();
-
-            match name_str {
+            match self.value.name().trim() {
                 "none" => {
                     let func_id = translator
                         .runtime_functions

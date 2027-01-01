@@ -116,7 +116,8 @@ impl MiddleEnvironment {
             },
         );
 
-        // TODO
+        // TODO Make sure this can handle other backends like:
+        // jit and aot
         let backend_handler: TagHandlerFn = Arc::new(Mutex::new(
             |env: &mut MiddleEnvironment,
              scope: ScopeId,
@@ -154,6 +155,9 @@ impl MiddleEnvironment {
             },
         );
 
+        // Make sure this can handle triples and some nice shorthands like:
+        // android, linux, macos, windows and unix
+        // lastly make sure it takes into account the actual triple we're building to like if we're using aot compilation
         let os_handler: TagHandlerFn = Arc::new(Mutex::new(
             |env: &mut MiddleEnvironment,
              scope: ScopeId,

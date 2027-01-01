@@ -64,6 +64,7 @@ impl<T> gen:<T> {
 		};
 	};
 
+	// Technically pure if op is pure but 9 times out of 10 op wont be pure
 	const for_each := fn(mut self : Self, op : fn(T)) => {
 		for => {
 			let v : T? = self.next();
@@ -190,6 +191,7 @@ impl<T> gen:<T> {
 	const step_by := fn(mut self : Self, step : int) -> gen:<T> => {
 		let mut i := 0;
 
+		// TODO Account for step < 1
 		for => {
 			let v : T? = self.next();
 			if let .Some : let value <- v => {
@@ -446,7 +448,6 @@ impl<T> gen:<T> {
 				first := false;
 				return value;
 			} else => return;
-		}; // Technically pure if op is pure but 9 times out of 10 op wont be pure
+		};
 	};
 };
-// TODO Account for step < 1

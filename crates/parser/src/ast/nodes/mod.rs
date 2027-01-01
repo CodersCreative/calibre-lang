@@ -711,7 +711,6 @@ impl AstNodeType {
 
 impl Substitutable for AstNodeType {
     fn substitute(self, subst: &FxHashMap<String, ParserDataType>) -> Self {
-        // TODO
         match self {
             Self::AsExpression(AstAs {
                 value,

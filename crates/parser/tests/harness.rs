@@ -82,9 +82,6 @@ impl TestHarness {
 
         let lex_file = cal_file.with_extension("lex");
 
-        // TODO Find a nice way to test the ast
-        // let ast_file = cal_file.with_extension("ast");
-
         println!("Testing: {}", base_name);
 
         let source = match fs::read_to_string(cal_file) {

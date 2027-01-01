@@ -92,7 +92,6 @@ impl MirLowering for AstType {
             _ => {}
         }
 
-        // TODO Work on NewTypes
         if let TypeDefType::NewType(inner) = &self.object {
             let identifier = env
                 .resolve(
@@ -608,7 +607,6 @@ impl MirLowering for AstImpl {
         if !generic_params.is_empty()
             && let TemplateType::Struct { identifier, .. } = &resolved_template
         {
-            // TODO Probably add the generic types here
             let key = MirDataType::Struct {
                 identifier: identifier.clone(),
             };

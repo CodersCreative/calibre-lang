@@ -11,10 +11,9 @@ type Uri := struct {
 	port : int?,
 	path : str,
 	query fragment : str?
-}; // TODO allow text[start..] then remove this
+};
 
-const tail :=
-	fn(text : str, start : int) -> str => return text[start..len(text)]!;
+const tail := fn(text : str, start : int) -> str => return text[start..]!;
 
 const is_scheme_char := fn(c : char) -> bool =>
 	return c.is_alphanumeric() || c = '+' || c = '-' || c = '.';

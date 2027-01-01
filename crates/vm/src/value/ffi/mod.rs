@@ -20,7 +20,6 @@ pub struct ExternFunction {
     pub pure: bool,
 }
 
-// TODO Rework ffi handling
 #[derive(Debug)]
 pub(crate) enum FfiArg {
     U8(u8),

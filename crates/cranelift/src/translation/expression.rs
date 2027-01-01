@@ -562,7 +562,7 @@ impl CraneliftTranslation for LirIs {
             }
         }
 
-        // TODO Remove just temporary to get generators working
+        // TODO Remove just temporary to get generators and readers working
         if self.data_type.is_host() {
             let result = match value.data_type {
                 MirDataType::Mut(_) => {

@@ -490,7 +490,6 @@ impl CraneliftTranslation for LirRefLoad {
         translator: &mut FunctionTranslator<'a, M>,
         _data_type: Option<MirDataType>,
     ) -> Result<CompiledValue, Box<dyn Error>> {
-        // TODO Get a pointer
         if let Some(value) = translator.boxed_vars.get(&self.value).cloned() {
             return Ok(CompiledValue::new(
                 value.value,

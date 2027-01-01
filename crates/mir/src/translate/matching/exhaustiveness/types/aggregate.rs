@@ -178,7 +178,8 @@ impl ExhaustivenessChecker for StructExhaustivenessChecker {
             }
         }
 
-        // TODO Do guard exhaustiveness checking
+        // TODO Do guard exhaustiveness checking, this will probaby be a major v0.2 change.
+        // It will require a builtin bool exhaustiveness checker
         if has_guards {
             return Ok(ExhaustivenessReport::requires_wildcard(
                 "add a `_` pattern".to_string(),

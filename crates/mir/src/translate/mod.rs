@@ -240,7 +240,8 @@ impl MiddleEnvironment {
                 Ok(x)
             }
             (Some(x), Some(y)) => {
-                // TODO Handle generics better
+                // TODO Handle generics better,
+                // this doesnt actually take into account the generics for this current scope and can allow some buggy cases
                 if self.loose_eq(&x, &y)
                     || self
                         .scoping
@@ -289,7 +290,8 @@ impl MiddleEnvironment {
                 Ok(())
             }
             (Some(x), Some(y)) => {
-                // TODO Handle generics better
+                // TODO Handle generics better,
+                // this doesnt actually take into account the generics for this current scope and can allow some buggy cases
                 if self.loose_eq(x, y)
                     || self
                         .scoping

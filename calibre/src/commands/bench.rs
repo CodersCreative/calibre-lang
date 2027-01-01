@@ -94,6 +94,7 @@ impl<'a> Benchmarks<'a> {
                         }
                     })
                     .collect::<String>();
+
                 Some(self.profiling_output.clone().unwrap_or_else(|| {
                     PathBuf::from(format!("calibre_bench_{}.folded", safe_name))
                 }))
@@ -172,7 +173,6 @@ impl<'a> Benchmarks<'a> {
             rows.sort_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal));
             let fastest = rows.first().map(|x| x.2).unwrap_or(1.0).max(1e-9);
 
-            // TODO Use a minimal TUI library for this
             println!();
             println!(
                 "{:<24}\t{:>10}\t{:>24}\t{:>10}\t{:>10}\t{:>10}\t{:>10}",
