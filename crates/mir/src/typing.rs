@@ -1,5 +1,5 @@
 use crate::{
-    ast::types::{MirDataType, unify::TypeImplKey},
+    ast::types::{MirDataType, TemplateType, unify::TypeImplKey},
     environment::MiddleEnvironment,
     errors::MiddleErr,
     scoping::ScopeId,
@@ -35,7 +35,7 @@ impl Typing {
     }
 
     #[instrument(skip_all, fields(ty = %ty))]
-    pub fn find_inherent_impl_for_type(&self, ty: &MirDataType) -> Option<&MiddleImpl> {
+    pub fn find_inherent_impl_for_type(&self, ty: &TemplateType) -> Option<&MiddleImpl> {
         trace!("finding inherent impl for type");
 
         let key = TypeImplKey::from(ty);
@@ -61,7 +61,7 @@ impl Typing {
     #[instrument(skip_all, fields(ty = %ty, member = %member.as_ref()))]
     pub fn find_impl_member(
         &self,
-        ty: &MirDataType,
+        ty: &TemplateType,
         member: impl AsRef<str>,
     ) -> Option<&MiddleImplMember> {
         let member_name = MiddleImpl::normalize_member_name(member);
@@ -96,7 +96,7 @@ impl Typing {
 
     pub fn find_impl_member_with_subst(
         &self,
-        ty: &MirDataType,
+        ty: &TemplateType,
         member: impl AsRef<str>,
     ) -> Option<(&MiddleImplMember, FxHashMap<String, MirDataType>)> {
         let member_name = MiddleImpl::normalize_member_name(member);
@@ -172,7 +172,7 @@ impl MiddleImplMember {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MiddleImpl {
-    pub target: MirDataType,
+    pub target: TemplateType,
     pub generic_params: Vec<Ustr>,
     pub trait_key: Option<TypeKey>,
     pub traits: Vec<TypeKey>,
@@ -183,7 +183,7 @@ pub struct MiddleImpl {
 
 impl MiddleImpl {
     pub fn new_inherent(
-        target: MirDataType,
+        target: TemplateType,
         generic_params: Vec<Ustr>,
         location: Option<Location>,
     ) -> Self {

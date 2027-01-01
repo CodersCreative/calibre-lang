@@ -1031,17 +1031,19 @@ impl MirLowering for AstReturn {
                                 .is_some_and(|frame| frame.is_inferred());
 
                             let generics = &env.scoping.all_time_generics;
+                            let node_cmp = env.generic_form(&node_ty);
+                            let ret_cmp = env.generic_form(&ret_ty);
 
                             let mut type_matches = if is_inferred {
-                                match (node_ty.unwrap_all_muts(), ret_ty.unwrap_all_muts()) {
+                                match (node_cmp.unwrap_all_muts(), ret_cmp.unwrap_all_muts()) {
                                     (
                                         MirDataType::Result { ok: a, .. },
                                         MirDataType::Result { ok: b, .. },
                                     ) => a.loose_eq_with_generics(b, generics),
-                                    _ => node_ty.loose_eq_with_generics(&ret_ty, generics),
+                                    _ => node_cmp.loose_eq_with_generics(&ret_cmp, generics),
                                 }
                             } else {
-                                node_ty.loose_eq_with_generics(&ret_ty, generics)
+                                node_cmp.loose_eq_with_generics(&ret_cmp, generics)
                             };
 
                             if !type_matches
@@ -1054,7 +1056,7 @@ impl MirLowering for AstReturn {
                                         ok: ret_ok,
                                         err: ret_err,
                                     },
-                                ) = (node_ty.unwrap_all_muts(), ret_ty.unwrap_all_muts())
+                                ) = (node_cmp.unwrap_all_muts(), ret_cmp.unwrap_all_muts())
                                 && node_ok.loose_eq_with_generics(ret_ok, generics)
                                 && !node_err.loose_eq_with_generics(ret_err, generics)
                                 && self.value.is_some()

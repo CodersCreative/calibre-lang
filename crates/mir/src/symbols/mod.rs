@@ -1,6 +1,9 @@
 use crate::{
     MirRenamable, MirRenameState,
-    ast::{MiddleNode, types::MirDataType},
+    ast::{
+        MiddleNode,
+        types::{MirDataType, TemplateType},
+    },
     environment::MiddleEnvironment,
     scoping::{FullyQualifiedPath, ScopeId},
     symbols::resolve::{Key, KeyOrAstNode, ResolutionOptions},
@@ -254,8 +257,8 @@ pub struct MiddleVariable {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MiddleOverload {
     pub operator: Operator,
-    pub parameters: Vec<MirDataType>,
-    pub return_type: MirDataType,
+    pub parameters: Vec<TemplateType>,
+    pub return_type: TemplateType,
     pub func: VariableKey,
     pub generic_params: Vec<Ustr>,
 }
@@ -263,8 +266,8 @@ pub struct MiddleOverload {
 impl From<&MiddleOverload> for MirDataType {
     fn from(value: &MiddleOverload) -> Self {
         Self::Function {
-            return_type: Box::new(value.return_type.clone()),
-            parameters: value.parameters.clone(),
+            return_type: Box::new(MirDataType::from(&value.return_type)),
+            parameters: value.parameters.iter().map(MirDataType::from).collect(),
         }
     }
 }

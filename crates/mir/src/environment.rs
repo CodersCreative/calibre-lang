@@ -1,6 +1,6 @@
 use crate::MirRenamable;
 use crate::MirRenameState;
-use crate::ast::types::MirDataType;
+use crate::ast::types::{MirDataType, TemplateType};
 use crate::ast::{MiddleNode, MiddleNodeType, MirScopeDecl};
 use crate::context::MiddleContext;
 use crate::errors::MiddleErr;
@@ -107,7 +107,7 @@ impl MiddleEnvironment {
             self.scoping.push_generic_params(generic_params.clone());
         }
 
-        let return_type = self.resolve_data_type(
+        let return_type = self.resolve_template_type(
             scope,
             &overload.header.return_type,
             ResolutionOptions::typing(),
@@ -116,7 +116,7 @@ impl MiddleEnvironment {
         let params = overload.header.parameters.iter().map(|param| {
             let ty = match param.data_type.clone() {
                 Some(x) if param.default.is_none() => {
-                    self.resolve_data_type(scope, &x, ResolutionOptions::typing())?
+                    self.resolve_template_type(scope, &x, ResolutionOptions::typing())?
                 }
                 _ => {
                     return Err(MiddleErr::Overload(String::from(
@@ -126,7 +126,7 @@ impl MiddleEnvironment {
             };
 
             Ok(ty)
-        }).collect::<Result<Vec<_>, MiddleErr>>()?;
+        }).collect::<Result<Vec<TemplateType>, MiddleErr>>()?;
 
         let span = *overload.span();
 
@@ -142,8 +142,8 @@ impl MiddleEnvironment {
         ));
 
         let data_type = MirDataType::Function {
-            return_type: Box::new(return_type.clone()),
-            parameters: params.clone(),
+            return_type: Box::new(MirDataType::from(&return_type)),
+            parameters: params.iter().map(MirDataType::from).collect(),
         };
 
         let key = self.register_variable(scope, name, data_type.clone(), VarType::Constant)?;

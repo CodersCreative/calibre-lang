@@ -27,7 +27,7 @@ impl MiddleEnvironment {
         operator: Operator,
     ) -> Option<MirDataType> {
         self.get_operator_overload(scope, left, right, data_type, &operator)
-            .map(|x| x.return_type.clone())
+            .map(|x| MirDataType::from(&x.return_type))
             .or(Some(MirDataType::Bool))
     }
 
@@ -58,11 +58,17 @@ impl MiddleEnvironment {
             }
 
             let left_is_mut = left_ty.is_mut();
+
+            let left_template = self.template_form(&left_ty);
+            let right_template = self.template_form(&right_ty);
+
+            let expected_template = data_type.map(|x| self.template_form(x));
+
             let matches_overload = |overload: &MiddleOverload| {
                 overload.parameters.len() == 2
                     && overload.operator == operator
                     && overload.parameters[0].matches(
-                        &left_ty,
+                        &left_template,
                         &overload
                             .generic_params
                             .iter()
@@ -70,14 +76,14 @@ impl MiddleEnvironment {
                             .collect::<Vec<_>>(),
                     )
                     && overload.parameters[1].matches(
-                        &right_ty,
+                        &right_template,
                         &overload
                             .generic_params
                             .iter()
                             .map(|x| x.as_str())
                             .collect::<Vec<_>>(),
                     )
-                    && data_type.is_none_or(|x| {
+                    && expected_template.as_ref().is_none_or(|x| {
                         overload.return_type.matches(
                             x,
                             &overload
@@ -133,13 +139,13 @@ impl MiddleEnvironment {
                                     self,
                                     scope,
                                     span,
-                                    overload.parameters.first().cloned(),
+                                    overload.parameters.first().map(MirDataType::from),
                                 )?,
                                 right.lower(
                                     self,
                                     scope,
                                     span,
-                                    overload.parameters.last().cloned(),
+                                    overload.parameters.last().map(MirDataType::from),
                                 )?,
                             ]),
                             inline: InlineMode::Auto,
@@ -178,10 +184,11 @@ impl MiddleEnvironment {
     ) -> Result<Option<MiddleNode>, MiddleErr> {
         let Some(left_ty) = self
             .resolve_type_from_node(scope, &value)
-            .map(|ty| self.generic_form(&ty))
+            .map(|ty| self.template_form(&ty))
         else {
             return Ok(None);
         };
+        let target_template = self.template_form(target);
         let left_is_mut = left_ty.is_mut();
         let candidates: Vec<MiddleOverload> = self
             .symbols
@@ -201,9 +208,10 @@ impl MiddleEnvironment {
                 }
 
                 if let Some(t) = x.return_type.unwrap_one_result() {
-                    t.matches(target, &generic_names)
+                    t.matches(&target_template, &generic_names)
                 } else {
-                    x.return_type.is_gen() && x.return_type.matches(target, &generic_names)
+                    x.return_type.is_gen()
+                        && x.return_type.matches(&target_template, &generic_names)
                 }
             })
             .cloned()
@@ -224,7 +232,7 @@ impl MiddleEnvironment {
                             self,
                             scope,
                             span,
-                            overload.parameters.first().cloned(),
+                            overload.parameters.first().map(MirDataType::from),
                         )?]),
                         inline: InlineMode::Auto,
                     }),
@@ -232,14 +240,14 @@ impl MiddleEnvironment {
                 }));
             }
 
-            let arg_types = vec![left_ty.clone()];
+            let arg_types = vec![MirDataType::from(&left_ty)];
 
             let mut overload = overload;
             if let Some(ok) = overload.return_type.unwrap_one_result().cloned() {
                 overload.return_type = ok;
             }
 
-            if !self.as_overload_return_matches(scope, &overload, &arg_types, target)? {
+            if !self.as_overload_return_matches(&overload, &arg_types, target)? {
                 return Ok(None);
             }
 
@@ -248,7 +256,12 @@ impl MiddleEnvironment {
             return Ok(Some(MiddleNode {
                 node_type: MiddleNodeType::CallExpression(MirCall {
                     caller: Box::new(MiddleNode::identifier(span, key)),
-                    args: Box::new([value.lower(self, scope, span, Some(left_ty.clone()))?]),
+                    args: Box::new([value.lower(
+                        self,
+                        scope,
+                        span,
+                        Some(MirDataType::from(&left_ty)),
+                    )?]),
                     inline: InlineMode::Auto,
                 }),
                 span,
@@ -267,10 +280,11 @@ impl MiddleEnvironment {
     ) -> Result<bool, MiddleErr> {
         let Some(left_ty) = self
             .resolve_type_from_node(scope, &value)
-            .map(|ty| self.generic_form(&ty))
+            .map(|ty| self.template_form(&ty))
         else {
             return Ok(false);
         };
+        let target_template = self.template_form(target);
         let overload = self
             .symbols
             .overloads
@@ -286,7 +300,7 @@ impl MiddleEnvironment {
                         .collect::<Vec<_>>(),
                 ) && let Some(t) = x.return_type.unwrap_one_result()
                     && t.matches(
-                        target,
+                        &target_template,
                         &x.generic_params
                             .iter()
                             .map(|x| x.as_str())
@@ -308,12 +322,11 @@ impl MiddleEnvironment {
             return Ok(true);
         }
 
-        self.as_overload_return_matches(scope, &overload, &[left_ty], target)
+        self.as_overload_return_matches(&overload, &[MirDataType::from(&left_ty)], target)
     }
 
     fn as_overload_return_matches(
         &mut self,
-        scope: ScopeId,
         overload: &MiddleOverload,
         arg_types: &[MirDataType],
         target: &MirDataType,
@@ -323,8 +336,7 @@ impl MiddleEnvironment {
             return_type = ok;
         }
 
-        let concrete_args = self.infer_concrete_type_args(
-            scope,
+        let concrete_args = self.infer_concrete_type_args_template(
             &overload.generic_params,
             &overload.parameters,
             &return_type,
@@ -343,7 +355,9 @@ impl MiddleEnvironment {
             .zip(concrete_args)
             .collect();
 
-        Ok(return_type.substitute(&subst).matches(target, &[]))
+        Ok(return_type
+            .substitute(&subst)
+            .matches(&self.template_form(target), &[]))
     }
 
     #[instrument(skip_all)]
@@ -387,6 +401,12 @@ impl MiddleEnvironment {
             x => x,
         };
 
+        let base_template = self.template_form(&base_ty);
+        let index_template = self.template_form(&index_ty);
+        let value_template = self.template_form(&value_ty);
+
+        let expected_template = data_type.map(|x| self.template_form(x));
+
         let candidates: Vec<MiddleOverload> = self
             .symbols
             .overloads
@@ -395,27 +415,27 @@ impl MiddleEnvironment {
             .filter(|x| x.parameters.len() == 3)
             .filter(|overload| {
                 overload.parameters[0].matches(
-                    &base_ty,
+                    &base_template,
                     &overload
                         .generic_params
                         .iter()
                         .map(|x| x.as_str())
                         .collect::<Vec<_>>(),
                 ) && overload.parameters[1].matches(
-                    &index_ty,
+                    &index_template,
                     &overload
                         .generic_params
                         .iter()
                         .map(|x| x.as_str())
                         .collect::<Vec<_>>(),
                 ) && overload.parameters[2].matches(
-                    &value_ty,
+                    &value_template,
                     &overload
                         .generic_params
                         .iter()
                         .map(|x| x.as_str())
                         .collect::<Vec<_>>(),
-                ) && data_type.is_none_or(|x| {
+                ) && expected_template.as_ref().is_none_or(|x| {
                     overload.return_type.matches(
                         x,
                         &overload
@@ -453,9 +473,24 @@ impl MiddleEnvironment {
                     node_type: MiddleNodeType::CallExpression(MirCall {
                         caller: Box::new(MiddleNode::identifier(span, overload.func.clone())),
                         args: Box::new([
-                            base.lower(self, scope, span, overload.parameters.first().cloned())?,
-                            index.lower(self, scope, span, overload.parameters.get(1).cloned())?,
-                            value.lower(self, scope, span, overload.parameters.last().cloned())?,
+                            base.lower(
+                                self,
+                                scope,
+                                span,
+                                overload.parameters.first().map(MirDataType::from),
+                            )?,
+                            index.lower(
+                                self,
+                                scope,
+                                span,
+                                overload.parameters.get(1).map(MirDataType::from),
+                            )?,
+                            value.lower(
+                                self,
+                                scope,
+                                span,
+                                overload.parameters.last().map(MirDataType::from),
+                            )?,
                         ]),
                         inline: InlineMode::Auto,
                     }),
@@ -506,6 +541,12 @@ impl MiddleEnvironment {
         }
 
         let left_is_mut = left_ty.is_mut();
+
+        let left_template = self.template_form(&left_ty);
+        let right_template = self.template_form(&right_ty);
+
+        let expected_template = data_type.map(|x| self.template_form(x));
+
         let candidates: Vec<&MiddleOverload> = self
             .symbols
             .overloads
@@ -513,20 +554,20 @@ impl MiddleEnvironment {
             .filter(|x| x.parameters.len() == 2 && &x.operator == operator)
             .filter(|overload| {
                 overload.parameters[0].matches(
-                    &left_ty,
+                    &left_template,
                     &overload
                         .generic_params
                         .iter()
                         .map(|x| x.as_str())
                         .collect::<Vec<_>>(),
                 ) && overload.parameters[1].matches(
-                    &right_ty,
+                    &right_template,
                     &overload
                         .generic_params
                         .iter()
                         .map(|x| x.as_str())
                         .collect::<Vec<_>>(),
-                ) && data_type.is_none_or(|x| {
+                ) && expected_template.as_ref().is_none_or(|x| {
                     overload.return_type.matches(
                         x,
                         &overload

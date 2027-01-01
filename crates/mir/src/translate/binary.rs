@@ -161,12 +161,12 @@ impl MirLowering for AstBinary {
             && !(env.type_has_generic_param(&left_type)
                 || env.type_has_generic_param(&right_type)
                 || VALID_BINARY_GENERAL
-                .iter()
-                .find(|x| {
-                    x.0.loose_eq(&left_type) && x.1.loose_eq(&right_type)
-                        || x.0.loose_eq(&right_type) && x.1.loose_eq(&left_type)
-                })
-                .is_some()
+                    .iter()
+                    .find(|x| {
+                        x.0.loose_eq(&left_type) && x.1.loose_eq(&right_type)
+                            || x.0.loose_eq(&right_type) && x.1.loose_eq(&left_type)
+                    })
+                    .is_some()
                 || VALID_BINARY
                     .iter()
                     .find(|x| {
@@ -212,7 +212,7 @@ impl MirLowering for AstBinary {
             None,
             &Operator::Binary(self.operator),
         ) {
-            Some(x.return_type.clone())
+            Some(MirDataType::from(&x.return_type))
         } else {
             let left = self.left.type_of(env, scope, span);
             let right = self.right.type_of(env, scope, span);
@@ -506,11 +506,12 @@ fn builtin_spaceship(
     let comparable = env.type_has_generic_param(&left_ty)
         || env.type_has_generic_param(&right_ty)
         || VALID_BINARY_GENERAL.iter().any(|x| {
-        x.0.loose_eq(&left_ty) && x.1.loose_eq(&right_ty)
-            || x.0.loose_eq(&right_ty) && x.1.loose_eq(&left_ty)
-    }) || [MirDataType::Str, MirDataType::Char, MirDataType::Bool]
-        .iter()
-        .any(|t| left_ty.loose_eq(t) && right_ty.loose_eq(t));
+            x.0.loose_eq(&left_ty) && x.1.loose_eq(&right_ty)
+                || x.0.loose_eq(&right_ty) && x.1.loose_eq(&left_ty)
+        })
+        || [MirDataType::Str, MirDataType::Char, MirDataType::Bool]
+            .iter()
+            .any(|t| left_ty.loose_eq(t) && right_ty.loose_eq(t));
 
     if !comparable {
         return Ok(None);
@@ -594,12 +595,12 @@ impl MirLowering for AstComparison {
             && !(env.type_has_generic_param(&left_type)
                 || env.type_has_generic_param(&right_type)
                 || VALID_BINARY_GENERAL
-                .iter()
-                .find(|x| {
-                    x.0.loose_eq(&left_type) && x.1.loose_eq(&right_type)
-                        || x.0.loose_eq(&right_type) && x.1.loose_eq(&left_type)
-                })
-                .is_some())
+                    .iter()
+                    .find(|x| {
+                        x.0.loose_eq(&left_type) && x.1.loose_eq(&right_type)
+                            || x.0.loose_eq(&right_type) && x.1.loose_eq(&left_type)
+                    })
+                    .is_some())
         {
             let data_type = env
                 .compare_types(
@@ -663,7 +664,7 @@ impl MirLowering for AstComparison {
                 if let Some(overload) =
                     env.get_operator_overload(scope, left, right, None, &spaceship)
                 {
-                    return Some(overload.return_type.clone());
+                    return Some(MirDataType::from(&overload.return_type));
                 }
             }
 
@@ -765,10 +766,10 @@ impl MirLowering for AstAs {
 
         let can_elide = if target.is_definite_type(&env.scoping.all_time_generics) {
             value_ty.as_ref().is_some_and(|x| {
-                x.loose_eq(&target) && x.is_definite_type(&env.scoping.all_time_generics)
+                env.loose_eq(x, &target) && x.is_definite_type(&env.scoping.all_time_generics)
             })
         } else {
-            value_ty.is_some_and(|x| x.loose_eq(&target))
+            value_ty.is_some_and(|x| env.loose_eq(&x, &target))
         };
 
         if can_elide && self.failure_mode == AsFailureMode::Panic {

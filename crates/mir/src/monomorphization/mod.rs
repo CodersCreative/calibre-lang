@@ -1,6 +1,6 @@
 use crate::{
     MirRenamable, MirRenameState,
-    ast::types::MirDataType,
+    ast::types::{MirDataType, TemplateType},
     environment::MiddleEnvironment,
     errors::MiddleErr,
     scoping::{FullyQualifiedPath, ScopeId},
@@ -9,7 +9,7 @@ use crate::{
         resolve::{Key, ResolutionOptions},
     },
     translate::MirLowering,
-    typing::MiddleTypeDefType,
+    typing::{MiddleImplMember, MiddleTypeDefType},
 };
 use calibre_parser::{
     Span,
@@ -273,42 +273,32 @@ impl MiddleEnvironment {
         }
     }
 
+    pub fn loose_eq(&self, a: &MirDataType, b: &MirDataType) -> bool {
+        let generics = &self.scoping.all_time_generics;
+        self.generic_form(a)
+            .loose_eq_with_generics(&self.generic_form(b), generics)
+    }
+
+    pub fn template_form(&self, ty: &MirDataType) -> TemplateType {
+        TemplateType::from(&self.generic_form(ty))
+    }
+
     pub fn find_impl_member(
         &self,
         ty: &MirDataType,
         member: impl AsRef<str>,
-    ) -> Option<&crate::typing::MiddleImplMember> {
+    ) -> Option<&MiddleImplMember> {
         self.typing
-            .find_impl_member(ty, member.as_ref())
-            .or_else(|| {
-                let generic = self.generic_form(ty);
-                if generic == *ty {
-                    None
-                } else {
-                    self.typing.find_impl_member(&generic, member.as_ref())
-                }
-            })
+            .find_impl_member(&self.template_form(ty), member.as_ref())
     }
 
     pub fn find_impl_member_with_subst(
         &self,
         ty: &MirDataType,
         member: impl AsRef<str>,
-    ) -> Option<(
-        &crate::typing::MiddleImplMember,
-        FxHashMap<String, MirDataType>,
-    )> {
+    ) -> Option<(&MiddleImplMember, FxHashMap<String, MirDataType>)> {
         self.typing
-            .find_impl_member_with_subst(ty, member.as_ref())
-            .or_else(|| {
-                let generic = self.generic_form(ty);
-                if generic == *ty {
-                    None
-                } else {
-                    self.typing
-                        .find_impl_member_with_subst(&generic, member.as_ref())
-                }
-            })
+            .find_impl_member_with_subst(&self.template_form(ty), member.as_ref())
     }
 
     pub fn monomorphize_overload(
@@ -318,8 +308,7 @@ impl MiddleEnvironment {
         arg_types: Vec<MirDataType>,
         expected_return: Option<&MirDataType>,
     ) -> Result<VariableKey, MiddleErr> {
-        let concrete_args = self.infer_concrete_type_args(
-            scope,
+        let concrete_args = self.infer_concrete_type_args_template(
             &overload.generic_params,
             &overload.parameters,
             &overload.return_type,
@@ -357,6 +346,46 @@ impl MiddleEnvironment {
                     generic_params,
                     &mut expected_subst,
                 )
+                .is_ok()
+            {
+                subst = expected_subst;
+            }
+        }
+
+        Ok(generic_params
+            .iter()
+            .map(|param| {
+                subst
+                    .get(param.as_str())
+                    .cloned()
+                    .unwrap_or(MirDataType::Dynamic)
+            })
+            .collect())
+    }
+
+    pub fn infer_concrete_type_args_template(
+        &mut self,
+        generic_params: &[Ustr],
+        param_types: &[TemplateType],
+        return_type: &TemplateType,
+        arg_types: &[MirDataType],
+        expected_return: Option<&MirDataType>,
+    ) -> Result<Vec<MirDataType>, MiddleErr> {
+        let mut subst = FxHashMap::default();
+
+        for (param, arg) in param_types.iter().zip(arg_types.iter()) {
+            let concrete = self.template_form(arg);
+            param
+                .unify(&concrete, generic_params, &mut subst)
+                .map_err(MiddleErr::Object)?;
+        }
+
+        if let Some(expected) = expected_return {
+            let expected = self.template_form(expected);
+            let mut expected_subst = subst.clone();
+
+            if return_type
+                .unify(&expected, generic_params, &mut expected_subst)
                 .is_ok()
             {
                 subst = expected_subst;

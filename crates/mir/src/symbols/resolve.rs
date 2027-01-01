@@ -1,5 +1,5 @@
 use crate::{
-    ast::types::MirDataType,
+    ast::types::{MirDataType, TemplateType},
     environment::MiddleEnvironment,
     errors::MiddleErr::{self},
     scoping::{FullyQualifiedPath, ScopeId},
@@ -727,8 +727,8 @@ impl MiddleEnvironment {
         ident: impl Into<IdentifierType<'b>>,
     ) -> Result<MirDataType, MiddleErr> {
         let from_str = |env: &Self, name: &str| {
-            let parser_ty =
-                ParserInnerType::from_str(name).unwrap_or(ParserInnerType::Struct(name.to_string()));
+            let parser_ty = ParserInnerType::from_str(name)
+                .unwrap_or(ParserInnerType::Struct(name.to_string()));
 
             env.resolve_data_type(scope, &parser_ty, ResolutionOptions::typing())
         };
@@ -820,7 +820,7 @@ impl MiddleEnvironment {
                     {
                         return true;
                     }
-                    
+
                     generic_types.iter().any(|g| inner(env, g))
                 }
                 MirDataType::List(x)
@@ -832,9 +832,7 @@ impl MiddleEnvironment {
                 MirDataType::Array {
                     element,
                     dimensions,
-                } => {
-                    inner(env, element) || dimensions.iter().any(|d| inner(env, d))
-                }
+                } => inner(env, element) || dimensions.iter().any(|d| inner(env, d)),
                 MirDataType::Function {
                     return_type,
                     parameters,
@@ -842,10 +840,7 @@ impl MiddleEnvironment {
                 | MirDataType::NativeFunction {
                     return_type,
                     parameters,
-                } => {
-                    inner(env, return_type)
-                        || parameters.iter().any(|p| inner(env, p))
-                }
+                } => inner(env, return_type) || parameters.iter().any(|p| inner(env, p)),
                 _ => false,
             }
         }
@@ -955,6 +950,17 @@ impl MiddleEnvironment {
             }
             other => other,
         })
+    }
+
+    pub fn resolve_template_type(
+        &self,
+        scope: ScopeId,
+        data_type: &ParserDataType,
+        options: ResolutionOptions,
+    ) -> Result<TemplateType, MiddleErr> {
+        Ok(TemplateType::from(
+            &self.resolve_data_type(scope, data_type, options)?,
+        ))
     }
 
     #[instrument(skip_all)]

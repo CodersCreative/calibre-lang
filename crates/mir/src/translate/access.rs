@@ -668,11 +668,12 @@ impl MirLowering for AstIndex {
         if let Some(x) =
             env.get_operator_overload(scope, &self.base, &self.index, None, &Operator::Index)
         {
-            let ret = x.return_type.clone();
+            let ty = MirDataType::from(&x.return_type);
+
             return if self.panic {
-                Some(ret.unwrap_one_option())
+                Some(ty.unwrap_one_option())
             } else {
-                Some(ret)
+                Some(ty)
             };
         }
 

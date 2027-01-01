@@ -1,7 +1,7 @@
 use crate::{
     ast::{
         MiddleNode, MiddleNodeType, MirScopeDecl, MirVarDecl,
-        types::{MirDataType, unify::TypeImplKey},
+        types::{MirDataType, TemplateType, unify::TypeImplKey},
     },
     environment::MiddleEnvironment,
     errors::MiddleErr,
@@ -450,7 +450,7 @@ impl ProcessedVariable {
     fn process(
         env: &mut MiddleEnvironment,
         scope: ScopeId,
-        resolved_target: &MirDataType,
+        resolved_target: &TemplateType,
         generic_params: &[Ustr],
         impl_key: Ustr,
         var: AstNode,
@@ -482,7 +482,7 @@ impl ProcessedVariable {
 
                 subst.insert(
                     String::from("Self"),
-                    ParserDataType::from(resolved_target.clone()),
+                    ParserDataType::from(MirDataType::from(resolved_target)),
                 );
 
                 let value = Box::new((*value).clone().substitute(&subst));
@@ -516,7 +516,7 @@ impl ProcessedVariable {
 
                         if let Some(ref param_type) = param_type {
                             resolved_target.can_unify(
-                                param_type,
+                                &env.template_form(param_type),
                                 generic_params,
                                 &mut FxHashMap::default(),
                             )
@@ -605,13 +605,15 @@ impl MirLowering for AstImpl {
         let generic_state = GenericParamState::setup(env, scope, &self.generics)?;
         let generic_params = &generic_state.params;
 
-        let resolved = env
-            .resolve_type_annotation(scope, &self.target, ResolutionOptions::typing())?
+        let resolved_template = env
+            .resolve_template_type(scope, &self.target, ResolutionOptions::typing())?
             .unwrap_all_muts()
             .clone();
 
+        let resolved = MirDataType::from(&resolved_template);
+
         if !generic_params.is_empty()
-            && let MirDataType::Struct { identifier, .. } = &resolved
+            && let TemplateType::Struct { identifier, .. } = &resolved_template
         {
             // TODO Probably add the generic types here
             let key = MirDataType::Struct {
@@ -631,11 +633,11 @@ impl MirLowering for AstImpl {
             }
         }
 
-        let impl_key = Ustr::from(&resolved.to_string());
-        let target_key = TypeImplKey::from(&resolved);
+        let impl_key = Ustr::from(&resolved_template.to_string());
+        let target_key = TypeImplKey::from(&resolved_template);
 
         let mut imp = MiddleImpl::new_inherent(
-            resolved.clone(),
+            resolved_template.clone(),
             generic_params.clone(),
             env.context.current_location.clone(),
         );
@@ -721,7 +723,7 @@ impl MirLowering for AstImpl {
                 let processed = match ProcessedVariable::process(
                     env,
                     scope,
-                    &resolved,
+                    &resolved_template,
                     generic_params,
                     impl_key,
                     var,

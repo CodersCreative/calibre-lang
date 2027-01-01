@@ -605,7 +605,8 @@ impl CalibreLanguageServer {
             }
         }
 
-        if let Some(imp) = env.typing.find_inherent_impl_for_type(&base_ty) {
+        let template_ty = env.template_form(&base_ty);
+        if let Some(imp) = env.typing.find_inherent_impl_for_type(&template_ty) {
             for (name, member) in imp.get_all_members() {
                 if !prefix.is_empty() && !name.starts_with(prefix) {
                     continue;
