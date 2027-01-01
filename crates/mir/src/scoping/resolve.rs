@@ -200,7 +200,11 @@ impl MiddleEnvironment {
     ) -> Result<ScopeId, MiddleErr> {
         let target = self.get_scope_list(scope, path)?;
 
-        if self.scoping.is_scope_imported(scope, target) {
+        if self.scoping.is_scope_imported(scope, target)
+            || scope
+                .ancestors(&self.scoping.scopes)
+                .any(|ancestor| ancestor == target)
+        {
             Ok(target)
         } else {
             Err(self.context.err_at_current(MiddleErr::ScopeNotImported(

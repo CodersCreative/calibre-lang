@@ -330,7 +330,11 @@ impl MirLowering for AstIf {
             let else_ty = otherwise.type_of(env, scope, span);
 
             match (then_ty, else_ty) {
-                (Some(a), Some(b)) if a.loose_eq(&b) => Some(a),
+                (Some(a), Some(b))
+                    if a.loose_eq_with_generics(&b, &env.scoping.all_time_generics) =>
+                {
+                    Some(a)
+                }
                 (Some(a), Some(b)) if a.is_null() => Some(b),
                 (Some(a), Some(b)) if b.is_null() => Some(a),
                 (Some(a), _) | (_, Some(a)) => Some(a),

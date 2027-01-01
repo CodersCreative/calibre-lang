@@ -245,7 +245,7 @@ impl MirLowering for AstDeclaration {
         let mut data_type = if self.data_type.is_auto() {
             None
         } else {
-            Some(env.resolve_data_type(scope, &self.data_type, ResolutionOptions::typing())?)
+            Some(env.resolve_type_annotation(scope, &self.data_type, ResolutionOptions::typing())?)
         };
 
         let inferred_error_return = matches!(

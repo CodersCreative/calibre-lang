@@ -265,27 +265,46 @@ impl From<MirDataType> for ParserInnerType {
             MirDataType::Struct {
                 identifier,
                 generic_types,
-            } if generic_types.is_empty() => ParserInnerType::Struct(
-                identifier
+            } => {
+                let ty = identifier
                     .fully_qualified_path
                     .name
                     .unwrap_or_default()
-                    .to_string(),
-            ),
-            MirDataType::Struct {
-                identifier,
-                generic_types,
-            } => ParserInnerType::StructWithGenerics {
-                identifier: identifier
-                    .fully_qualified_path
-                    .name
-                    .unwrap_or_default()
-                    .to_string(),
-                generic_types: generic_types
-                    .into_iter()
-                    .map(ParserDataType::from)
-                    .collect(),
-            },
+                    .to_string();
+
+                let ty = if generic_types.is_empty() {
+                    ParserInnerType::Struct(ty)
+                } else {
+                    ParserInnerType::StructWithGenerics {
+                        identifier: ty,
+                        generic_types: generic_types
+                            .into_iter()
+                            .map(ParserDataType::from)
+                            .collect(),
+                    }
+                };
+
+                let Some(parent) = identifier.fully_qualified_path.parent.as_deref() else {
+                    return ty;
+                };
+
+                let mut segments = Vec::new();
+                let mut current = Some(parent);
+
+                while let Some(path) = current {
+                    if let Some(segment) = path.name {
+                        segments.push(ParserDataType::from(ParserInnerType::Struct(
+                            segment.to_string(),
+                        )));
+                    }
+                    current = path.parent.as_deref();
+                }
+
+                segments.reverse();
+                segments.push(ParserDataType::from(ty));
+
+                ParserInnerType::Scope(segments)
+            }
         }
     }
 }
@@ -374,7 +393,7 @@ impl From<ParserInnerType> for MirDataType {
             }
             ParserInnerType::Scope(types) => types
                 .into_iter()
-                .next()
+                .next_back()
                 .map_or(MirDataType::Null, |t| t.into()),
             ParserInnerType::FfiType(x) => MirDataType::FfiType(x),
             ParserInnerType::InferredError => MirDataType::Dynamic,
@@ -1241,8 +1260,6 @@ impl MirDataType {
     }
 
     pub fn loose_eq_with_generics(&self, other: &Self, generics: &UstrSet) -> bool {
-        const USUAL_GENERICS: [&str; 3] = ["K", "V", "T"];
-
         let result = other.is_host()
             || other.is_dyn()
             || other.is_dyn_list()
@@ -1267,8 +1284,6 @@ impl MirDataType {
                 xn == yn
                     || xn.as_str().starts_with(&format!("{}_", yn.as_str()))
                     || yn.as_str().starts_with(&format!("{}_", xn.as_str()))
-                    || USUAL_GENERICS.contains(&xn.as_str())
-                    || USUAL_GENERICS.contains(&yn.as_str())
                     || generics.contains(&Ustr::from(xn.as_str()))
                     || generics.contains(&Ustr::from(yn.as_str()))
             }
@@ -1276,12 +1291,10 @@ impl MirDataType {
             (MirDataType::Mut(a), b) => a.loose_eq_with_generics(b, generics),
             (a, MirDataType::Mut(b)) => a.loose_eq_with_generics(b, generics),
             (MirDataType::Struct { identifier: x, .. }, _) => {
-                USUAL_GENERICS.contains(&x.name().as_str())
-                    || generics.contains(&Ustr::from(x.name().as_str()))
+                generics.contains(&Ustr::from(x.name().as_str()))
             }
             (_, MirDataType::Struct { identifier: x, .. }) => {
-                USUAL_GENERICS.contains(&x.name().as_str())
-                    || generics.contains(&Ustr::from(x.name().as_str()))
+                generics.contains(&Ustr::from(x.name().as_str()))
             }
             (MirDataType::List(a), MirDataType::List(b)) => a.loose_eq_with_generics(b, generics),
             (

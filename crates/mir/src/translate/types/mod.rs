@@ -5,7 +5,7 @@ use crate::{
     },
     environment::MiddleEnvironment,
     errors::MiddleErr,
-    scoping::ScopeId,
+    scoping::{FullyQualifiedPath, ScopeId},
     symbols::{
         TypeKey,
         resolve::{Key, ResolutionOptions},
@@ -30,6 +30,7 @@ use calibre_parser::{
     },
 };
 use rustc_hash::FxHashMap;
+use std::sync::Arc;
 use tracing::instrument;
 use ustr::{Ustr, UstrMap};
 pub mod errors;
@@ -370,7 +371,15 @@ impl GenericParamState {
                 let name = env
                     .resolve(scope, generic, ResolutionOptions::default().with_dollar())
                     .map(|k| k.unwrap_dollar())?;
-                Ok((name, env.get_new_type_key(scope, name)?))
+                Ok((
+                    name,
+                    TypeKey {
+                        fully_qualified_path: Arc::new(FullyQualifiedPath {
+                            name: Some(name),
+                            parent: None,
+                        }),
+                    },
+                ))
             })
             .collect::<Result<Vec<_>, MiddleErr>>()?;
 
@@ -597,7 +606,7 @@ impl MirLowering for AstImpl {
         let generic_params = &generic_state.params;
 
         let resolved = env
-            .resolve_data_type(scope, &self.target, ResolutionOptions::typing())?
+            .resolve_type_annotation(scope, &self.target, ResolutionOptions::typing())?
             .unwrap_all_muts()
             .clone();
 

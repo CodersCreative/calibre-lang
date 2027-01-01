@@ -100,26 +100,25 @@ impl FunctionParamDefault {
         header
             .parameters
             .iter()
-            .map(|param| FunctionParamDefault {
-                name: Ustr::from(&param.identifier.to_string()),
-                explicit_default: param
-                    .default
-                    .clone()
-                    .map(|node| {
-                        let span = node.span;
-                        Box::new(node.lower_or_empty(
-                            env,
-                            scope,
-                            span,
-                            param.data_type.as_ref().and_then(|x| {
-                                env.resolve_data_type(scope, x, ResolutionOptions::typing())
-                                    .ok()
-                            }),
-                        ))
-                    })
-                    .map(|x| *x),
-                implicit_none: param.default.is_none()
-                    && param.data_type.as_ref().is_some_and(|x| x.is_option()),
+            .map(|param| {
+                let param_ty = param.data_type.as_ref().and_then(|x| {
+                    env.resolve_type_annotation(scope, x, ResolutionOptions::typing())
+                        .ok()
+                });
+
+                FunctionParamDefault {
+                    name: Ustr::from(&param.identifier.to_string()),
+                    explicit_default: param
+                        .default
+                        .clone()
+                        .map(|node| {
+                            let span = node.span;
+                            Box::new(node.lower_or_empty(env, scope, span, param_ty.clone()))
+                        })
+                        .map(|x| *x),
+                    implicit_none: param.default.is_none()
+                        && param.data_type.as_ref().is_some_and(|x| x.is_option()),
+                }
             })
             .collect()
     }

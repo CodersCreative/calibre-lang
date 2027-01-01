@@ -195,7 +195,7 @@ impl MirLowering for FunctionHeader {
         }
 
         let return_type = env
-            .resolve_data_type(scope, &self.return_type, ResolutionOptions::typing())
+            .resolve_type_annotation(scope, &self.return_type, ResolutionOptions::typing())
             .ok()?;
 
         Some(MirDataType::Function {
@@ -205,7 +205,7 @@ impl MirLowering for FunctionHeader {
 
                 for param in &self.parameters {
                     let data_type = if let Some(x) = &param.data_type {
-                        env.resolve_data_type(scope, x, ResolutionOptions::typing())
+                        env.resolve_type_annotation(scope, x, ResolutionOptions::typing())
                             .ok()?
                     } else if let Some(node) = &param.default {
                         node.type_of(env, scope, span)?
@@ -243,11 +243,11 @@ impl MirLowering for AstExtern {
         let params = self
             .parameters
             .iter()
-            .map(|ty| env.resolve_data_type(scope, ty, ResolutionOptions::typing()))
+            .map(|ty| env.resolve_type_annotation(scope, ty, ResolutionOptions::typing()))
             .collect::<Result<Vec<_>, MiddleErr>>()?;
 
         let return_type =
-            env.resolve_data_type(scope, &self.return_type, ResolutionOptions::typing())?;
+            env.resolve_type_annotation(scope, &self.return_type, ResolutionOptions::typing())?;
 
         let fn_type = MirDataType::function(params.clone(), return_type.clone());
 
@@ -301,13 +301,13 @@ impl MirLowering for AstExtern {
     ) -> Option<MirDataType> {
         Some(MirDataType::NativeFunction {
             return_type: Box::new(
-                env.resolve_data_type(scope, &self.return_type, ResolutionOptions::typing())
+                env.resolve_type_annotation(scope, &self.return_type, ResolutionOptions::typing())
                     .ok()?,
             ),
             parameters: self
                 .parameters
                 .iter()
-                .map(|x| env.resolve_data_type(scope, x, ResolutionOptions::typing()))
+                .map(|x| env.resolve_type_annotation(scope, x, ResolutionOptions::typing()))
                 .collect::<Result<Vec<_>, MiddleErr>>()
                 .ok()?,
         })
@@ -366,7 +366,7 @@ impl MirLowering for AstFunction {
             let data_type = if let Some(x) = param.data_type
                 && !x.is_auto()
             {
-                env.resolve_data_type(new_scope, &x, ResolutionOptions::typing())?
+                env.resolve_type_annotation(new_scope, &x, ResolutionOptions::typing())?
             } else if let Some(MirDataType::Function { parameters, .. }) = &data_type
                 && let Some(x) = parameters.get(i).cloned()
             {

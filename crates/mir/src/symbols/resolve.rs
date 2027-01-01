@@ -720,36 +720,32 @@ impl MiddleEnvironment {
         })
     }
 
-    fn resolve_data_type_from_str(
-        &self,
-        scope: ScopeId,
-        name: &str,
-    ) -> Result<MirDataType, MiddleErr> {
-        let parser_ty =
-            ParserInnerType::from_str(name).unwrap_or(ParserInnerType::Struct(name.to_string()));
-
-        self.resolve_data_type(scope, &parser_ty, ResolutionOptions::typing())
-    }
-
     #[instrument(skip_all)]
-    pub fn resolve_to_data_type<'a>(
+    pub fn resolve_to_data_type<'a, 'b>(
         &'a mut self,
         scope: ScopeId,
-        ident: impl Into<IdentifierType<'a>>,
+        ident: impl Into<IdentifierType<'b>>,
     ) -> Result<MirDataType, MiddleErr> {
+        let from_str = |env: &Self, name: &str| {
+            let parser_ty =
+                ParserInnerType::from_str(name).unwrap_or(ParserInnerType::Struct(name.to_string()));
+
+            env.resolve_data_type(scope, &parser_ty, ResolutionOptions::typing())
+        };
+
         let ident = ident.into();
         trace!(ident = %ident, "Resolving identifier");
 
-        match ident {
-            IdentifierType::Ident(x) => self.resolve_data_type_from_str(scope, &x.to_string()),
-            IdentifierType::Ustr(x) => self.resolve_data_type_from_str(scope, x.as_str()),
+        let resolved = match ident {
+            IdentifierType::Ident(x) => from_str(self, &x.to_string())?,
+            IdentifierType::Ustr(x) => from_str(self, x.as_str())?,
             IdentifierType::Generic(PotentialGenericTypeIdentifier::Identifier(x))
             | IdentifierType::Dollar(x) => {
                 let resolved = self
                     .resolve(scope, x, ResolutionOptions::default().with_dollar())?
                     .unwrap_dollar();
 
-                self.resolve_data_type_from_str(scope, resolved.as_str())
+                from_str(self, resolved.as_str())?
             }
             IdentifierType::Generic(PotentialGenericTypeIdentifier::Generic {
                 identifier,
@@ -768,34 +764,197 @@ impl MiddleEnvironment {
                     )?
                     .unwrap_dollar();
 
-                if name_str == "ptr" && resolved_gens.len() == 1 {
-                    return Ok(MirDataType::Ptr(Box::new(
+                match name_str.as_str() {
+                    "ptr" if resolved_gens.len() == 1 => MirDataType::Ptr(Box::new(
                         resolved_gens
                             .into_iter()
                             .next()
                             .expect("Length already checked, unreachable"),
-                    )));
-                }
-
-                if name_str == "list" && resolved_gens.len() == 1 {
-                    return Ok(MirDataType::List(Box::new(
+                    )),
+                    "list" if resolved_gens.len() == 1 => MirDataType::List(Box::new(
                         resolved_gens
                             .into_iter()
                             .next()
                             .expect("Length already checked, unreachable"),
-                    )));
+                    )),
+                    _ => {
+                        let resolved = self
+                            .resolve(scope, name_str, ResolutionOptions::typing())?
+                            .unwrap_typing();
+
+                        MirDataType::Struct {
+                            identifier: resolved,
+                            generic_types: resolved_gens,
+                        }
+                    }
                 }
+            }
+        };
 
-                let resolved = self
-                    .resolve(scope, name_str, ResolutionOptions::typing())?
-                    .unwrap_typing();
+        self.monomorphize_annotation(scope, resolved)
+    }
 
-                Ok(MirDataType::Struct {
-                    identifier: resolved,
-                    generic_types: resolved_gens,
-                })
+    pub fn resolve_type_annotation(
+        &mut self,
+        scope: ScopeId,
+        data_type: &ParserDataType,
+        options: ResolutionOptions,
+    ) -> Result<MirDataType, MiddleErr> {
+        let resolved = self.resolve_data_type(scope, &data_type.data_type, options)?;
+        self.monomorphize_annotation(scope, resolved)
+    }
+
+    pub(crate) fn type_has_generic_param(&self, ty: &MirDataType) -> bool {
+        fn inner(env: &MiddleEnvironment, ty: &MirDataType) -> bool {
+            match ty {
+                MirDataType::Struct {
+                    identifier,
+                    generic_types,
+                } => {
+                    if generic_types.is_empty()
+                        && identifier.fully_qualified_path.parent.is_none()
+                        && identifier
+                            .fully_qualified_path
+                            .name
+                            .is_some_and(|n| env.scoping.all_time_generics.contains(&n))
+                    {
+                        return true;
+                    }
+                    
+                    generic_types.iter().any(|g| inner(env, g))
+                }
+                MirDataType::List(x)
+                | MirDataType::Ptr(x)
+                | MirDataType::Option(x)
+                | MirDataType::Mut(x) => inner(env, x),
+                MirDataType::Tuple(xs) => xs.iter().any(|x| inner(env, x)),
+                MirDataType::Result { ok, err } => inner(env, ok) || inner(env, err),
+                MirDataType::Array {
+                    element,
+                    dimensions,
+                } => {
+                    inner(env, element) || dimensions.iter().any(|d| inner(env, d))
+                }
+                MirDataType::Function {
+                    return_type,
+                    parameters,
+                }
+                | MirDataType::NativeFunction {
+                    return_type,
+                    parameters,
+                } => {
+                    inner(env, return_type)
+                        || parameters.iter().any(|p| inner(env, p))
+                }
+                _ => false,
             }
         }
+
+        inner(self, ty)
+    }
+
+    fn monomorphize_annotation(
+        &mut self,
+        scope: ScopeId,
+        ty: MirDataType,
+    ) -> Result<MirDataType, MiddleErr> {
+        let is_native = matches!(ty, MirDataType::NativeFunction { .. });
+
+        Ok(match ty {
+            MirDataType::Struct {
+                identifier,
+                generic_types,
+            } if !generic_types.is_empty() => {
+                let generic_types = generic_types
+                    .into_iter()
+                    .map(|g| self.monomorphize_annotation(scope, g))
+                    .collect::<Result<Vec<_>, _>>()?;
+
+                let candidate = MirDataType::Struct {
+                    identifier: identifier.clone(),
+                    generic_types: generic_types.clone(),
+                };
+
+                if candidate.is_gen() || self.type_has_generic_param(&candidate) {
+                    return Ok(candidate);
+                }
+
+                let base = MirDataType::Struct {
+                    identifier,
+                    generic_types: Vec::new(),
+                };
+
+                let matches_template = self
+                    .monomorphizer
+                    .generic_type_templates
+                    .get(&base)
+                    .is_some_and(|t| t.generic_params.len() == generic_types.len());
+
+                if matches_template {
+                    self.monomorphize_type(scope, base, generic_types)?
+                } else {
+                    candidate
+                }
+            }
+            MirDataType::List(x) => {
+                MirDataType::List(Box::new(self.monomorphize_annotation(scope, *x)?))
+            }
+            MirDataType::Ptr(x) => {
+                MirDataType::Ptr(Box::new(self.monomorphize_annotation(scope, *x)?))
+            }
+            MirDataType::Option(x) => {
+                MirDataType::Option(Box::new(self.monomorphize_annotation(scope, *x)?))
+            }
+            MirDataType::Mut(x) => {
+                MirDataType::Mut(Box::new(self.monomorphize_annotation(scope, *x)?))
+            }
+            MirDataType::Tuple(xs) => MirDataType::Tuple(
+                xs.into_iter()
+                    .map(|x| self.monomorphize_annotation(scope, x))
+                    .collect::<Result<_, _>>()?,
+            ),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => MirDataType::Array {
+                element: Box::new(self.monomorphize_annotation(scope, *element)?),
+                dimensions: dimensions
+                    .into_iter()
+                    .map(|d| self.monomorphize_annotation(scope, d))
+                    .collect::<Result<_, _>>()?,
+            },
+            MirDataType::Result { ok, err } => MirDataType::Result {
+                ok: Box::new(self.monomorphize_annotation(scope, *ok)?),
+                err: Box::new(self.monomorphize_annotation(scope, *err)?),
+            },
+            MirDataType::Function {
+                return_type,
+                parameters,
+            }
+            | MirDataType::NativeFunction {
+                return_type,
+                parameters,
+            } => {
+                let return_type = Box::new(self.monomorphize_annotation(scope, *return_type)?);
+                let parameters = parameters
+                    .into_iter()
+                    .map(|p| self.monomorphize_annotation(scope, p))
+                    .collect::<Result<_, _>>()?;
+
+                if is_native {
+                    MirDataType::NativeFunction {
+                        return_type,
+                        parameters,
+                    }
+                } else {
+                    MirDataType::Function {
+                        return_type,
+                        parameters,
+                    }
+                }
+            }
+            other => other,
+        })
     }
 
     #[instrument(skip_all)]
@@ -1029,9 +1188,16 @@ impl MiddleEnvironment {
                 }
 
                 let path = self.module_path_segments(prefix)?;
-                let module_scope = self.resolve_module_scope(scope, &path)?;
 
-                self.resolve_data_type(module_scope, &last.data_type, options)?
+                match self.resolve_module_scope(scope, &path) {
+                    Ok(module_scope) => {
+                        self.resolve_data_type(module_scope, &last.data_type, options)?
+                    }
+                    Err(MiddleErr::ScopeNotImported(_)) => {
+                        self.resolve_data_type(scope, &last.data_type, options)?
+                    }
+                    Err(err) => return Err(err),
+                }
             }
             ParserInnerType::DollarIdentifier(x) => {
                 if let Some(node) = self.scoping.resolve_macro_arg(scope, &Ustr::from(x)) {
