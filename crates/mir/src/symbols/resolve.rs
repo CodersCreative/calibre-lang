@@ -327,17 +327,22 @@ impl MiddleEnvironment {
         let out = match generic_base.unwrap_all_muts() {
             ty @ (MirDataType::Struct { .. } | MirDataType::Template(_)) => match ty.get_struct() {
                 Some((identifier, generic_types)) => {
-                    if identifier.name() == "gen" && member == "next" {
-                        let return_type = MirDataType::Option(Box::new(
-                            generic_types
-                                .first()
-                                .map(MirDataType::from)
-                                .unwrap_or(MirDataType::Dynamic),
-                        ));
-                        return Some(MirDataType::Function {
-                            return_type: Box::new(return_type),
-                            parameters: Vec::new(),
-                        });
+                    if identifier.name() == "gen" {
+                        let element = generic_types
+                            .first()
+                            .map(MirDataType::from)
+                            .unwrap_or(MirDataType::Dynamic);
+
+                        if member == "next" {
+                            return Some(MirDataType::Function {
+                                return_type: Box::new(MirDataType::Option(Box::new(element))),
+                                parameters: Vec::new(),
+                            });
+                        }
+
+                        if member == "gen_next" {
+                            return Some(MirDataType::Option(Box::new(element)));
+                        }
                     }
 
                     let args: Vec<MirDataType> =

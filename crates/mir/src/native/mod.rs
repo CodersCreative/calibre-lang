@@ -225,6 +225,7 @@ impl MiddleEnvironment {
 
         add("option", true);
         add("result", true);
+        add("list", true);
         add("str", true);
         add("time", true);
         add("math", true);
@@ -236,7 +237,6 @@ impl MiddleEnvironment {
         add("random", false);
         add("fs", false);
         add("generators", true);
-        add("list", true);
         add("array", true);
         add("collections", true);
         add("env", false);

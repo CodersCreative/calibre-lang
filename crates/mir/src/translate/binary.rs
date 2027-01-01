@@ -133,7 +133,7 @@ impl MirLowering for AstBinary {
                     || left_type.loose_eq(&MirDataType::Char)
                     || right_type.loose_eq(&MirDataType::Char);
 
-                if is_string_concat && !left_type.loose_eq(&right_type) {
+                if is_string_concat && !env.loose_eq(&left_type, &right_type) {
                     left_type = MirDataType::Str;
                     right_type = MirDataType::Str;
 

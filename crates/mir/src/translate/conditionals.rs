@@ -157,6 +157,10 @@ impl TypeNarrowing {
                     let target_type =
                         env.resolve_data_type(scope, data_type, ResolutionOptions::typing())?;
 
+                    if target_type.is_host() {
+                        return Ok(());
+                    }
+
                     if let Some(variable) = env.symbols.variables.get_mut(&key)
                         && !negated
                     {

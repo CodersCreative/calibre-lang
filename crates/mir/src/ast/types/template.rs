@@ -519,17 +519,6 @@ impl TemplateType {
             return true;
         }
 
-        if let Self::Struct {
-            identifier,
-            generic_types,
-        } = other
-            && generic_types.is_empty()
-            && let Some(name) = identifier.fully_qualified_path.name
-            && generic_params.contains(&name.as_str())
-        {
-            return true;
-        }
-
         match (self, other) {
             (Self::Never, _) | (_, Self::Never) => true,
             (
