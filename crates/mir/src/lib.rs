@@ -1,8 +1,32 @@
+use std::fmt::Display;
+
 use ast::{MiddleNode, MiddleNodeType};
 use rustc_hash::FxHashMap;
 use ustr::UstrMap;
 
 use crate::symbols::{TypeKey, VariableKey, resolve::Key};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MirBackend {
+    #[default]
+    Interpreter,
+    Jit,
+    Aot,
+}
+
+impl Display for MirBackend {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}",
+            match self {
+                Self::Interpreter => "interpreter",
+                Self::Jit => "jit",
+                Self::Aot => "aot",
+            }
+        )
+    }
+}
 
 pub mod ast;
 pub mod context;

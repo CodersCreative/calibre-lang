@@ -1,31 +1,32 @@
-const fib :=
-	fn(n : int) -> int? => {
-		// A function declared inside another function does not pollute the outer namespace.
-		const actual_fib := fn(n : int) -> int =>
-			return n if n < 2 else actual_fib(n - 1) + actual_fib(n - 2);
+import * from std::net::tcp;
+import * from std::net::http;
+import * from std::time;
+import Context from std::context;
 
-		return actual_fib(n) if? n >= 0;
-	};
+const hello :=
+	fn(
+		ctx : Context,
+		req : HttpRequest
+	) -> HttpError!HttpResponse => return ok(HttpResponse.new(HttpStatus.OK, "Goodbye, World!").with_content_type(
+		MimeType.Text
+	));
 
 const main := fn => {
-	print("Fib(-1)\t=\t", fib(-1));
-	print("Fib(0)\t=\t", fib(0));
-	print("Fib(1)\t=\t", fib(1));
-	print("Fib(2)\t=\t", fib(2));
-	print("Fib(3)\t=\t", fib(3));
-	print("Fib(4)\t=\t", fib(4));
-	print("Fib(5)\t=\t", fib(5));
-	print("Fib(10)\t=\t", fib(10));
-};
+	let ctx := Context.default();
 
-test "fib" => {
-	assert((try!! fib(0)) = 0);
-	assert((try!! fib(1)) = 1);
-	assert((try!! fib(2)) = 1);
-	assert((try!! fib(3)) = 2);
-	assert((try!! fib(4)) = 3);
-	assert((try!! fib(5)) = 5);
-	assert((try!! fib(10)) = 55);
-};
+	let router := Router.default().get("/", hello);
 
-test "invalid argument" => assert(fib(-1) = none);
+	let listener := try Tcp.listen("127.0.0.1", 8080) : e => panic(e);
+
+	let task := spawn => try Http.serve_router(
+		ctx,
+		listener,
+		router,
+		ServeOptions.default()
+	) : e => panic(e);
+
+	print("listening on http://localhost:8080/");
+	print("try `curl -k http://localhost:8080/`");
+
+	task.wait();
+};

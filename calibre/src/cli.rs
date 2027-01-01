@@ -1,3 +1,4 @@
+use calibre_mir::MirBackend;
 use clap::{Args as ClapArgs, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
@@ -47,6 +48,16 @@ pub enum Backend {
     Interpreter,
     Jit,
     Aot,
+}
+
+impl From<Backend> for MirBackend {
+    fn from(value: Backend) -> Self {
+        match value {
+            Backend::Interpreter => MirBackend::Interpreter,
+            Backend::Jit => MirBackend::Jit,
+            Backend::Aot => MirBackend::Aot,
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, Parser, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]

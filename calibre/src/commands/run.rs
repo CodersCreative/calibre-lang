@@ -10,7 +10,7 @@ use calibre_bytecode::VMRegistry;
 use calibre_frontend::config::ProjectContext;
 use calibre_frontend::paths::resolve_run_targets;
 use calibre_lir::VariableKey;
-use calibre_mir::tags::context::PackageMetadata;
+use calibre_mir::{MirBackend, tags::context::PackageMetadata};
 use calibre_vm::{VM, config::VMConfig, value::RuntimeValue};
 use derive_builder::Builder;
 use smol::fs;
@@ -254,6 +254,8 @@ impl RunSource {
         }
 
         engine = engine.with_type_check(self.type_check);
+
+        engine = engine.with_backend(MirBackend::from(self.backend.clone()));
 
         let artifacts = CalibreArtifacts::compile_and_output_errors(
             &engine,

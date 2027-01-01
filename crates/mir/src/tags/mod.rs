@@ -116,23 +116,17 @@ impl MiddleEnvironment {
             },
         );
 
-        // TODO Make sure this can handle other backends like:
-        // jit and aot
         let backend_handler: TagHandlerFn = Arc::new(Mutex::new(
             |env: &mut MiddleEnvironment,
              scope: ScopeId,
              node: AstNode,
              data_type: Option<MirDataType>,
              args: Vec<AstNode>| {
-                #[cfg(not(target_arch = "wasm32"))]
-                let backend = "interpreter-native";
-                #[cfg(target_arch = "wasm32")]
-                let backend = "interpreter-wasm";
                 let mut build = false;
 
                 for arg in args {
                     if let AstNodeType::StringLiteral(val) = arg.node_type
-                        && val.value.text == backend
+                        && env.backend.to_string() == val.value.text
                     {
                         build = true;
                         break;
@@ -155,9 +149,7 @@ impl MiddleEnvironment {
             },
         );
 
-        // Make sure this can handle triples and some nice shorthands like:
-        // android, linux, macos, windows and unix
-        // lastly make sure it takes into account the actual triple we're building to like if we're using aot compilation
+        // TODO Make sure it takes into account the actual triple we're building to like if we're using aot compilation
         let os_handler: TagHandlerFn = Arc::new(Mutex::new(
             |env: &mut MiddleEnvironment,
              scope: ScopeId,
@@ -165,11 +157,26 @@ impl MiddleEnvironment {
              data_type: Option<MirDataType>,
              args: Vec<AstNode>| {
                 let os = std::env::consts::OS;
+                let family = std::env::consts::FAMILY;
+                let mut targets = vec![os, family];
+
+                if os == "macos" {
+                    targets.push("darwin");
+                }
+
+                if family == "unix" {
+                    targets.push("unix");
+                }
+
                 let mut build = false;
 
                 for arg in args {
                     if let AstNodeType::StringLiteral(val) = arg.node_type
-                        && val.value.text == os
+                        && targets.iter().any(|target| {
+                            val.value.text == *target
+                                || (val.value.text.contains('-')
+                                    && val.value.text.contains(*target))
+                        })
                     {
                         build = true;
                         break;

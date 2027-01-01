@@ -513,22 +513,15 @@ impl CalibreStandalone for CalibreEngine {
                 self.no_std,
                 self.type_check,
             )
-        } else if let Some(metadata) = &self.package_metadata {
-            MiddleEnvironment::new_and_evaluate_with_package(
-                ast.clone(),
-                path.clone(),
-                Some(metadata.clone()),
-                included,
-                self.no_std,
-                self.type_check,
-            )
         } else {
-            MiddleEnvironment::new_and_evaluate(
+            MiddleEnvironment::new_and_evaluate_with_backend(
                 ast.clone(),
                 path.clone(),
+                self.package_metadata.clone(),
                 included,
                 self.no_std,
                 self.type_check,
+                self.backend,
             )
         };
 

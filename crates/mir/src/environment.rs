@@ -1,3 +1,4 @@
+use crate::MirBackend;
 use crate::MirRenamable;
 use crate::MirRenameState;
 use crate::ast::types::{MirDataType, TemplateType};
@@ -41,6 +42,7 @@ pub struct MiddleEnvironment {
     pub testing: Testing,
     pub monomorphizer: Monomorphizer,
     pub function_stack: Vec<InferredErrorFrame>,
+    pub backend: MirBackend,
     build_script_mode: bool,
 }
 
@@ -301,6 +303,29 @@ impl MiddleEnvironment {
             no_std,
             type_check,
             false,
+            MirBackend::Interpreter,
+        )
+    }
+
+    #[instrument(skip_all, fields(path = ?path, no_std = no_std))]
+    pub fn new_and_evaluate_with_backend(
+        node: AstNode,
+        path: PathBuf,
+        package_metadata: Option<PackageMetadata>,
+        included: Vec<Manifest>,
+        no_std: bool,
+        type_check: bool,
+        backend: MirBackend,
+    ) -> (Self, ScopeId, MiddleNode) {
+        Self::new_and_evaluate_with_package_mode(
+            node,
+            path,
+            package_metadata,
+            included,
+            no_std,
+            type_check,
+            false,
+            backend,
         )
     }
 
@@ -313,11 +338,19 @@ impl MiddleEnvironment {
         type_check: bool,
     ) -> (Self, ScopeId, MiddleNode) {
         Self::new_and_evaluate_with_package_mode(
-            node, path, None, included, no_std, type_check, true,
+            node,
+            path,
+            None,
+            included,
+            no_std,
+            type_check,
+            true,
+            MirBackend::Interpreter,
         )
     }
 
     #[instrument(skip_all, fields(path = ?path, no_std = no_std))]
+    #[allow(clippy::too_many_arguments)]
     fn new_and_evaluate_with_package_mode(
         mut node: AstNode,
         path: PathBuf,
@@ -326,6 +359,7 @@ impl MiddleEnvironment {
         no_std: bool,
         type_check: bool,
         build_script_mode: bool,
+        backend: MirBackend,
     ) -> (Self, ScopeId, MiddleNode) {
         debug!("creating MIR environment with package metadata");
         let mut env = Self {
@@ -335,6 +369,7 @@ impl MiddleEnvironment {
                 ..Default::default()
             },
             build_script_mode,
+            backend,
             ..Default::default()
         };
 

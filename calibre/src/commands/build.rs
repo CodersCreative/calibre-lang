@@ -9,7 +9,7 @@ use calibre::building::build_script::BuildScriptManager;
 use calibre::{CalibreArtifacts, PackagedProgramBlob};
 use calibre_frontend::config::ProjectContext;
 use calibre_frontend::paths::resolve_run_targets;
-use calibre_mir::tags::context::PackageMetadata;
+use calibre_mir::{MirBackend, tags::context::PackageMetadata};
 use calibre_vm::config::VMConfig;
 use derive_builder::Builder;
 use serde_json::Value as JsonValue;
@@ -192,6 +192,7 @@ impl BuildSource {
         }
 
         engine = engine.with_type_check(self.type_check);
+        engine = engine.with_backend(MirBackend::Aot);
 
         let artifacts = CalibreArtifacts::compile_and_output_errors(
             &engine,

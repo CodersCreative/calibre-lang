@@ -3,8 +3,8 @@ use building::embedded::NativeBinding;
 use calibre_frontend::config::ProjectContext;
 use calibre_lir::{VariableKey, environment::LirRegistry};
 use calibre_mir::{
-    ast::MiddleNode, errors::MiddleErr, manifest::Manifest, tags::context::PackageMetadata,
-    testing::Testing,
+    MirBackend, ast::MiddleNode, errors::MiddleErr, manifest::Manifest,
+    tags::context::PackageMetadata, testing::Testing,
 };
 use calibre_parser::{ParserError, ast::nodes::AstNode};
 use calibre_vm::{VM, config::VMConfig, error::RuntimeError, value::RuntimeValue};
@@ -247,6 +247,7 @@ pub struct CalibreEngine {
     suppress_output: bool,
     input_buffer: Vec<String>,
     type_check: bool,
+    backend: MirBackend,
     included: Vec<PackagedProgramBlob>,
     build_script_bindings: Vec<JsonValue>,
     build_script_mode: bool,
@@ -267,6 +268,7 @@ impl Default for CalibreEngine {
             suppress_output: false,
             input_buffer: Vec::new(),
             type_check: true,
+            backend: MirBackend::Interpreter,
             included: Vec::new(),
             build_script_bindings: Vec::new(),
             build_script_mode: false,
@@ -327,6 +329,11 @@ impl CalibreEngine {
 
     pub fn with_type_check(mut self, type_check: bool) -> Self {
         self.type_check = type_check;
+        self
+    }
+
+    pub fn with_backend(mut self, backend: MirBackend) -> Self {
+        self.backend = backend;
         self
     }
 
