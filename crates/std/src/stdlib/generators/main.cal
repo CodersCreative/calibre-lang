@@ -191,7 +191,8 @@ impl<T> gen:<T> {
 	const step_by := fn(mut self : Self, step : int) -> gen:<T> => {
 		let mut i := 0;
 
-		// TODO Account for step < 1
+		if step < 1 => return;
+
 		for => {
 			let v : T? = self.next();
 			if let .Some : let value <- v => {

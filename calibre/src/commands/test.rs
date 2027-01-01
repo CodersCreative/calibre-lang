@@ -53,12 +53,14 @@ impl<'a> Testing<'a> {
             return Ok(());
         }
 
-        println!("running {} tests", cases.len());
+        let cases_count = cases.len();
+        println!("running {} tests", cases_count);
+
         let mut failures = Vec::new();
         let mut passed = 0usize;
         let mut ignored = 0usize;
 
-        for (path, registry, mappings, test) in cases {
+        for (index, (path, registry, mappings, test)) in cases.into_iter().enumerate() {
             let label = format!("\"{}\" ({})", test.name, path);
 
             if test.skip || test.todo {
@@ -73,26 +75,47 @@ impl<'a> Testing<'a> {
             }
 
             let mut test_vm_config = vm_config.clone();
-            let profile_output_path =
-                if self.profiling {
-                    // TODO Make it so that it wont override if theres multiple tests
-                    let safe_name = test
-                        .name
-                        .chars()
-                        .map(|c| {
-                            if c.is_alphanumeric() || c == '_' {
-                                c
-                            } else {
-                                '_'
-                            }
-                        })
-                        .collect::<String>();
-                    Some(self.profiling_output.clone().unwrap_or_else(|| {
-                        PathBuf::from(format!("calibre_test_{}.folded", safe_name))
-                    }))
-                } else {
-                    None
+            let profile_output_path = if self.profiling {
+                let safe_name = test
+                    .name
+                    .chars()
+                    .map(|c| {
+                        if c.is_alphanumeric() || c == '_' {
+                            c
+                        } else {
+                            '_'
+                        }
+                    })
+                    .collect::<String>();
+
+                let path = match &self.profiling_output {
+                    Some(base) if cases_count > 1 => {
+                        let mut file_name = base
+                            .file_name()
+                            .map(|name| name.to_string_lossy().to_string())
+                            .unwrap_or_else(|| format!("calibre_test_{}.folded", safe_name));
+
+                        if let Some(dot) = file_name.rfind('.') {
+                            file_name.insert_str(dot, &format!("_{}", index));
+                        } else {
+                            file_name.push_str(&format!("_{}", index));
+                        }
+
+                        let mut path = base.clone();
+                        path.set_file_name(file_name);
+                        path
+                    }
+                    Some(base) => base.clone(),
+                    _ if cases_count > 1 => {
+                        PathBuf::from(format!("calibre_test_{}_{}.folded", safe_name, index))
+                    }
+                    _ => PathBuf::from(format!("calibre_test_{}.folded", safe_name)),
                 };
+
+                Some(path)
+            } else {
+                None
+            };
 
             if let Some(ref path) = profile_output_path {
                 test_vm_config.profiling_output = Some(path.clone());

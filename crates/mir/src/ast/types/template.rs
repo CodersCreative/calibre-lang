@@ -667,55 +667,74 @@ impl TemplateType {
         generic_params: &[Ustr],
         subst: &mut FxHashMap<String, MirDataType>,
     ) -> Result<(), String> {
+        if matches!(self, Self::Dynamic) || matches!(concrete, Self::Dynamic) {
+            return Ok(());
+        }
+
+        let mismatch = |found: &Self| {
+            format!(
+                "type mismatch: expected {}, found {}",
+                MirDataType::from(self),
+                MirDataType::from(found)
+            )
+        };
+
         match self {
             Self::Struct {
                 identifier,
                 generic_types,
             } => {
-                if generic_types.is_empty() {
-                    let name = identifier.fully_qualified_path.name.unwrap_or_default();
+                let name = identifier.fully_qualified_path.name.unwrap_or_default();
 
-                    if generic_params.contains(&name) {
-                        if matches!(concrete, Self::Dynamic) {
-                            return Ok(());
+                if generic_types.is_empty() && generic_params.contains(&name) {
+                    let value = MirDataType::from(concrete);
+                    if let Some(existing) = subst.get(name.as_str()) {
+                        if existing != &value {
+                            return Err(format!(
+                                "Type parameter {} has conflicting types: {} and {}",
+                                name, existing, value
+                            ));
                         }
-
-                        let value = MirDataType::from(concrete);
-                        if let Some(existing) = subst.get(name.as_str()) {
-                            if existing != &value {
-                                return Err(format!(
-                                    "Type parameter {} has conflicting types: {} and {}",
-                                    name, existing, value
-                                ));
-                            }
-                        } else {
-                            subst.insert(name.to_string(), value);
-                        }
-                        return Ok(());
+                    } else {
+                        subst.insert(name.to_string(), value);
                     }
+                    return Ok(());
                 }
 
-                if let Self::Struct {
+                let Self::Struct {
                     identifier: concrete_id,
                     generic_types: concrete_gens,
                 } = concrete
-                    && identifier.fully_qualified_path.name == concrete_id.fully_qualified_path.name
-                {
-                    for (g1, g2) in generic_types.iter().zip(concrete_gens.iter()) {
-                        g1.unify(g2, generic_params, subst)?;
-                    }
+                else {
+                    return Err(mismatch(concrete));
+                };
+
+                if identifier != concrete_id || generic_types.len() != concrete_gens.len() {
+                    return Err(mismatch(concrete));
+                }
+
+                for (g1, g2) in generic_types.iter().zip(concrete_gens.iter()) {
+                    g1.unify(g2, generic_params, subst)?;
                 }
             }
             Self::List(inner) => {
-                if let Self::List(concrete_inner) = concrete {
-                    inner.unify(concrete_inner, generic_params, subst)?;
-                }
+                let Self::List(concrete_inner) = concrete else {
+                    return Err(mismatch(concrete));
+                };
+
+                inner.unify(concrete_inner, generic_params, subst)?;
             }
             Self::Tuple(items) => {
-                if let Self::Tuple(concrete_items) = concrete {
-                    for (i1, i2) in items.iter().zip(concrete_items.iter()) {
-                        i1.unify(i2, generic_params, subst)?;
-                    }
+                let Self::Tuple(concrete_items) = concrete else {
+                    return Err(mismatch(concrete));
+                };
+
+                if items.len() != concrete_items.len() {
+                    return Err(mismatch(concrete));
+                }
+
+                for (i1, i2) in items.iter().zip(concrete_items.iter()) {
+                    i1.unify(i2, generic_params, subst)?;
                 }
             }
             Self::Function {
@@ -726,55 +745,73 @@ impl TemplateType {
                 return_type,
                 parameters,
             } => {
-                if let Self::Function {
-                    return_type: concrete_ret,
-                    parameters: concrete_params,
-                }
-                | Self::NativeFunction {
-                    return_type: concrete_ret,
-                    parameters: concrete_params,
-                } = concrete
-                {
-                    return_type.unify(concrete_ret, generic_params, subst)?;
-                    for (p1, p2) in parameters.iter().zip(concrete_params.iter()) {
-                        p1.unify(p2, generic_params, subst)?;
+                let (concrete_ret, concrete_params) = match concrete {
+                    Self::Function {
+                        return_type: concrete_ret,
+                        parameters: concrete_params,
                     }
+                    | Self::NativeFunction {
+                        return_type: concrete_ret,
+                        parameters: concrete_params,
+                    } => (concrete_ret, concrete_params),
+                    _ => return Err(mismatch(concrete)),
+                };
+
+                if parameters.len() != concrete_params.len() {
+                    return Err(mismatch(concrete));
+                }
+
+                return_type.unify(concrete_ret, generic_params, subst)?;
+
+                for (p1, p2) in parameters.iter().zip(concrete_params.iter()) {
+                    p1.unify(p2, generic_params, subst)?;
                 }
             }
             Self::Option(inner) => {
-                if let Self::Option(concrete_inner) = concrete {
-                    inner.unify(concrete_inner, generic_params, subst)?;
-                }
+                let Self::Option(concrete_inner) = concrete else {
+                    return Err(mismatch(concrete));
+                };
+                inner.unify(concrete_inner, generic_params, subst)?;
             }
             Self::Result { ok, err } => {
-                if let Self::Result {
+                let Self::Result {
                     ok: concrete_ok,
                     err: concrete_err,
                 } = concrete
-                {
-                    ok.unify(concrete_ok, generic_params, subst)?;
-                    err.unify(concrete_err, generic_params, subst)?;
-                }
+                else {
+                    return Err(mismatch(concrete));
+                };
+
+                ok.unify(concrete_ok, generic_params, subst)?;
+                err.unify(concrete_err, generic_params, subst)?;
             }
             Self::Mut(inner) => {
-                if let Self::Mut(concrete_inner) = concrete {
-                    inner.unify(concrete_inner, generic_params, subst)?;
-                }
+                let Self::Mut(concrete_inner) = concrete else {
+                    return Err(mismatch(concrete));
+                };
+
+                inner.unify(concrete_inner, generic_params, subst)?;
             }
             Self::Array {
                 element,
                 dimensions,
             } => {
-                if let Self::Array {
+                let Self::Array {
                     element: concrete_element,
                     dimensions: concrete_dimensions,
                 } = concrete
-                {
-                    element.unify(concrete_element, generic_params, subst)?;
+                else {
+                    return Err(mismatch(concrete));
+                };
 
-                    for (d1, d2) in dimensions.iter().zip(concrete_dimensions.iter()) {
-                        d1.unify(d2, generic_params, subst)?;
-                    }
+                element.unify(concrete_element, generic_params, subst)?;
+
+                if dimensions.len() != concrete_dimensions.len() {
+                    return Err(mismatch(concrete));
+                }
+
+                for (d1, d2) in dimensions.iter().zip(concrete_dimensions.iter()) {
+                    d1.unify(d2, generic_params, subst)?;
                 }
             }
             Self::ConstInt(a) => {
@@ -787,13 +824,15 @@ impl TemplateType {
                 }
             }
             Self::Ptr(inner) => {
-                if let Self::Ptr(concrete_inner) = concrete {
-                    inner.unify(concrete_inner, generic_params, subst)?;
-                }
+                let Self::Ptr(concrete_inner) = concrete else {
+                    return Err(mismatch(concrete));
+                };
+
+                inner.unify(concrete_inner, generic_params, subst)?;
             }
             _ => {
                 if self != concrete {
-                    // TODO Handle types not matching
+                    return Err(mismatch(concrete));
                 }
             }
         }

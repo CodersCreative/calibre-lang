@@ -343,8 +343,11 @@ impl AlphaRenamable for ParserInnerType {
                 }
             }
             ParserInnerType::Mut(x) => x.rename(state),
-            // TODO Implement
-            ParserInnerType::Scope(_) => {}
+            ParserInnerType::Scope(x) => {
+                if let Some((last, _)) = x.split_last_mut() {
+                    last.rename(state);
+                }
+            }
         }
     }
 }

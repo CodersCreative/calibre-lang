@@ -54,7 +54,9 @@ impl<'a> Benchmarks<'a> {
             return Ok(());
         }
 
-        println!("running {} benchmarks", benches.len());
+        let bench_count = benches.len();
+
+        println!("running {} benchmarks", bench_count);
         println!(
             "benchmark settings: warmup={} min_runs={} max_runs={} time_limit={}ms",
             self.warmup, self.min_runs, self.max_runs, self.time_limit_ms
@@ -65,7 +67,7 @@ impl<'a> Benchmarks<'a> {
         let mut failed = Vec::new();
         let mut ignored = Vec::new();
 
-        for (path, registry, mappings, test) in benches {
+        for (index, (path, registry, mappings, test)) in benches.into_iter().enumerate() {
             if test.skip || test.todo {
                 let reason = test.skip_reason.as_ref().or(test.todo_reason.as_ref());
                 if let Some(reason) = reason {
@@ -82,7 +84,6 @@ impl<'a> Benchmarks<'a> {
 
             let mut bench_vm_config = vm_config.clone();
             let profile_output_path = if self.profiling {
-                // TODO Make it so that it wont override if theres multiple benches
                 let safe_name = test
                     .name
                     .chars()
@@ -95,9 +96,31 @@ impl<'a> Benchmarks<'a> {
                     })
                     .collect::<String>();
 
-                Some(self.profiling_output.clone().unwrap_or_else(|| {
-                    PathBuf::from(format!("calibre_bench_{}.folded", safe_name))
-                }))
+                let path = match &self.profiling_output {
+                    Some(base) if bench_count > 1 => {
+                        let mut file_name = base
+                            .file_name()
+                            .map(|name| name.to_string_lossy().to_string())
+                            .unwrap_or_else(|| format!("calibre_bench_{}.folded", safe_name));
+
+                        if let Some(dot) = file_name.rfind('.') {
+                            file_name.insert_str(dot, &format!("_{}", index));
+                        } else {
+                            file_name.push_str(&format!("_{}", index));
+                        }
+
+                        let mut path = base.clone();
+                        path.set_file_name(file_name);
+                        path
+                    }
+                    Some(base) => base.clone(),
+                    _ if bench_count > 1 => {
+                        PathBuf::from(format!("calibre_bench_{}_{}.folded", safe_name, index))
+                    }
+                    _ => PathBuf::from(format!("calibre_bench_{}.folded", safe_name)),
+                };
+
+                Some(path)
             } else {
                 None
             };
