@@ -85,10 +85,6 @@ impl Typing {
                     }
                 }
             }
-
-            if best.is_some() {
-                return best.map(|(_, m)| m);
-            }
         }
 
         best.map(|(_, m)| m)
@@ -119,9 +115,6 @@ impl Typing {
                         best = Some((score, m, bindings.clone()));
                     }
                 }
-            }
-            if let Some((_, m, b)) = best {
-                return Some((m, b));
             }
         }
 

@@ -475,39 +475,29 @@ fn task_type(
     scope: ScopeId,
     elem_ty: MirDataType,
 ) -> Option<MirDataType> {
-    fn generic_task_type(
-        env: &mut MiddleEnvironment,
-        scope: ScopeId,
-        generic: MirDataType,
-    ) -> Option<MirDataType> {
-        Some(MirDataType::Struct {
-            identifier: env
-                .resolve(scope, &"Task", ResolutionOptions::typing())
-                .ok()?
-                .unwrap_typing(),
-            generic_types: vec![generic],
-        })
-    }
+    let task_key = env
+        .resolve(scope, &"Task", ResolutionOptions::typing())
+        .ok()?
+        .unwrap_typing();
 
-    if elem_ty.contains_active_generic_parameter(&env.scoping) {
-        return generic_task_type(env, scope, elem_ty);
-    }
-
-    let template = generic_task_type(env, scope, MirDataType::Null)?;
-    let MirDataType::Struct { identifier, .. } = template else {
-        return None;
+    let generic_task_type = |ty: MirDataType| MirDataType::Struct {
+        identifier: task_key.clone(),
+        generic_types: vec![ty],
     };
 
-    let mono = env.monomorphize_type(
-        scope,
-        MirDataType::Struct {
-            identifier,
-            generic_types: Vec::new(),
-        },
-        vec![elem_ty.clone()],
-    );
+    if elem_ty.contains_generic(&env.scoping) {
+        return Some(generic_task_type(elem_ty));
+    }
 
-    mono.ok().or_else(|| generic_task_type(env, scope, elem_ty))
+    let template = MirDataType::Struct {
+        identifier: task_key.clone(),
+        generic_types: Vec::new(),
+    };
+
+    match env.monomorphize_type(scope, template, vec![elem_ty.clone()]) {
+        Ok(ty) => Some(ty),
+        Err(_) => Some(generic_task_type(elem_ty)),
+    }
 }
 
 impl MirLowering for AstSpawn {
@@ -658,7 +648,7 @@ impl MirLowering for AstSpawn {
                 .resolve(scope, &"Task", ResolutionOptions::typing())?
                 .unwrap_typing();
 
-            let identifier = if elem_ty.contains_active_generic_parameter(&env.scoping) {
+            let identifier = if elem_ty.contains_generic(&env.scoping) {
                 task_key
             } else {
                 let template = MirDataType::Struct {

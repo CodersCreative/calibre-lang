@@ -1213,7 +1213,7 @@ impl MirDataType {
         matches!(self.key(), Self::Struct { identifier, .. } if identifier.name() == "gen")
     }
 
-    pub fn contains_active_generic_parameter(&self, scoping: &Scoping) -> bool {
+    pub fn contains_generic(&self, scoping: &Scoping) -> bool {
         match self {
             MirDataType::Struct {
                 identifier,
@@ -1225,21 +1225,26 @@ impl MirDataType {
                     .is_some_and(|name| scoping.is_generic_param(&name))
                     || generic_types
                         .iter()
-                        .any(|data_type| data_type.contains_active_generic_parameter(scoping))
+                        .any(|data_type| data_type.contains_generic(scoping))
             }
             MirDataType::Tuple(items) => items
                 .iter()
-                .any(|data_type| data_type.contains_active_generic_parameter(scoping)),
+                .any(|data_type| data_type.contains_generic(scoping)),
             MirDataType::List(data_type)
             | MirDataType::Ptr(data_type)
             | MirDataType::Option(data_type)
-            | MirDataType::Mut(data_type) => data_type.contains_active_generic_parameter(scoping),
-            MirDataType::Array { element, .. } => {
-                element.contains_active_generic_parameter(scoping)
+            | MirDataType::Mut(data_type) => data_type.contains_generic(scoping),
+            MirDataType::Array {
+                element,
+                dimensions,
+            } => {
+                element.contains_generic(scoping)
+                    || dimensions
+                        .iter()
+                        .any(|data_type| data_type.contains_generic(scoping))
             }
             MirDataType::Result { ok, err } => {
-                ok.contains_active_generic_parameter(scoping)
-                    || err.contains_active_generic_parameter(scoping)
+                ok.contains_generic(scoping) || err.contains_generic(scoping)
             }
             MirDataType::Function {
                 return_type,
@@ -1249,10 +1254,10 @@ impl MirDataType {
                 return_type,
                 parameters,
             } => {
-                return_type.contains_active_generic_parameter(scoping)
+                return_type.contains_generic(scoping)
                     || parameters
                         .iter()
-                        .any(|data_type| data_type.contains_active_generic_parameter(scoping))
+                        .any(|data_type| data_type.contains_generic(scoping))
             }
             _ => false,
         }

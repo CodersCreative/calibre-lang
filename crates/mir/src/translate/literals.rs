@@ -134,7 +134,7 @@ impl MirLowering for AstStruct {
                 } if !generic_types.is_empty() => {
                     let has_active_generic = generic_types
                         .iter()
-                        .any(|data_type| data_type.contains_active_generic_parameter(&env.scoping));
+                        .any(|data_type| data_type.contains_generic(&env.scoping));
 
                     if has_active_generic {
                         identifier.clone()

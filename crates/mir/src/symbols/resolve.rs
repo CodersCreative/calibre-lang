@@ -804,50 +804,6 @@ impl MiddleEnvironment {
         self.monomorphize_annotation(scope, resolved)
     }
 
-    pub(crate) fn type_has_generic_param(&self, ty: &MirDataType) -> bool {
-        fn inner(env: &MiddleEnvironment, ty: &MirDataType) -> bool {
-            match ty {
-                MirDataType::Struct {
-                    identifier,
-                    generic_types,
-                } => {
-                    if generic_types.is_empty()
-                        && identifier.fully_qualified_path.parent.is_none()
-                        && identifier
-                            .fully_qualified_path
-                            .name
-                            .is_some_and(|n| env.scoping.all_time_generics.contains(&n))
-                    {
-                        return true;
-                    }
-
-                    generic_types.iter().any(|g| inner(env, g))
-                }
-                MirDataType::List(x)
-                | MirDataType::Ptr(x)
-                | MirDataType::Option(x)
-                | MirDataType::Mut(x) => inner(env, x),
-                MirDataType::Tuple(xs) => xs.iter().any(|x| inner(env, x)),
-                MirDataType::Result { ok, err } => inner(env, ok) || inner(env, err),
-                MirDataType::Array {
-                    element,
-                    dimensions,
-                } => inner(env, element) || dimensions.iter().any(|d| inner(env, d)),
-                MirDataType::Function {
-                    return_type,
-                    parameters,
-                }
-                | MirDataType::NativeFunction {
-                    return_type,
-                    parameters,
-                } => inner(env, return_type) || parameters.iter().any(|p| inner(env, p)),
-                _ => false,
-            }
-        }
-
-        inner(self, ty)
-    }
-
     fn monomorphize_annotation(
         &mut self,
         scope: ScopeId,
@@ -870,7 +826,7 @@ impl MiddleEnvironment {
                     generic_types: generic_types.clone(),
                 };
 
-                if candidate.is_gen() || self.type_has_generic_param(&candidate) {
+                if candidate.is_gen() || candidate.contains_generic(&self.scoping) {
                     return Ok(candidate);
                 }
 

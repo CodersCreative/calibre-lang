@@ -158,8 +158,8 @@ impl MirLowering for AstBinary {
         }
 
         if !env.tagging.tag_info.contains(&TagInfo::IgnoreInvalidBinary)
-            && !(env.type_has_generic_param(&left_type)
-                || env.type_has_generic_param(&right_type)
+            && !(left_type.contains_generic(&env.scoping)
+                || right_type.contains_generic(&env.scoping)
                 || VALID_BINARY_GENERAL
                     .iter()
                     .find(|x| {
@@ -503,8 +503,8 @@ fn builtin_spaceship(
         .resolve_type_from_node(scope, &comparison.right)
         .unwrap_or(MirDataType::Dynamic);
 
-    let comparable = env.type_has_generic_param(&left_ty)
-        || env.type_has_generic_param(&right_ty)
+    let comparable = left_ty.contains_generic(&env.scoping)
+        || right_ty.contains_generic(&env.scoping)
         || VALID_BINARY_GENERAL.iter().any(|x| {
             x.0.loose_eq(&left_ty) && x.1.loose_eq(&right_ty)
                 || x.0.loose_eq(&right_ty) && x.1.loose_eq(&left_ty)
@@ -592,8 +592,8 @@ impl MirLowering for AstComparison {
             .tagging
             .tag_info
             .contains(&TagInfo::IgnoreInvalidComparison)
-            && !(env.type_has_generic_param(&left_type)
-                || env.type_has_generic_param(&right_type)
+            && !(left_type.contains_generic(&env.scoping)
+                || right_type.contains_generic(&env.scoping)
                 || VALID_BINARY_GENERAL
                     .iter()
                     .find(|x| {

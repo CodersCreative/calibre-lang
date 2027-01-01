@@ -60,7 +60,7 @@ impl Monomorphizer {
             .or_else(|| {
                 self.generic_fn_templates
                     .keys()
-                    .find(|candidate| candidate.to_string() == key.to_string())
+                    .find(|candidate| candidate.fully_qualified_path == key.fully_qualified_path)
             })
     }
 
@@ -162,16 +162,7 @@ pub fn monomorphized_type_key(
     original_type: &MirDataType,
     concrete_args: &[MirDataType],
 ) -> MirDataType {
-    let name = match original_type {
-        MirDataType::Struct { identifier, .. } => identifier
-            .fully_qualified_path
-            .name
-            .map(|x| x.as_str())
-            .unwrap_or_else(|| "unknown"),
-        _ => "unknown",
-    };
-
-    let name = mangle_name(name, concrete_args);
+    let name = mangle_name(&original_type.impl_name(), concrete_args);
 
     let parent = match original_type {
         MirDataType::Struct { identifier, .. } => identifier.fully_qualified_path.parent.clone(),
@@ -632,7 +623,7 @@ impl MiddleEnvironment {
             .all(|ty| matches!(ty, MirDataType::Dynamic))
             || concrete_args
                 .iter()
-                .any(|ty| self.scoping.has_generic_param(ty))
+                .any(|ty| ty.contains_generic(&self.scoping))
         {
             return Ok(None);
         }
@@ -1064,9 +1055,8 @@ impl MiddleEnvironment {
 
         if let MirDataType::Struct {
             identifier: instantiated_id,
-            generic_types: instantiated_generics,
+            ..
         } = &type_key
-            && instantiated_generics.is_empty()
         {
             self.monomorphizer.type_origins.insert(
                 instantiated_id.clone(),
